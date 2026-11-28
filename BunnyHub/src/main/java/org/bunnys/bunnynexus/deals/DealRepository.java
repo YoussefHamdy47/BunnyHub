@@ -209,6 +209,7 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
             entries.add(new Document("id", d.id()).append("store", d.store().id).append("title", d.title()).append("link", d.link().toString())
                     .append("sale", d.saleCents()).append("normal", d.normalCents()).append("off", d.percentOff())
                     .append("rating", d.rating()).append("reviews", d.reviews()).append("endsAt", d.endsAt().map(Date::from).orElse(null)));
+            if (d.critics()) entries.getLast().append("critics", true);
         }
         return entries;
     }
@@ -223,7 +224,7 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
                 if (store.isEmpty() || !STORE_HOSTS.contains(link.getHost()) || !"https".equals(link.getScheme())) continue;
                 deals.add(new Deal(e.getString("id"), store.get(), e.getString("title"), link, ((Number) e.get("sale")).longValue(),
                         ((Number) e.get("normal")).longValue(), e.getInteger("off"), e.getInteger("rating"), e.getInteger("reviews"),
-                        Optional.ofNullable(e.getDate("endsAt")).map(Date::toInstant)));
+                        Optional.ofNullable(e.getDate("endsAt")).map(Date::toInstant), e.getBoolean("critics", false)));
             } catch (RuntimeException unreadable) { /* skip this entry */ }
         }
         return List.copyOf(deals);

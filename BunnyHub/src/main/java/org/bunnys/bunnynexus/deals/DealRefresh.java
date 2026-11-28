@@ -30,11 +30,16 @@ final class DealRefresh {
         default DealFeed.Fetch nintendo() { return new DealFeed.Failed("not read", Optional.empty()); }
         /** Steam players' rating of a game by its title: percent positive and review count. Empty: not on Steam, or unknown. */
         default Optional<SteamScore> steamRating(String title, Optional<String> publisher) { return Optional.empty(); }
+        /** Critics' score out of 100 and how many critics, for a Switch game Steam does not have. Empty: unknown, or IGDB not set up. */
+        default Optional<CriticScore> criticRating(String title, Optional<String> publisher) { return Optional.empty(); }
         /** False for sources without the console stores, so their absence is not logged as a failure. */
         default boolean consoles() { return false; }
     }
 
     record SteamScore(int percent, int reviews) {}
+    record CriticScore(int score, int critics) {}
+    /** A Nintendo game's rating: Steam players' when it is on Steam, otherwise critics'. */
+    private record NintendoScore(int value, int reviews, boolean critics) {}
 
     /** Ratings read from a game's page (PlayStation) or Steam (Nintendo) are kept this long before being read again. */
     static final Duration RATING_KEPT = Duration.ofDays(3);
@@ -42,7 +47,7 @@ final class DealRefresh {
     static final int NEW_RATINGS_PER_REFRESH = 20;
     private record Rated<T>(Optional<T> rating, Instant at) {}
     private final Map<String, Rated<DealConsoleIntake.PlayStationRating>> playstationRatings = new HashMap<>();
-    private final Map<String, Rated<SteamScore>> nintendoRatings = new HashMap<>();
+    private final Map<String, Rated<NintendoScore>> nintendoRatings = new HashMap<>();
 
     /** What a refresh writes; {@link DealRepository} in production. */
     interface Store {
@@ -157,7 +162,10 @@ final class DealRefresh {
         return Optional.of(deals);
     }
 
-    /** Nintendo's featured deals, rated by Steam players of the same game (looked up once per {@link #RATING_KEPT}). */
+    /**
+     * Nintendo's featured deals, rated by Steam players of the same game, or by critics (IGDB) when Steam does not have
+     * it. Looked up once per {@link #RATING_KEPT}; a game neither knows is left out.
+     */
     private Optional<List<Deal>> nintendo(Instant now) {
         var rows = read("Nintendo", source.nintendo(), DealConsoleIntake::nintendo);
         if (rows.isEmpty()) return Optional.empty();
@@ -169,10 +177,13 @@ final class DealRefresh {
             var known = nintendoRatings.get(row.nsuid());
             if (known == null) {
                 if (fresh++ >= NEW_RATINGS_PER_REFRESH) continue;
-                known = new Rated<>(source.steamRating(steamTitle(row.title()), row.publisher()), now);
+                String title = steamTitle(row.title());
+                var score = source.steamRating(title, row.publisher()).map(s -> new NintendoScore(s.percent(), s.reviews(), false))
+                        .or(() -> source.criticRating(title, row.publisher()).map(c -> new NintendoScore(c.score(), c.critics(), true)));
+                known = new Rated<>(score, now);
                 nintendoRatings.put(row.nsuid(), known);
             }
-            known.rating().ifPresent(r -> deals.add(row.withRating(r.percent(), r.reviews())));
+            known.rating().ifPresent(r -> deals.add(r.critics() ? row.withCritics(r.value(), r.reviews()) : row.withRating(r.value(), r.reviews())));
         }
         return Optional.of(deals);
     }

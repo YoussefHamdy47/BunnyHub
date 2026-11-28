@@ -146,11 +146,15 @@ final class DealConsoleIntake {
 
     // ---- Nintendo ---------------------------------------------------------------------------------------------------
 
-    /** A Nintendo deal before its Steam rating: {@link #withRating} completes it. */
+    /** A Nintendo deal before its rating: {@link #withRating} (Steam players) or {@link #withCritics} completes it. */
     record NintendoRow(String nsuid, String title, URI link, long saleCents, long normalCents, int percentOff,
                        Optional<Instant> ends, Optional<String> publisher) {
         Deal withRating(int percent, int reviews) {
             return new Deal("nintendo:" + nsuid, DealStore.NINTENDO, title, link, saleCents, normalCents, percentOff, percent, reviews, ends);
+        }
+        /** Rated by critics (IGDB): {@code score} out of 100, averaged over {@code critics} reviews. */
+        Deal withCritics(int score, int critics) {
+            return new Deal("nintendo:" + nsuid, DealStore.NINTENDO, title, link, saleCents, normalCents, percentOff, score, critics, ends, true);
         }
     }
 

@@ -74,7 +74,7 @@ class DealConsoleTest {
     }
 
     /** Steam and GOG from the 2026-11-23 captures, the consoles from 2026-11-27; counts game page reads. */
-    static final class Source implements DealRefresh.Source {
+    static class Source implements DealRefresh.Source {
         int playstationPages, steamLookups, xboxPages;
         @Override public DealFeed.Fetch steamSearch(String order) { return new DealFeed.Failed("off", Optional.empty()); }
         @Override public DealFeed.Fetch steamItems(List<Long> appIds) { return new DealFeed.Failed("off", Optional.empty()); }
