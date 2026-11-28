@@ -41,6 +41,8 @@ public final class DealSystem {
     private final DealFeed feed;
     /** Steam ratings for Nintendo deals (the eShop has none of its own). */
     private final org.bunnys.bunnynexus.ratings.SteamRatings steamRatings;
+    /** Critics' scores for Nintendo games Steam does not have; empty without IGDB_CLIENT_ID and IGDB_CLIENT_SECRET. */
+    private final Optional<org.bunnys.bunnynexus.ratings.IgdbRatings> criticRatings;
     private final Clock clock;
     private final DealBoard boards;
     private final DiscordBoards discord;
@@ -53,6 +55,8 @@ public final class DealSystem {
         executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("BunnyDeals").daemon().factory());
         feed = new DealFeed(clock, config.userAgent());
         steamRatings = new org.bunnys.bunnynexus.ratings.SteamRatings(config.userAgent());
+        criticRatings = org.bunnys.bunnynexus.ratings.IgdbRatings.fromEnvironment(org.bunnys.handler.utils.TokenLoader::getEnvQuietly, config.userAgent());
+        if (criticRatings.isEmpty()) BunnyLog.info("[Deals] IGDB not set up: Nintendo games that are not on Steam stay unrated.");
         discord = new DiscordBoards(jda);
         boards = new DealBoard(repository, discord, clock, Duration.ofSeconds(1));
         var saved = repository.loadSnapshot();
@@ -73,6 +77,16 @@ public final class DealSystem {
                             Optional.of(new DealRefresh.SteamScore(found.rating().percent(), (int) Math.min(Integer.MAX_VALUE, found.rating().reviews())));
                     default -> Optional.empty();
                 };
+            }
+            @Override public Optional<DealRefresh.CriticScore> criticRating(String title, Optional<String> publisher) {
+                return criticRatings.flatMap(igdb -> switch (igdb.forTitle(title, publisher)) {
+                    case org.bunnys.bunnynexus.ratings.IgdbRatings.Found found -> Optional.of(new DealRefresh.CriticScore(found.score(), found.critics()));
+                    case org.bunnys.bunnynexus.ratings.IgdbRatings.Failed failed -> {
+                        BunnyLog.warning("[Deals] IGDB lookup failed: " + failed.why());
+                        yield Optional.empty();
+                    }
+                    default -> Optional.empty();
+                });
             }
         }, repository, clock, this::snapshot, published -> {
             // Each refresh records its prices; deals at the lowest price tracked for at least two weeks get a badge.
@@ -121,6 +135,7 @@ public final class DealSystem {
         system.executor.shutdownNow();
         system.feed.close();
         system.steamRatings.close();
+        system.criticRatings.ifPresent(org.bunnys.bunnynexus.ratings.IgdbRatings::close);
     }
 
     /** The last good refresh; {@link DealSnapshot#EMPTY} before the first. */
