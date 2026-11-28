@@ -17,6 +17,14 @@ final class DealRules {
     static final int MIN_GOG_RATING = 43, MIN_GOG_REVIEWS = 100;
     /** PlayStation and Xbox: stars in tenths and how many players rated; both stores have many ratings. */
     static final int MIN_CONSOLE_RATING = 43, MIN_PLAYSTATION_RATINGS = 1000, MIN_XBOX_RATINGS = 500;
+    /** Nintendo games not on Steam: the critics' score out of 100 (IGDB) and how many critics it averages. */
+    static final int MIN_CRITIC_SCORE = 80, MIN_CRITIC_REVIEWS = 5;
+    /**
+     * How many players' reviews one critic review stands for when ranking: critics are few, but each played the whole
+     * game. Without it, a game 40 critics scored 90 would rank below every Steam deal; with it, it ranks like one
+     * 8,000 players rated 90%.
+     */
+    static final int CRITIC_WEIGHT = 200;
 
     private DealRules() {}
 
@@ -27,8 +35,9 @@ final class DealRules {
             case GOG -> deal.rating() >= MIN_GOG_RATING && deal.reviews() >= MIN_GOG_REVIEWS;
             case PLAYSTATION -> deal.rating() >= MIN_CONSOLE_RATING && deal.reviews() >= MIN_PLAYSTATION_RATINGS;
             case XBOX -> deal.rating() >= MIN_CONSOLE_RATING && deal.reviews() >= MIN_XBOX_RATINGS;
-            // Rated by Steam players of the same game.
-            case NINTENDO -> deal.rating() >= MIN_STEAM_RATING && deal.reviews() >= MIN_STEAM_REVIEWS;
+            // Rated by Steam players of the same game, or by critics when it is not on Steam.
+            case NINTENDO -> deal.critics() ? deal.rating() >= MIN_CRITIC_SCORE && deal.reviews() >= MIN_CRITIC_REVIEWS
+                    : deal.rating() >= MIN_STEAM_RATING && deal.reviews() >= MIN_STEAM_REVIEWS;
         };
     }
 
@@ -57,7 +66,7 @@ final class DealRules {
      */
     static double score(Deal deal) {
         double positive = deal.rating() / (deal.store().stars ? 50.0 : 100.0);
-        double n = deal.reviews();
+        double n = audience(deal);
         if (n <= 0) return 0;
         double z = 1.96, z2 = z * z;
         double centre = positive + z2 / (2 * n);
@@ -78,8 +87,11 @@ final class DealRules {
 
     /** {@link #score} in points plus {@link #POPULARITY} per tenfold reviews: well loved by many people ranks first. */
     static double relevance(Deal deal) {
-        return score(deal) * 100 + POPULARITY * Math.log10(Math.max(1, deal.reviews()));
+        return score(deal) * 100 + POPULARITY * Math.log10(Math.max(1, audience(deal)));
     }
+
+    /** Reviews counted as players' reviews: a critic review counts {@link #CRITIC_WEIGHT} times. */
+    static double audience(Deal deal) { return deal.critics() ? (double) deal.reviews() * CRITIC_WEIGHT : deal.reviews(); }
 
     /** {@link #relevance} in whole points: games within a point of each other count as equal. */
     static int relevancePoints(Deal deal) { return (int) Math.floor(relevance(deal) + 1e-9); }

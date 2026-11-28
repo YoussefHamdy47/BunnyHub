@@ -199,7 +199,7 @@ public final class DealCards {
      */
     static String rating(Deal deal) {
         String stars = org.bunnys.bunnynexus.ratings.Stars.of(stars(deal));
-        return (stars.isEmpty() ? "" : stars + " ") + deal.ratingText() + " (" + count(deal.reviews()) + " reviews)";
+        return (stars.isEmpty() ? "" : stars + " ") + deal.ratingText() + " (" + count(deal.reviews()) + (deal.critics() ? " critic" : "") + " reviews)";
     }
 
     /** Steam's percent positive or GOG's stars, out of 5. */
