@@ -1,6 +1,8 @@
 package org.bunnys.bunnynexus.botapi;
 
 import org.bunnys.bunnynexus.deals.DealStore;
+import org.bunnys.bunnynexus.details.GameDetails;
+import org.bunnys.bunnynexus.details.MediaHosts;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
 import org.bunnys.bunnynexus.freebies.FreebieStore;
 
@@ -21,11 +23,22 @@ final class PublicReads {
     // ---- the only shapes these endpoints can produce ----
     record FreeStoreDto(String id, String name, String emoji) {}
     record FreeGameDto(String id, String title, FreeStoreDto store, String section, String platforms, String worth, String endsAt,
-                       boolean endEstimated, String image, String claimUrl, boolean horror) {}
+                       boolean endEstimated, String image, String claimUrl, boolean horror, String detailsId, List<String> genres) {}
     record FreeDto(String updatedAt, boolean loading, List<FreeGameDto> games) {}
     record DealStoreDto(String id, String name) {}
     record DealDto(String id, String title, DealStoreDto store, long priceCents, long normalCents, int percentOff, String rating,
-                   String endsAt, String url) {}
+                   String endsAt, String url, String detailsId, List<String> genres) {}
+    // GET /public/games/{detailsId} (section 6.6)
+    record ScreenshotDto(String thumb, String full) {}
+    record TrailerDto(String poster, String mp4, String webm, String hls) {}
+    record ReviewsDto(int percent, long count, String summary) {}
+    record MatureDto(boolean violence, boolean sexual, boolean horror) {}
+    record LanguagesDto(List<String> shown, int more) {}
+    record LinksDto(String store) {}
+    record GameDto(String id, String title, String source, String updatedAt, String shortDescription, List<String> about, List<String> genres,
+                   List<String> tags, List<String> developers, List<String> publishers, String releaseDate, String releaseText,
+                   List<String> platforms, List<ScreenshotDto> screenshots, TrailerDto trailer, ReviewsDto reviews, MatureDto mature,
+                   LanguagesDto languages, String controller, LinksDto links) {}
     record DealsDto(String updatedAt, boolean loading, String currency, List<DealDto> deals) {}
     record MonthDto(int games, String worth) {}
     record StatsDto(int servers, MonthDto month) {}
@@ -48,6 +61,8 @@ final class PublicReads {
         router.get(PREFIX + "/public/deals", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::deals);
         router.get(PREFIX + "/public/stats", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(stats())));
         router.get(PREFIX + "/public/commands", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(commands())));
+        router.param("detailsId", id -> !id.isEmpty());
+        router.get(PREFIX + "/public/games/{detailsId}", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::game);
         router.get(PREFIX + "/health", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), this::health));
     }
 
@@ -86,7 +101,7 @@ final class PublicReads {
                 .map(f -> new FreeGameDto(f.id(), f.title(), new FreeStoreDto(f.store().id(), f.store().label(),
                         f.store().iconUrl().flatMap(PublicReads::link).orElse(null)), section(f.store().section()), f.platforms(),
                         f.worth().orElse(null), time(f.endsAt()), f.endEstimated(), f.image().flatMap(PublicReads::link).orElse(null),
-                        link(f.claim()).orElse(null), f.horror()))
+                        link(f.claim()).orElse(null), f.horror(), f.detailsId().orElse(null), f.genres()))
                 .filter(g -> g.claimUrl() != null).toList();
         Optional<Instant> updated = data.freeUpdatedAt();
         return new FreeDto(time(updated), updated.isEmpty(), games);
@@ -95,11 +110,37 @@ final class PublicReads {
     DealsDto deals(Optional<DealStore> store, int limit) {
         var deals = data.deals(store).stream()
                 .map(d -> new DealDto(d.id(), d.title(), new DealStoreDto(d.store().choice, d.store().label), d.priceCents(), d.normalCents(),
-                        d.percentOff(), d.rating(), time(d.endsAt()), link(d.url()).orElse(null)))
+                        d.percentOff(), d.rating(), time(d.endsAt()), link(d.url()).orElse(null), d.detailsId().orElse(null), d.genres()))
                 .filter(d -> d.url() != null).limit(limit).toList();
         Optional<Instant> updated = data.dealsUpdatedAt();
         return new DealsDto(time(updated), updated.isEmpty(), "USD", deals);
     }
+
+    ApiResponse game(ApiRequest r) {
+        return only(r, Set.of(), () -> {
+            String id = r.param("detailsId").orElse("");
+            if (!GameDetails.ID.matcher(id).matches())
+                return ApiErrors.badRequest("detailsId must look like steam:1145360 (a known store, a colon, then letters, digits or . _ : -).");
+            return data.details(id).<ApiResponse>map(d -> ok(game(d))).orElseGet(ApiErrors::notFound);
+        });
+    }
+
+    /** Section 6.6. Every URL is checked again here: https, and media on the allowlist. */
+    static GameDto game(GameDetails d) {
+        var shots = d.screenshots().stream().filter(s -> MediaHosts.allowed(s.thumb()).isPresent() && MediaHosts.allowed(s.full()).isPresent())
+                .map(s -> new ScreenshotDto(s.thumb(), s.full())).toList();
+        TrailerDto trailer = d.trailer() == null ? null : new TrailerDto(media(d.trailer().poster()), media(d.trailer().mp4()),
+                media(d.trailer().webm()), media(d.trailer().hls()));
+        if (trailer != null && trailer.poster() == null && trailer.mp4() == null && trailer.webm() == null && trailer.hls() == null) trailer = null;
+        ReviewsDto reviews = d.reviews() == null ? null : new ReviewsDto(d.reviews().percent(), d.reviews().count(), d.reviews().summary());
+        return new GameDto(d.id(), d.title(), d.source(), d.updatedAt().toString(), d.shortDescription(), d.about(), d.genres(), d.tags(),
+                d.developers(), d.publishers(), d.releaseDate(), d.releaseText(), d.platforms(), shots, trailer, reviews,
+                new MatureDto(d.mature().violence(), d.mature().sexual(), d.mature().horror()),
+                new LanguagesDto(d.languages().shown(), d.languages().more()), d.controller(),
+                new LinksDto(d.links().store() == null ? null : link(d.links().store()).orElse(null)));
+    }
+
+    private static String media(String url) { return url == null ? null : MediaHosts.allowed(url).orElse(null); }
 
     StatsDto stats() {
         var s = data.stats();

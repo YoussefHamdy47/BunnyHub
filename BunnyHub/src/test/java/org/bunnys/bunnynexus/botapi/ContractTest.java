@@ -51,13 +51,15 @@ class ContractTest {
         assertEquals(new ObjectMapper().readTree(Files.readString(file, StandardCharsets.UTF_8)), actual, fixture + " differs from the code");
     }
 
-    @Test void everyPhase1EndpointMatchesItsFixture() throws IOException {
+    @Test void everyEndpointMatchesItsFixture() throws IOException {
         var p = pipeline();
         check("public-free.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/free").build()), 200);
         check("public-free-epic.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/free?store=epic").build()), 200);
         check("public-deals.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/deals?limit=50").build()), 200);
         check("public-stats.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/stats").build()), 200);
         check("public-commands.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/commands").build()), 200);
+        check("public-game.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/games/steam:1145360").build()), 200);
+        check("error-bad-details-id.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/games/hades").build()), 400);
         check("health.json", p.handle(TestRequests.signed(clock).target("/internal/v1/health").build()), 200);
         check("error-bad-request.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/deals?limit=0").build()), 400);
         check("error-not-found.json", p.handle(TestRequests.signed(clock).target("/internal/v1/nope").build()), 404);

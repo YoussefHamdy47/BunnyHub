@@ -16,7 +16,9 @@
     "endEstimated" : false,
     "image" : "https://cdn1.epicgames.com/celeste.jpg",
     "claimUrl" : "https://store.epicgames.com/p/celeste",
-    "horror" : false
+    "horror" : false,
+    "detailsId" : "epic:celeste",
+    "genres" : [ ]
   }, {
     "id" : "gamerpower:1",
     "title" : "Dark Halls",
@@ -32,7 +34,9 @@
     "endEstimated" : false,
     "image" : null,
     "claimUrl" : "https://store.steampowered.com/app/1",
-    "horror" : true
+    "horror" : true,
+    "detailsId" : null,
+    "genres" : [ ]
   }, {
     "id" : "gamerpower:2",
     "title" : "Pocket Racer",
@@ -48,6 +52,8 @@
     "endEstimated" : false,
     "image" : "https://img.example.com/racer.png",
     "claimUrl" : "https://play.google.com/store/apps/details?id=racer",
-    "horror" : false
+    "horror" : false,
+    "detailsId" : null,
+    "genres" : [ ]
   } ]
 }

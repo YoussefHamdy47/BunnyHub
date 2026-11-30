@@ -33,6 +33,7 @@ class HostileRequestsTest {
         @Override public List<PublicDeal> deals(Optional<DealStore> store) { dataCalls.incrementAndGet(); return inner.deals(store); }
         @Override public Optional<Instant> dealsUpdatedAt() { dataCalls.incrementAndGet(); return inner.dealsUpdatedAt(); }
         @Override public Stats stats() { dataCalls.incrementAndGet(); return inner.stats(); }
+        @Override public Optional<org.bunnys.bunnynexus.details.GameDetails> details(String id) { dataCalls.incrementAndGet(); return inner.details(id); }
     }
 
     record Alerts(List<String> sections) {}

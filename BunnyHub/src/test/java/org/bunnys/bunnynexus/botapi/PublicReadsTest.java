@@ -33,7 +33,8 @@ class PublicReadsTest {
         var router = new Router();
         reads().register(router);
         var match = assertInstanceOf(Router.Match.class, router.match("GET", path));
-        return match.route().handler().handle(get(path, query));
+        var plain = get(path, query);
+        return match.route().handler().handle(new ApiRequest("GET", path, match.params(), plain.query(), new byte[0], java.util.Optional.empty(), "test", java.time.Instant.EPOCH));
     }
 
     JsonNode json(String path, String... query) throws Exception { return MAPPER.readTree(call(path, query).bodyText()); }
@@ -48,7 +49,7 @@ class PublicReadsTest {
         JsonNode body = json("/internal/v1/public/free");
         assertEquals(Set.of("updatedAt", "loading", "games"), keys(body));
         for (JsonNode game : body.get("games")) {
-            assertEquals(Set.of("id", "title", "store", "section", "platforms", "worth", "endsAt", "endEstimated", "image", "claimUrl", "horror"), keys(game));
+            assertEquals(Set.of("id", "title", "store", "section", "platforms", "worth", "endsAt", "endEstimated", "image", "claimUrl", "horror", "detailsId", "genres"), keys(game));
             assertEquals(Set.of("id", "name", "emoji"), keys(game.get("store")));
         }
         assertEquals(3, body.get("games").size());
@@ -64,6 +65,55 @@ class PublicReadsTest {
         assertFalse(body.get("loading").asBoolean());
     }
 
+    @Test void listItemsCarryDetailsIdAndAtMostThreeGenres() throws Exception {
+        JsonNode celeste = json("/internal/v1/public/free").get("games").get(0);
+        assertEquals("epic:celeste", celeste.get("detailsId").asText());
+        assertTrue(json("/internal/v1/public/free").get("games").get(1).get("detailsId").isNull(), "null, never missing");
+        JsonNode hades = json("/internal/v1/public/deals").get("deals").get(0);
+        assertEquals("steam:1145360", hades.get("detailsId").asText());
+        assertEquals(2, hades.get("genres").size());
+        for (JsonNode d : json("/internal/v1/public/deals").get("deals")) assertTrue(d.get("genres").size() <= 3);
+    }
+
+    @Test void aGamePageHasExactlyTheDocumentedKeys() throws Exception {
+        var r = call("/internal/v1/public/games/steam:1145360");
+        assertEquals(200, r.status());
+        assertEquals(ApiResponse.Caching.PUBLIC, r.caching());
+        JsonNode g = MAPPER.readTree(r.bodyText());
+        assertEquals(Set.of("id", "title", "source", "updatedAt", "shortDescription", "about", "genres", "tags", "developers", "publishers",
+                "releaseDate", "releaseText", "platforms", "screenshots", "trailer", "reviews", "mature", "languages", "controller", "links"), keys(g));
+        assertEquals(Set.of("thumb", "full"), keys(g.get("screenshots").get(0)));
+        assertEquals(Set.of("poster", "mp4", "webm", "hls"), keys(g.get("trailer")));
+        assertEquals(Set.of("percent", "count", "summary"), keys(g.get("reviews")));
+        assertEquals(Set.of("violence", "sexual", "horror"), keys(g.get("mature")));
+        assertEquals(Set.of("shown", "more"), keys(g.get("languages")));
+        assertEquals(Set.of("store"), keys(g.get("links")));
+        assertFalse(r.bodyText().toLowerCase().contains("metacritic"));
+        assertFalse(r.bodyText().contains("\"http://"));
+    }
+
+    @Test void aGamePageNeedsAWellFormedKnownId() throws Exception {
+        assertBad(call("/internal/v1/public/games/hades"), "detailsId");
+        assertBad(call("/internal/v1/public/games/itch:1"), "detailsId");
+        assertBad(call("/internal/v1/public/games/steam:" + "1".repeat(81)), "detailsId");
+        assertBad(call("/internal/v1/public/games/steam:%2e%2e"), "detailsId");
+        assertEquals(404, call("/internal/v1/public/games/steam:1").status());
+        assertBad(call("/internal/v1/public/games/steam:1145360", "x", "1"), "x");
+    }
+
+    @Test void mediaOffTheAllowlistNeverReachesAGamePage() {
+        var h = org.bunnys.bunnynexus.details.DetailsFixtures.hades();
+        var tampered = new org.bunnys.bunnynexus.details.GameDetails(h.id(), h.title(), h.source(), h.updatedAt(), h.shortDescription(), h.about(),
+                h.genres(), h.tags(), h.developers(), h.publishers(), h.releaseDate(), h.releaseText(), h.platforms(),
+                List.of(new org.bunnys.bunnynexus.details.GameDetails.Screenshot("https://evil.example.com/a.jpg", "https://evil.example.com/b.jpg")),
+                new org.bunnys.bunnynexus.details.GameDetails.Trailer("http://shared.akamai.steamstatic.com/p.jpg", null, null, null), h.reviews(),
+                h.mature(), h.languages(), h.controller(), new org.bunnys.bunnynexus.details.GameDetails.Links("javascript:alert(1)"));
+        var dto = PublicReads.game(tampered);
+        assertTrue(dto.screenshots().isEmpty());
+        assertNull(dto.trailer());
+        assertNull(dto.links().store());
+    }
+
     @Test void noInternalFieldEverLeaks() throws Exception {
         String text = call("/internal/v1/public/free").bodyText();
         for (String internal : List.of("reviewMessageId", "decidedBy", "state", "reviewChannelId", "sourceId", "revision", "fanoutDone", "PENDING"))
@@ -74,7 +124,7 @@ class PublicReadsTest {
         JsonNode deals = json("/internal/v1/public/deals");
         assertEquals(Set.of("updatedAt", "loading", "currency", "deals"), keys(deals));
         for (JsonNode d : deals.get("deals")) {
-            assertEquals(Set.of("id", "title", "store", "priceCents", "normalCents", "percentOff", "rating", "endsAt", "url"), keys(d));
+            assertEquals(Set.of("id", "title", "store", "priceCents", "normalCents", "percentOff", "rating", "endsAt", "url", "detailsId", "genres"), keys(d));
             assertEquals(Set.of("id", "name"), keys(d.get("store")));
         }
         JsonNode stats = json("/internal/v1/public/stats");

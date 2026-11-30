@@ -29,6 +29,9 @@ public interface PublicData {
 
     Stats stats();
 
+    /** A game page (section 6.6), from storage only: never fetched on a request. */
+    Optional<org.bunnys.bunnynexus.details.GameDetails> details(String detailsId);
+
     /**
      * One free game.
      *
@@ -36,20 +39,35 @@ public interface PublicData {
      * @param claim https claim link (games without one are never listed)
      */
     record PublicFreebie(String id, String title, FreebieStore store, String platforms, Optional<String> worth,
-                         Optional<Instant> endsAt, boolean endEstimated, Optional<URI> image, URI claim, boolean horror) {
+                         Optional<Instant> endsAt, boolean endEstimated, Optional<URI> image, URI claim, boolean horror,
+                         Optional<String> detailsId, List<String> genres) {
         public PublicFreebie {
             Objects.requireNonNull(id); Objects.requireNonNull(title); Objects.requireNonNull(store); Objects.requireNonNull(claim);
-            Objects.requireNonNull(worth); Objects.requireNonNull(endsAt); Objects.requireNonNull(image);
+            Objects.requireNonNull(worth); Objects.requireNonNull(endsAt); Objects.requireNonNull(image); Objects.requireNonNull(detailsId);
             platforms = platforms == null ? "" : platforms;
+            genres = List.copyOf(genres);
+        }
+
+        /** Without details. */
+        public PublicFreebie(String id, String title, FreebieStore store, String platforms, Optional<String> worth, Optional<Instant> endsAt,
+                             boolean endEstimated, Optional<URI> image, URI claim, boolean horror) {
+            this(id, title, store, platforms, worth, endsAt, endEstimated, image, claim, horror, Optional.empty(), List.of());
         }
     }
 
     /** One deal. Money in US cents. */
     record PublicDeal(String id, String title, DealStore store, long priceCents, long normalCents, int percentOff, String rating,
-                      Optional<Instant> endsAt, URI url) {
+                      Optional<Instant> endsAt, URI url, Optional<String> detailsId, List<String> genres) {
         public PublicDeal {
             Objects.requireNonNull(id); Objects.requireNonNull(title); Objects.requireNonNull(store); Objects.requireNonNull(url);
-            Objects.requireNonNull(endsAt);
+            Objects.requireNonNull(endsAt); Objects.requireNonNull(detailsId);
+            genres = List.copyOf(genres);
+        }
+
+        /** Without details. */
+        public PublicDeal(String id, String title, DealStore store, long priceCents, long normalCents, int percentOff, String rating,
+                          Optional<Instant> endsAt, URI url) {
+            this(id, title, store, priceCents, normalCents, percentOff, rating, endsAt, url, Optional.empty(), List.of());
         }
     }
 

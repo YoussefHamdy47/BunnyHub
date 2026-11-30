@@ -1,5 +1,6 @@
 package org.bunnys.bunnynexus.botapi;
 
+import org.bunnys.bunnynexus.details.GameDetailsSystem;
 import org.bunnys.handler.BunnyHub;
 import org.bunnys.utils.BunnyLog;
 import org.bunnys.utils.FailureDiagnostics;
@@ -8,6 +9,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -26,11 +28,17 @@ public final class BotApi {
     private final Pipeline pipeline;
     private final ScheduledExecutorService scheduler;
 
-    private BotApi(ApiServer server, Pipeline pipeline, ScheduledExecutorService scheduler) {
+    private final GameDetailsSystem details;
+
+    private BotApi(ApiServer server, Pipeline pipeline, ScheduledExecutorService scheduler, GameDetailsSystem details) {
         this.server = server;
         this.pipeline = pipeline;
         this.scheduler = scheduler;
+        this.details = details;
     }
+
+    /** The user agent of the game-details calls to Steam. */
+    static final String DETAILS_AGENT = "BunnyNexus-Details/1.0";
 
     /** Every route of phase 1: the public reads and {@code /health}. */
     static Router routes(PublicData data, List<CommandList.Entry> commands, Supplier<Health.Status> health) {
@@ -48,13 +56,16 @@ public final class BotApi {
         Clock clock = Clock.systemUTC();
         DiscordView discord = DiscordView.of(client);
         ApiMetrics metrics = new ApiMetrics(clock);
-        Router router = routes(new LivePublicData(discord, clock), CommandList.from(client.getCommandRegistry()), Health.of(client, discord, clock));
+        GameDetailsSystem details = GameDetailsSystem.start(client.getMongoManager().getDatabase(), DETAILS_AGENT, clock);
+        Router router = routes(new LivePublicData(discord, Optional.of(details), clock), CommandList.from(client.getCommandRegistry()),
+                Health.of(client, discord, clock));
         Pipeline pipeline = pipeline(config, router, metrics, clock);
         ApiServer server;
         try {
             server = ApiServer.start(config.bindAddress(), config.port(), pipeline);
         } catch (IOException | RuntimeException failure) {
             pipeline.close();
+            details.stop();
             throw failure;
         }
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("BotApiSummary").daemon().factory());
@@ -70,12 +81,13 @@ public final class BotApi {
         String keys = config.keys().keySet().stream().map(String::valueOf).collect(Collectors.joining(", "));
         BunnyLog.success("[BotApi] Listening on " + server.address().getAddress().getHostAddress() + ":" + server.address().getPort()
                 + " (key IDs " + keys + "; writes " + (config.writes() ? "on" : "off") + ").");
-        return new BotApi(server, pipeline, scheduler);
+        return new BotApi(server, pipeline, scheduler, details);
     }
 
     public void stop() {
         server.stop();
         pipeline.close();
         scheduler.shutdownNow();
+        details.stop();
     }
 }

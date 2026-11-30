@@ -1,0 +1,64 @@
+{
+  "id" : "steam:1145360",
+  "title" : "Hades",
+  "source" : "steam",
+  "updatedAt" : "2026-11-30T12:00:00Z",
+  "shortDescription" : "Defy the god of the dead as you hack and slash out of the Underworld in this rogue-like dungeon crawler from the creators of Bastion, Transistor, and Pyre.",
+  "about" : [ "Hades is a god-like rogue-like dungeon crawler that combines the best aspects of Supergiant's critically acclaimed titles, including the fast-paced action of Bastion, the rich atmosphere and depth of Transistor, and the character-driven storytelling of Pyre.", "BATTLE OUT OF HELL", "As the immortal Prince of the Underworld, you'll wield the powers and mythic weapons of Olympus to break free from the clutches of the god of the dead himself, while growing stronger and unraveling more of the story with each unique escape attempt.", "UNLEASH THE FURY OF OLYMPUS", "The Olympians have your back! Meet Zeus, Athena, Poseidon, and many more, and choose from their dozens of powerful Boons that enhance your abilities. There are thousands of viable character builds to discover as you go.", "BEFRIEND GODS, GHOSTS, AND MONSTERS", "A fully-voiced cast of colorful, larger-than-life characters is waiting to meet you! Grow your relationships with them, and experience thousands of unique story events as you learn about what's really at stake for this big, dysfunctional family.", "BUILT FOR REPLAYABILITY", "New surprises await each time you delve into the ever-shifting Underworld, whose guardian bosses will remember you. Use the powerful Mirror of Night to grow permanently stronger, and give yourself a leg up the next time you run away from home.", "NOTHING IS IMPOSSIBLE", "Permanent upgrades mean you don't have to be a god yourself to experience the exciting combat and gripping story. Though, if you happen to be one, crank up the challenge and get ready for some white-knuckle action that will put your well-practiced skills to the test.", "SIGNATURE SUPERGIANT STYLE", "The rich, atmospheric presentation and unique melding of gameplay and narrative that's been core to Supergiant's games is here in full force: spectacular hand-painted environments and a blood-pumping original score bring the Underworld to life." ],
+  "genres" : [ "Indie", "Action", "RPG" ],
+  "tags" : [ "Action Roguelike", "Roguelite", "Hack and Slash", "Indie", "Mythology", "Action", "Roguelike", "Singleplayer", "Great Soundtrack", "Story Rich" ],
+  "developers" : [ "Supergiant Games" ],
+  "publishers" : [ "Supergiant Games" ],
+  "releaseDate" : "2020-09-17",
+  "releaseText" : null,
+  "platforms" : [ "windows", "mac" ],
+  "screenshots" : [ {
+    "thumb" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_c0fed447426b69981cf1721756acf75369801b31.600x338.jpg?t=1758127023",
+    "full" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_c0fed447426b69981cf1721756acf75369801b31.jpg?t=1758127023"
+  }, {
+    "thumb" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_8a9f0953e8a014bd3df2789c2835cb787cd3764d.600x338.jpg?t=1758127023",
+    "full" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_8a9f0953e8a014bd3df2789c2835cb787cd3764d.jpg?t=1758127023"
+  }, {
+    "thumb" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_68300459a8c3daacb2ec687adcdbf4442fcc4f47.600x338.jpg?t=1758127023",
+    "full" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_68300459a8c3daacb2ec687adcdbf4442fcc4f47.jpg?t=1758127023"
+  }, {
+    "thumb" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_bcb499a0dd001f4101823f99ec5094d2872ba6ee.600x338.jpg?t=1758127023",
+    "full" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_bcb499a0dd001f4101823f99ec5094d2872ba6ee.jpg?t=1758127023"
+  }, {
+    "thumb" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_8e07e477fa7ff2f88c8984bc89b9652a655da0e9.600x338.jpg?t=1758127023",
+    "full" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_8e07e477fa7ff2f88c8984bc89b9652a655da0e9.jpg?t=1758127023"
+  }, {
+    "thumb" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_34e6660705cfe47d2b2f95189c37f7cb77f75ca6.600x338.jpg?t=1758127023",
+    "full" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_34e6660705cfe47d2b2f95189c37f7cb77f75ca6.jpg?t=1758127023"
+  }, {
+    "thumb" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_217b70678a2eea71a974fba1a4cd8baa660581bb.600x338.jpg?t=1758127023",
+    "full" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_217b70678a2eea71a974fba1a4cd8baa660581bb.jpg?t=1758127023"
+  }, {
+    "thumb" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_5e52844b891b54608eb51a850d6b53313eeed0f7.600x338.jpg?t=1758127023",
+    "full" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/ss_5e52844b891b54608eb51a850d6b53313eeed0f7.jpg?t=1758127023"
+  } ],
+  "trailer" : {
+    "poster" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/256801252/movie_full.jpg",
+    "mp4" : "https://video.akamai.steamstatic.com/store_trailers/1145360/312686/b0312c49135823cc34946e98148abfb8da71f0fb/1750627549/microtrailer.mp4",
+    "webm" : "https://video.akamai.steamstatic.com/store_trailers/1145360/312686/b0312c49135823cc34946e98148abfb8da71f0fb/1750627549/microtrailer.webm",
+    "hls" : "https://video.akamai.steamstatic.com/store_trailers/1145360/312686/b0312c49135823cc34946e98148abfb8da71f0fb/1750627549/hls_264_master.m3u8"
+  },
+  "reviews" : {
+    "percent" : 97,
+    "count" : 288223,
+    "summary" : "Overwhelmingly Positive"
+  },
+  "mature" : {
+    "violence" : false,
+    "sexual" : false,
+    "horror" : false
+  },
+  "languages" : {
+    "shown" : [ "English", "French", "Italian", "German", "Spanish (Spain)", "Korean", "Portuguese (Brazil)", "Russian", "Simplified Chinese", "Polish" ],
+    "more" : 1
+  },
+  "controller" : "full",
+  "links" : {
+    "store" : "https://store.steampowered.com/app/1145360/"
+  }
+}

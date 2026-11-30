@@ -3,6 +3,8 @@ package org.bunnys.bunnynexus.botapi;
 import org.bunnys.bunnynexus.deals.DealSnapshot;
 import org.bunnys.bunnynexus.deals.DealStore;
 import org.bunnys.bunnynexus.deals.DealSystem;
+import org.bunnys.bunnynexus.details.GameDetails;
+import org.bunnys.bunnynexus.details.GameDetailsSystem;
 import org.bunnys.bunnynexus.freebies.FreebieSystem;
 import org.bunnys.bunnynexus.updates.MonthTotals;
 import org.bunnys.utils.BunnyLog;
@@ -29,12 +31,20 @@ final class LivePublicData implements PublicData {
     private record Loaded(List<PublicFreebie> games, Instant at) {}
 
     private final DiscordView discord;
+    /** Empty when game details are not running. */
+    private final Optional<GameDetailsSystem> details;
     private final Clock clock;
     private final ReentrantLock refreshing = new ReentrantLock();
     private volatile Loaded free = new Loaded(List.of(), null);
     private volatile Instant lastAttempt = Instant.EPOCH;
 
-    LivePublicData(DiscordView discord, Clock clock) { this.discord = discord; this.clock = clock; }
+    LivePublicData(DiscordView discord, Optional<GameDetailsSystem> details, Clock clock) {
+        this.discord = discord; this.details = details; this.clock = clock;
+    }
+
+    private PublicMapping.Refs refs() { return details.<PublicMapping.Refs>map(d -> d::ref).orElse(PublicMapping.NO_DETAILS); }
+
+    @Override public Optional<GameDetails> details(String detailsId) { return details.flatMap(d -> d.find(detailsId)); }
 
     @Override public List<PublicFreebie> free() {
         Instant now = clock.instant();
@@ -44,7 +54,7 @@ final class LivePublicData implements PublicData {
             lastAttempt = now;
             var system = FreebieSystem.current();
             if (system.isEmpty()) return free.games();
-            free = new Loaded(PublicMapping.freebies(system.get().liveNow(Optional.empty(), FREE_LIMIT), now), now);
+            free = new Loaded(PublicMapping.freebies(system.get().liveNow(Optional.empty(), FREE_LIMIT), now, refs()), now);
         } catch (RuntimeException failure) {
             BunnyLog.warning("[BotApi] Free games could not be read; answering with the last good list | " + FailureDiagnostics.describe(failure));
         } finally {
@@ -61,7 +71,7 @@ final class LivePublicData implements PublicData {
     }
 
     @Override public List<PublicDeal> deals(Optional<DealStore> store) {
-        return snapshot().map(s -> PublicMapping.deals(s.forStore(store))).orElse(List.of());
+        return snapshot().map(s -> PublicMapping.deals(s.forStore(store), refs())).orElse(List.of());
     }
 
     @Override public Optional<Instant> dealsUpdatedAt() { return snapshot().map(DealSnapshot::fetchedAt); }

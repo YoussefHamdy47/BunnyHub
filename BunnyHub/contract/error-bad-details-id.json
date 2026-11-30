@@ -1,0 +1,4 @@
+{
+  "error" : "bad_request",
+  "message" : "detailsId must look like steam:1145360 (a known store, a colon, then letters, digits or . _ : -)."
+}

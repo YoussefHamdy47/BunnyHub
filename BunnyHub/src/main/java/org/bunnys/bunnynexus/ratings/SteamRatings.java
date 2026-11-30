@@ -64,6 +64,25 @@ public final class SteamRatings implements AutoCloseable {
         } catch (IOException failure) { return new Failed("network: " + failure.getClass().getSimpleName()); }
     }
 
+    /**
+     * The Steam app that is this game, by the same exact-match rules as {@link #forTitle}: the title must match exactly
+     * and, with a publisher, one of Steam's companies must be that publisher; without one, exactly one Steam game may
+     * carry the title. Empty for anything less certain. Used to borrow Steam's details for a game from another store.
+     *
+     * @throws IOException when Steam could not be asked (the caller keeps what it had and retries later)
+     */
+    public OptionalLong appIdFor(String title, Optional<String> publisher) throws IOException {
+        var ids = exactMatches(get(searchUrl(title)), title);
+        if (ids.isEmpty()) return OptionalLong.empty();
+        return pickAppId(get(itemsUrl(ids)), publisher);
+    }
+
+    static OptionalLong pickAppId(byte[] body, Optional<String> publisher) {
+        var games = items(body).stream().filter(Item::game).toList();
+        if (publisher.isPresent()) games = games.stream().filter(i -> i.companies().stream().anyMatch(c -> sameCompany(c, publisher.get()))).toList();
+        return games.size() == 1 ? OptionalLong.of(games.getFirst().appId()) : OptionalLong.empty();
+    }
+
     static String searchUrl(String title) {
         return "https://" + STORE + "/api/storesearch/?term=" + URLEncoder.encode(title, StandardCharsets.UTF_8) + "&l=english&cc=US";
     }

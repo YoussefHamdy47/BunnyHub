@@ -1,6 +1,7 @@
 package org.bunnys.bunnynexus.botapi;
 
 import org.bunnys.bunnynexus.deals.Deal;
+import org.bunnys.bunnynexus.details.GameDetailsSystem;
 import org.bunnys.bunnynexus.freebies.FreebieOffer;
 
 import java.net.URI;
@@ -20,7 +21,13 @@ final class PublicMapping {
         return state == FreebieOffer.State.APPROVED || state == FreebieOffer.State.COMPLETED;
     }
 
-    static List<PublicData.PublicFreebie> freebies(List<FreebieOffer> offers, Instant now) {
+    /** The details reference of a game, by its free-game or deal ID. */
+    interface Refs { Optional<GameDetailsSystem.Ref> ref(String gameKey); }
+    static final Refs NO_DETAILS = key -> Optional.empty();
+
+    static List<PublicData.PublicFreebie> freebies(List<FreebieOffer> offers, Instant now) { return freebies(offers, now, NO_DETAILS); }
+
+    static List<PublicData.PublicFreebie> freebies(List<FreebieOffer> offers, Instant now, Refs refs) {
         List<PublicData.PublicFreebie> out = new ArrayList<>();
         for (FreebieOffer o : offers) {
             // PS Plus, Game Pass and console items are console news, not free games.
@@ -28,7 +35,8 @@ final class PublicMapping {
             Optional<URI> claim = https(o.claimUrl());
             if (claim.isEmpty() || o.title() == null || o.title().isBlank()) continue;
             out.add(new PublicData.PublicFreebie(o.id(), title(o.title()), o.store(), o.platforms(), o.worth().filter(w -> !w.isBlank()),
-                    o.endsAt(), o.endEstimated(), o.image().flatMap(PublicMapping::https), claim.get(), o.horror()));
+                    o.endsAt(), o.endEstimated(), o.image().flatMap(PublicMapping::https), claim.get(), o.horror(),
+                    refs.ref(o.id()).map(GameDetailsSystem.Ref::detailsId), refs.ref(o.id()).map(GameDetailsSystem.Ref::genres).orElse(List.of())));
         }
         out.sort(Comparator.comparing((PublicData.PublicFreebie f) -> f.store().ordinal())
                 .thenComparing(f -> f.endsAt().orElse(Instant.MAX))
@@ -37,13 +45,16 @@ final class PublicMapping {
     }
 
     /** Deals in the order given (the snapshot's ranking); those without an https link are skipped. */
-    static List<PublicData.PublicDeal> deals(List<Deal> deals) {
+    static List<PublicData.PublicDeal> deals(List<Deal> deals) { return deals(deals, NO_DETAILS); }
+
+    static List<PublicData.PublicDeal> deals(List<Deal> deals, Refs refs) {
         List<PublicData.PublicDeal> out = new ArrayList<>();
         for (Deal d : deals) {
             Optional<URI> link = https(d.link());
             if (link.isEmpty()) continue;
             out.add(new PublicData.PublicDeal(d.id(), d.title(), d.store(), d.saleCents(), d.normalCents(), d.percentOff(), d.ratingText(),
-                    d.endsAt(), link.get()));
+                    d.endsAt(), link.get(), refs.ref(d.id()).map(GameDetailsSystem.Ref::detailsId),
+                    refs.ref(d.id()).map(GameDetailsSystem.Ref::genres).orElse(List.of())));
         }
         return List.copyOf(out);
     }
