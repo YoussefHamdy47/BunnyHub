@@ -1,6 +1,7 @@
 package org.bunnys.commands;
 
 import net.dv8tion.jda.api.components.buttons.Button;
+import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.utils.ImageProxy;
@@ -21,13 +22,18 @@ class AvatarTest {
         var user = mock(User.class);
         when(user.getId()).thenReturn("123");
         when(user.getEffectiveName()).thenReturn("Bunny");
+        when(user.getAvatarId()).thenReturn("a_avatar");
         when(user.getEffectiveAvatar()).thenReturn(new ImageProxy("https://cdn.discordapp.com/avatars/123/a_avatar.gif"));
         return user;
     }
 
     private Member withServerAvatar() {
         var member = mock(Member.class);
+        var guild = mock(Guild.class);
+        when(guild.getId()).thenReturn("9");
+        when(member.getGuild()).thenReturn(guild);
         when(member.getEffectiveName()).thenReturn("Server Bunny");
+        when(member.getAvatarId()).thenReturn("server");
         when(member.getAvatar()).thenReturn(new ImageProxy("https://cdn.discordapp.com/server.gif"));
         return member;
     }
@@ -58,7 +64,10 @@ class AvatarTest {
             assertEquals(2, texts.size(), "title and links only");
             var buttons = buttons(view);
             assertEquals(2, buttons.size());
-            assertEquals("Server Avatar", buttons.get(1).getLabel());
+            assertEquals("Download Global Avatar", buttons.get(0).getLabel());
+            assertEquals("https://cdn.discordapp.com/avatars/123/a_avatar.gif?size=4096", buttons.get(0).getUrl());
+            assertEquals("Download Server Avatar", buttons.get(1).getLabel());
+            assertEquals("https://cdn.discordapp.com/guilds/9/users/123/avatars/server.png?size=4096", buttons.get(1).getUrl());
         }
         try (var globalFirst = AvatarCommand.buildView(user(), withServerAvatar(), false, 1024)) {
             assertTrue(image(globalFirst).contains("a_avatar.gif?size=1024"));
@@ -75,8 +84,27 @@ class AvatarTest {
             var buttons = buttons(view);
             assertEquals(1, buttons.size());
             Button only = buttons.getFirst();
-            assertEquals("Global Avatar", only.getLabel());
+            assertEquals("Download Global Avatar", only.getLabel());
         }
+    }
+
+    @Test void downloadsAreGifWhenAnimatedAndLosslessPngOtherwise() {
+        var animated = user();
+        assertEquals("https://cdn.discordapp.com/avatars/123/a_avatar.gif?size=4096", AvatarCommand.globalDownload(animated));
+
+        var still = user();
+        when(still.getAvatarId()).thenReturn("abc");
+        assertEquals("https://cdn.discordapp.com/avatars/123/abc.png?size=4096", AvatarCommand.globalDownload(still));
+
+        assertEquals("https://cdn.discordapp.com/guilds/9/users/123/avatars/a_srv.gif?size=4096",
+                AvatarCommand.serverDownload("9", "123", "a_srv"));
+    }
+
+    @Test void usersWithoutAnAvatarDownloadTheDefaultPng() {
+        var plain = user();
+        when(plain.getAvatarId()).thenReturn(null);
+        when(plain.getDefaultAvatarId()).thenReturn("3");
+        assertEquals("https://cdn.discordapp.com/embed/avatars/3.png", AvatarCommand.globalDownload(plain));
     }
 
     @Test void membersWithoutAServerAvatarGetOnlyTheGlobalOne() {
