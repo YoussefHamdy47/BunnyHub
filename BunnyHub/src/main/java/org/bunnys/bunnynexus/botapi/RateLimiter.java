@@ -20,7 +20,7 @@ import java.util.Deque;
  * <p>Also the write block: a user who trips the write limits more than 20 times in 10 minutes is refused all writes
  * for an hour. The clock is injected so tests drive time.
  */
-public final class RateLimiter {
+public class RateLimiter {
     /** Section 10.2. */
     public enum Limit {
         PUBLIC_READ(120, Duration.ofMinutes(1), 60),

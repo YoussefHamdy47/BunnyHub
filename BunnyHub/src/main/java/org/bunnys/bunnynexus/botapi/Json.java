@@ -24,7 +24,12 @@ public final class Json {
     /** A body that could not be read; {@code field} is the JSON path of the problem ("" for the whole body). */
     public static final class BadJson extends Exception {
         public final String field;
-        BadJson(String field) { super("Bad JSON at " + (field.isEmpty() ? "the body" : field), null, false, false); this.field = field; }
+        BadJson(String field) {
+            super("Bad JSON", null, false, false);
+            // The path is built from the caller's keys: keep it printable and short before it reaches an error message.
+            String safe = field.replaceAll("[^A-Za-z0-9_.\\[\\]-]", "?");
+            this.field = safe.length() > 64 ? safe.substring(0, 64) + "…" : safe;
+        }
     }
 
     public static byte[] bytes(Object dto) {

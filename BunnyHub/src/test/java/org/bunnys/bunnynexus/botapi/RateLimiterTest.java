@@ -59,10 +59,13 @@ class RateLimiterTest {
         assertEquals(59, limiter.take(RateLimiter.Limit.PUBLIC_READ, "").remaining());
     }
 
-    @Test void memoryStaysBoundedUnderAFloodOfKeys() {
+    @ParameterizedTest @EnumSource(RateLimiter.Limit.class)
+    void memoryStaysBoundedUnderAHundredThousandKeys(RateLimiter.Limit limit) {
         var limiter = new RateLimiter(clock);
-        for (int i = 0; i < 100_000; i++) limiter.take(RateLimiter.Limit.USER_READ, "user" + i);
-        assertTrue(limiter.size() <= RateLimiter.MAX_KEYS, "held " + limiter.size());
+        for (int i = 0; i < 100_000; i++) assertTrue(limiter.take(limit, "key" + i).allowed(), "a new key starts full");
+        assertTrue(limiter.size() <= RateLimiter.MAX_KEYS, limit + " held " + limiter.size());
+        for (int i = 0; i < 100_000; i++) limiter.strike("user" + i);
+        assertEquals(0, limiter.writeBlocked("user99999"), "one strike each blocks nobody");
     }
 
     @Test void idleBucketsAreForgottenAfterTenMinutes() {

@@ -31,6 +31,8 @@ public final class Pipeline {
     public static final int MAX_TARGET = 2_048;
     public static final int MAX_BODY = 16 * 1024;
     public static final int MAX_HEADERS = 64;
+    /** All headers together, counted as the JDK counts them (name, value, ": ", CRLF). */
+    public static final int MAX_HEADER_BYTES = 16 * 1024;
     /** Section 5.1: the time budget of the public reads and {@code /health}. */
     public static final Duration READ_BUDGET = Duration.ofSeconds(2);
     /** Query parameters read per request; more is a 400. */
@@ -49,7 +51,10 @@ public final class Pipeline {
     private final RateLimiter limiter;
     private final Consumer<Outcome> observer;
     private final Semaphore permits;
+    private final int maxPermits;
     private final Duration budget;
+    private long logMinute = -1;
+    private int logged;
     private final boolean accessLog;
     private final ExecutorService handlers;
     private final Clock clock;
@@ -61,34 +66,34 @@ public final class Pipeline {
         this.limiter = limiter;
         this.observer = observer;
         this.permits = new Semaphore(permits);
+        this.maxPermits = permits;
         this.budget = budget;
         this.accessLog = accessLog;
         this.handlers = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("BotApiHandler-", 0).factory());
         this.clock = clock;
     }
 
-    /** Runs the pipeline and hands the response to {@code send} while still holding the request's permit. */
+    /**
+     * Runs the pipeline and hands the response to {@code send}. The in-flight permit covers only the work after the
+     * signature verifies (route, rate limit, handler): reading the body and verifying happen before it, and writing the
+     * response after it, so slow senders, unsigned floods and clients that never read cannot hold the 32 permits.
+     */
     public void handle(RawRequest raw, Consumer<ApiResponse> send) {
         long started = System.nanoTime();
         Headers headers = Headers.of(raw.headers());
         Context ctx = new Context(raw.method(), headers, requestId(headers));
-        if (!permits.tryAcquire()) {
-            deliver(ctx, finish(ctx, ApiErrors.busy("The bot is busy. Try again in a few seconds.")), send, started);
-            return;
-        }
+        ApiResponse response;
         try {
-            ApiResponse response;
-            try {
-                response = finish(ctx, run(raw, ctx));
-            } catch (RuntimeException failure) {
-                fail(ctx, failure);
-                response = finish(ctx, ApiErrors.serverError());
-            }
-            deliver(ctx, response, send, started);
-        } finally {
-            permits.release();
+            response = finish(ctx, run(raw, ctx));
+        } catch (RuntimeException failure) {
+            fail(ctx, failure);
+            response = finish(ctx, ApiErrors.serverError());
         }
+        deliver(ctx, response, send, started);
     }
+
+    /** Requests holding a permit right now (tests: a dropped connection must not leak one). */
+    int inFlight() { return maxPermits - permits.availablePermits(); }
 
     /** As {@link #handle(RawRequest, Consumer)}, returning the response (tests). */
     public ApiResponse handle(RawRequest raw) {
@@ -126,7 +131,8 @@ public final class Pipeline {
         if (!Router.METHODS.contains(raw.method()))
             return ApiErrors.methodNotAllowed(String.join(", ", new TreeSet<>(Router.METHODS)));
         if (raw.target().length() > MAX_TARGET) return ApiErrors.of(414, "bad_request", "The request target is too long.");
-        if (ctx.headers.count > MAX_HEADERS) return ApiErrors.of(431, "bad_request", "Too many headers.");
+        if (ctx.headers.count > MAX_HEADERS || ctx.headers.bytes > MAX_HEADER_BYTES)
+            return ApiErrors.of(431, "bad_request", "The request headers are too large.");
         int q = raw.target().indexOf('?');
         String path = q < 0 ? raw.target() : raw.target().substring(0, q);
         if (!pathAllowed(path) || raw.target().indexOf('#') >= 0) return ApiErrors.badRequest("The path is not valid.");
@@ -143,16 +149,36 @@ public final class Pipeline {
         if (body.length > 0 && !jsonType(ctx.headers.first("content-type").orElse("")))
             return ApiErrors.of(415, "bad_request", "Only application/json bodies are accepted.");
 
-        // Signature (section 5.2): a bare 401, the reason only in the log.
+        // Signature (section 5.2): a bare 401, the reason only in the log (at most 10 lines a minute; ApiMetrics warns of bursts).
         Signatures.Result verified = signatures.verify(raw.method(), raw.target(), body, ctx.headers::all);
         if (verified instanceof Signatures.Refused(Signatures.Failure failure)) {
             ctx.refused = failure;
-            BunnyLog.warning("[BotApi] 401 " + failure.name().toLowerCase(Locale.ROOT) + " | " + raw.method() + " " + ctx.logPath()
-                    + " | request " + ctx.requestId);
+            if (unsignedLogAllowed())
+                BunnyLog.warning("[BotApi] 401 " + failure.name().toLowerCase(Locale.ROOT) + " | " + raw.method() + " " + ctx.logPath()
+                        + " | request " + ctx.requestId);
             return ApiErrors.unsigned();
         }
         Optional<String> session = ((Signatures.Verified) verified).session();
 
+        // In flight from here (section 2.3): the rest get 503 at once.
+        if (!permits.tryAcquire()) return ApiErrors.busy("The bot is busy. Try again in a few seconds.");
+        try {
+            return signed(raw, ctx, path, query.get(), body, session);
+        } finally {
+            permits.release();
+        }
+    }
+
+    private synchronized boolean unsignedLogAllowed() {
+        long minute = clock.instant().getEpochSecond() / 60;
+        if (minute != logMinute) {
+            logMinute = minute;
+            logged = 0;
+        }
+        return ++logged <= ApiMetrics.UNSIGNED_BURST;
+    }
+
+    private ApiResponse signed(RawRequest raw, Context ctx, String path, Map<String, List<String>> query, byte[] body, Optional<String> session) {
         // Route.
         Router.Result result = router.match(raw.method(), path);
         if (result instanceof Router.MethodNotAllowed(String allow)) return ApiErrors.methodNotAllowed(allow);
@@ -164,7 +190,7 @@ public final class Pipeline {
         if (!decision.allowed()) return ApiErrors.limited(decision.retryAfter());
 
         // Handler under its time budget.
-        ApiRequest request = new ApiRequest(raw.method(), path, params, query.get(), body, session, ctx.requestId, clock.instant());
+        ApiRequest request = new ApiRequest(raw.method(), path, params, query, body, session, ctx.requestId, clock.instant());
         Future<ApiResponse> future = handlers.submit(() -> route.handler().handle(request));
         try {
             ApiResponse response = future.get(budget.toNanos(), TimeUnit.NANOSECONDS);
@@ -293,20 +319,22 @@ public final class Pipeline {
         }
     }
 
-    /** Request headers with lower-case names, and how many there were. */
-    record Headers(Map<String, List<String>> values, int count) {
+    /** Request headers with lower-case names, how many there were, and their size. */
+    record Headers(Map<String, List<String>> values, int count, long bytes) {
         static Headers of(Map<String, List<String>> raw) {
             Map<String, List<String>> out = new HashMap<>();
             int count = 0;
+            long bytes = 0;
             for (var e : raw.entrySet()) {
                 if (e.getKey() == null) continue;
                 String name = e.getKey().toLowerCase(Locale.ROOT);
                 for (String v : e.getValue()) {
                     count++;
-                    out.computeIfAbsent(name, k -> new ArrayList<>()).add(v);
+                    bytes += name.length() + (v == null ? 0 : v.length()) + 4;
+                    out.computeIfAbsent(name, k -> new ArrayList<>()).add(v == null ? "" : v);
                 }
             }
-            return new Headers(out, count);
+            return new Headers(out, count, bytes);
         }
 
         List<String> all(String name) { return values.getOrDefault(name, List.of()); }

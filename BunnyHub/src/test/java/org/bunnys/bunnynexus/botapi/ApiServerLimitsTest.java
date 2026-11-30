@@ -18,7 +18,8 @@ class ApiServerLimitsTest {
             classFile = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
         }
         for (String name : ApiServer.JDK_LIMITS.keySet()) assertTrue(classFile.contains(name), name + " is not read by this JDK");
-        assertEquals(6, ApiServer.JDK_LIMITS.size());
+        assertEquals(7, ApiServer.JDK_LIMITS.size());
+        assertEquals("16384", ApiServer.JDK_LIMITS.get("sun.net.httpserver.maxReqHeaderSize"), "16 KB of headers");
         assertEquals("64", ApiServer.JDK_LIMITS.get("sun.net.httpserver.maxReqHeaders"), "section 5.1: at most 64 headers");
     }
 }

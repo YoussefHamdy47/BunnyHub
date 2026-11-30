@@ -19,7 +19,7 @@ import java.util.concurrent.Executors;
 public final class ApiServer {
     /**
      * The JDK server's own limits (section 5.1), as system properties read once when the server class first loads.
-     * All six exist in JDK 21 ({@code sun.net.httpserver.ServerConfig}); times are seconds. A value already given with
+     * All seven exist in JDK 21 ({@code sun.net.httpserver.ServerConfig}); times are seconds. A value already given with
      * {@code -D} is kept.
      */
     static final Map<String, String> JDK_LIMITS = jdkLimits();
@@ -31,12 +31,15 @@ public final class ApiServer {
         limits.put("sun.net.httpserver.idleInterval", "30");
         limits.put("sun.net.httpserver.maxIdleConnections", "32");
         limits.put("sun.net.httpserver.maxReqHeaders", String.valueOf(Pipeline.MAX_HEADERS));
+        limits.put("sun.net.httpserver.maxReqHeaderSize", String.valueOf(Pipeline.MAX_HEADER_BYTES));
         limits.put("jdk.httpserver.maxConnections", "256");
         return Collections.unmodifiableMap(limits);
     }
 
     /** Section 5.1: the listen backlog. */
     static final int BACKLOG = 64;
+    /** Stack per exchange thread: they only parse, wait for the handler and write. */
+    static final long STACK_BYTES = 256 * 1024;
 
     private final HttpServer server;
     private final ExecutorService executor;
@@ -47,7 +50,10 @@ public final class ApiServer {
     public static ApiServer start(InetAddress address, int port, Pipeline pipeline) throws IOException {
         applyJdkLimits();
         HttpServer server = HttpServer.create(new InetSocketAddress(address, port), BACKLOG);
-        ExecutorService executor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("BotApi-", 0).factory());
+        // Platform threads, not virtual: on JDK 21 a socket write blocked inside the JDK server's synchronized code pins a
+        // virtual thread's carrier, so a few clients that never read could stall every virtual thread in the bot. One
+        // thread per open exchange, so at most jdk.httpserver.maxConnections (256); the handlers stay virtual.
+        ExecutorService executor = Executors.newThreadPerTaskExecutor(Thread.ofPlatform().name("BotApi-", 0).daemon().stackSize(STACK_BYTES).factory());
         server.setExecutor(executor);
         server.createContext("/", exchange -> serve(exchange, pipeline));
         server.start();

@@ -138,6 +138,46 @@ class PipelineTest {
         assertEquals(32, Pipeline.MAX_IN_FLIGHT, "section 2.3");
     }
 
+    @Test void request33Gets503AtOnceAndThePermitsAllComeBack() throws Exception {
+        var p = pipeline();
+        CountDownLatch all = new CountDownLatch(Pipeline.MAX_IN_FLIGHT), go = new CountDownLatch(1);
+        var router = new Router().get("/hold", Router.Kind.PUBLIC, RateLimiter.Limit.DISCORD_REST, r -> { all.countDown(); go.await(10, TimeUnit.SECONDS); return ApiErrors.notFound(); })
+                .get("/x", Router.Kind.PUBLIC, RateLimiter.Limit.USER_READ, r -> ApiResponse.json(200, "{}".getBytes()));
+        var capped = new Pipeline(router, new Signatures(KEYS, clock), new RateLimiter(clock) {
+            // The holders exceed one bucket's burst; this test is about the cap, not the limits.
+            @Override public Decision take(Limit limit, String key) { return new Decision(true, 1, 0); }
+        }, o -> {}, Pipeline.MAX_IN_FLIGHT, Duration.ofSeconds(10), false, clock);
+        opened.add(capped);
+        ExecutorService pool = Executors.newFixedThreadPool(Pipeline.MAX_IN_FLIGHT);
+        try {
+            List<java.util.concurrent.Future<ApiResponse>> held = new ArrayList<>();
+            for (int i = 0; i < Pipeline.MAX_IN_FLIGHT; i++) held.add(pool.submit(() -> capped.handle(signed(clock).target("/hold").build())));
+            assertTrue(all.await(10, TimeUnit.SECONDS), "32 requests in flight");
+            assertEquals(32, capped.inFlight());
+            long started = System.nanoTime();
+            var r33 = capped.handle(signed(clock).target("/x").build());
+            long ms = (System.nanoTime() - started) / 1_000_000;
+            assertError(r33, 503, "busy");
+            assertTrue(ms < 200, "refused at once, not queued: " + ms + " ms");
+            assertEquals(401, capped.handle(unsigned("/x")).status(), "unsigned calls are refused without needing a permit");
+            go.countDown();
+            for (var f : held) assertEquals(404, f.get(10, TimeUnit.SECONDS).status());
+            assertEquals(0, capped.inFlight(), "every permit returned");
+            assertEquals(200, capped.handle(signed(clock).target("/x").build()).status());
+        } finally {
+            go.countDown();
+            pool.shutdownNow();
+        }
+        assertEquals(0, p.inFlight());
+    }
+
+    @Test void aClientThatGoesAwayDuringTheWriteKeepsNoPermit() {
+        var p = pipeline();
+        assertThrows(IllegalStateException.class, () -> p.handle(signed(clock).target("/x").build(), r -> { throw new IllegalStateException("client gone"); }));
+        assertEquals(0, p.inFlight());
+        p.handle(signed(clock).target("/x").build(), r -> assertEquals(0, p.inFlight(), "the response is written after the permit is returned"));
+    }
+
     @Test void theRateLimitGives429WithRetryAfter() {
         var p = pipeline();
         for (int i = 0; i < RateLimiter.Limit.PUBLIC_READ.burst; i++) assertEquals(200, p.handle(signed(clock).target("/x").build()).status());
