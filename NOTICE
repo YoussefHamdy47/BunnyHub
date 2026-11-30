@@ -1,0 +1,67 @@
+BunnyNexus and BunnyHub
+Copyright (C) 2023-2026 Youssef Hamdy (.Bunnys)
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, version 3 of the License (see the LICENSE file), with the
+additional terms below, which are permitted by section 7 of that License.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+Source code: https://github.com/YoussefHamdy47/BunnyHub
+
+
+In plain words
+--------------
+
+- Anyone who runs a copy or a modified version must publish their source code
+  under the same license, even if they only run it as a bot or a website that
+  people use over a network (section 13 of the License). Nobody can take this
+  code private.
+- Their bot or website must show visible credit to the original author
+  (additional term 1 below).
+- The names "BunnyNexus" and "BunnyHub" and their logos stay the author's
+  (additional term 2 below).
+
+These plain words are a summary; the License and the terms below are what apply.
+
+
+Additional terms under section 7 of the GNU Affero General Public License v3
+----------------------------------------------------------------------------
+
+1. Attribution (section 7, paragraph b).
+
+   Anyone who conveys this program or a work based on it, or runs it so that
+   users interact with it over a network (for example as a Discord bot or a
+   website), must preserve the following author attribution and display it
+   where users can readily see it:
+
+       Based on BunnyNexus by Youssef Hamdy
+       https://github.com/YoussefHamdy47/BunnyHub
+
+   It must appear with a working link to the address above:
+   - for a Discord bot, in its about, info or help message, or in its profile
+     ("About Me");
+   - for a website, in the footer of every page or on a page linked from every
+     page's footer;
+   - for any other interface, in a place users can find with reasonable effort,
+     such as an "About" screen.
+
+   The attribution may not be removed, hidden or made misleading. A modified
+   version may add its own author's credit next to it.
+
+2. Names and logos (section 7, paragraph e).
+
+   This License grants no rights under trademark law to the names
+   "BunnyNexus" and "BunnyHub", to the author's names, or to any of their logos
+   or icons. A copy or modified version may not use these names, logos or icons
+   as its own name or branding, and may not suggest that it is the original
+   project or endorsed by its author. Using the names only in the attribution
+   required by term 1 is allowed.
+
+If you received this program with these additional terms, they apply to it and
+to works based on it, as section 7 of the License allows. If any of these terms
+is found to be unenforceable, the rest of this notice and the License still
+apply.

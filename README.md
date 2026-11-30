@@ -13,4 +13,8 @@ deployment.
 
 The older TypeScript GBF handler and its npm package (`gbfcommands`) are no longer maintained here.
 
+## License
+
+AGPL-3.0, with two additional terms under its section 7: visible credit ("Based on BunnyNexus by Youssef Hamdy", with a link to this repository) in any bot or website that runs this code, and no use of the BunnyNexus or BunnyHub names or logos as its own branding. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
 Made by .Bunnys
