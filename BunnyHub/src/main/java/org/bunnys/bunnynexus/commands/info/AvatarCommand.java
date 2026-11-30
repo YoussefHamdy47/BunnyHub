@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * {@code /avatar} and {@code Apps → Avatar}: one large image (the chosen priority), links to every avatar the user
- * has in the description ({@code Global | Server}), and one download button per avatar.
+ * has in the description ({@code Global | Server}), and one download button per avatar (GIF or PNG, full size).
  */
 public final class AvatarCommand {
     public void execute(BunnyHub client, CommandContext context) {
@@ -44,17 +44,44 @@ public final class AvatarCommand {
         if (size < 16 || size > 4096 || (size & (size - 1)) != 0)
             throw new IllegalArgumentException("Avatar resolution must be a power of two between 16 and 4096.");
         String global = user.getEffectiveAvatar().getUrl(size);
-        String server = member == null || member.getAvatar() == null ? null : member.getAvatar().getUrl(size);
+        boolean hasServer = member != null && member.getAvatarId() != null;
+        String server = hasServer ? member.getAvatar().getUrl(size) : null;
         String name = member == null ? user.getEffectiveName() : member.getEffectiveName();
 
         String links = "[Global Avatar](" + global + ")" + (server == null ? "" : " | [Server Avatar](" + server + ")");
 
+        // The links and the large image stay on JDA's WebP (small, fast to preview); the buttons are the downloads.
         List<Button> buttons = new ArrayList<>();
-        buttons.add(Button.link(global, "Global Avatar"));
-        if (server != null) buttons.add(Button.link(server, "Server Avatar"));
+        buttons.add(Button.link(globalDownload(user), "Download Global Avatar"));
+        if (hasServer) buttons.add(Button.link(
+                serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId()), "Download Server Avatar"));
         // The classic avatar look: a small title, the links, the large image, buttons below.
         return Card.builder().heading(name + "'s Avatar").text(links)
                 .image(serverFirst && server != null ? server : global)
                 .buttonsBelow(buttons).build().message();
+    }
+
+    private static final String CDN = "https://cdn.discordapp.com/";
+    /** Discord's largest size; the CDN serves the original when it is smaller. */
+    private static final int DOWNLOAD_SIZE = 4096;
+
+    /**
+     * The global avatar as a file that opens everywhere: GIF when animated, lossless PNG otherwise, at full size.
+     * Users without an avatar get Discord's default PNG (served at one fixed size).
+     */
+    public static String globalDownload(User user) {
+        String hash = user.getAvatarId();
+        if (hash == null) return CDN + "embed/avatars/" + user.getDefaultAvatarId() + ".png";
+        return CDN + "avatars/" + user.getId() + "/" + file(hash);
+    }
+
+    /** The server avatar as a GIF or PNG, like {@link #globalDownload(User)}. */
+    public static String serverDownload(String guildId, String userId, String hash) {
+        return CDN + "guilds/" + guildId + "/users/" + userId + "/avatars/" + file(hash);
+    }
+
+    /** Animated hashes start with {@code a_}. */
+    private static String file(String hash) {
+        return hash + (hash.startsWith("a_") ? ".gif" : ".png") + "?size=" + DOWNLOAD_SIZE;
     }
 }

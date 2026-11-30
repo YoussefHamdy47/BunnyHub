@@ -92,6 +92,10 @@ class UserContextCommandTest {
         when(target.getEffectiveAvatar(ImageFormat.PNG)).thenReturn(new ImageProxy("https://cdn.discordapp.com/global.png"));
         var member = mock(Member.class);
         when(member.getEffectiveName()).thenReturn("Selected User");
+        var guild = mock(net.dv8tion.jda.api.entities.Guild.class);
+        when(guild.getId()).thenReturn("9");
+        when(member.getGuild()).thenReturn(guild);
+        when(member.getAvatarId()).thenReturn("server");
         when(member.getAvatar()).thenReturn(new ImageProxy("https://cdn.discordapp.com/server.gif"));
         when(member.getAvatar(ImageFormat.PNG)).thenReturn(new ImageProxy("https://cdn.discordapp.com/server.png"));
         when(event.getTarget()).thenReturn(target);
