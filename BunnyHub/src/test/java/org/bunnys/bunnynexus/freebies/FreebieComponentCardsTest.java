@@ -336,4 +336,20 @@ class FreebieComponentCardsTest {
         } finally { FreebieInvite.set(null); }
         assertEquals("", FreebieInvite.line(), "nothing before the bot is ready");
     }
+
+    /** Website phase 1, step 6: a text link (no component) to the site's free-games page, only while the site runs. */
+    @Test void liveCardsLinkToTheWebsiteOnlyWhileItRuns() {
+        FreebieInvite.set("https://discord.com/oauth2/authorize?client_id=1&scope=bot");
+        try {
+            assertFalse(FreebieInvite.line().contains("All free games"), "no website, no link");
+            FreebieInvite.website("https://bunnynexus.example.com/free-games?ref=discord");
+            assertTrue(FreebieInvite.line().endsWith(" · [All free games](https://bunnynexus.example.com/free-games?ref=discord)"));
+            assertFalse(FreebieInvite.links().contains("All free games"), "deal and console cards keep their own line");
+            FreebieInvite.website("http://127.0.0.1:8080/free-games?ref=discord");
+            assertFalse(FreebieInvite.line().contains("All free games"), "only https");
+        } finally {
+            FreebieInvite.website(null);
+            FreebieInvite.set(null);
+        }
+    }
 }

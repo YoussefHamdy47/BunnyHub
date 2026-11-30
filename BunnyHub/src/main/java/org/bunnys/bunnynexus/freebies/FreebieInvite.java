@@ -51,10 +51,22 @@ public final class FreebieInvite {
         return current == null ? "" : "[" + LABEL + "](" + current + ") · [Join our server](" + serverUrl() + ")";
     }
 
-    /** A subtext line for under a card's footer, or nothing before the bot is ready. */
+    private static volatile String allFreeGames;
+
+    /**
+     * The website's free-games page ({@code PUBLIC_URL/free-games?ref=discord}), set only while the website runs
+     * (docs/WEBSITE_DESIGN.md section 14, phase 1 step 6); null removes the link.
+     */
+    public static void website(String freeGamesUrl) {
+        allFreeGames = freeGamesUrl != null && freeGamesUrl.startsWith("https://") ? freeGamesUrl : null;
+    }
+
+    /** A subtext line for under a free-game card's footer, or nothing before the bot is ready. */
     static String line() {
         String links = links();
-        return links.isEmpty() ? "" : "\n" + FreebieComponentCards.SUBTEXT + links;
+        if (links.isEmpty()) return "";
+        String site = allFreeGames;
+        return "\n" + FreebieComponentCards.SUBTEXT + links + (site == null ? "" : " · [All free games](" + site + ")");
     }
 
     /** As {@link #line()}, for other cards: the subtext line itself, or empty. */

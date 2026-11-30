@@ -639,6 +639,11 @@ public final class FreebieSystem {
         return repository.liveApproved(store, clock.instant(), FreebieMessages.MAX_LIVE_LISTED);
     }
 
+    /** As {@link #liveNow(Optional)} with a larger page than a Discord message holds: the website lists up to 200. */
+    public List<FreebieOffer> liveNow(Optional<FreebieStore> store, int limit) {
+        return repository.liveApproved(store, clock.instant(), limit);
+    }
+
     /**
      * A free-game alert for these offers exactly as a channel gets it (Components V2, no pings), with {@code ad} under
      * it: for the owner's showcase. Nothing is recorded or sent.
