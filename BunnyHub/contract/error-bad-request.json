@@ -1,0 +1,4 @@
+{
+  "error" : "bad_request",
+  "message" : "limit must be a number from 1 to 100."
+}

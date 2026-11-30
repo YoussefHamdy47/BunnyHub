@@ -1,0 +1,44 @@
+package org.bunnys.bunnynexus.botapi;
+
+/**
+ * Every error the Bot API sends (docs/WEBSITE_DESIGN.md section 5.3): one shape, {@code {"error":"<code>","message":"<text>"}},
+ * plus {@code retryAfter} on a 429. Signature failures are the exception: a bare 401 with no body.
+ */
+public final class ApiErrors {
+    private ApiErrors() {}
+
+    /** The error body. */
+    public record Error(String error, String message) {}
+    /** The 429 body. */
+    public record Limited(String error, String message, long retryAfter) {}
+
+    /** Section 5.3: how long a busy caller should wait before trying again. */
+    public static final int BUSY_RETRY_SECONDS = 5;
+
+    public static ApiResponse of(int status, String code, String message) {
+        return ApiResponse.json(status, Json.bytes(new Error(code, message)));
+    }
+
+    /** Bad input; {@code message} names the field. */
+    public static ApiResponse badRequest(String message) { return of(400, "bad_request", message); }
+
+    /** A signature problem: nothing about why (it is logged instead). */
+    public static ApiResponse unsigned() { return ApiResponse.empty(401); }
+
+    public static ApiResponse notFound() { return of(404, "not_found", "There is nothing at this address."); }
+
+    public static ApiResponse methodNotAllowed(String allow) {
+        return of(405, "method_not_allowed", "That method is not allowed here.").header("Allow", allow);
+    }
+
+    public static ApiResponse limited(long retryAfter) {
+        return ApiResponse.json(429, Json.bytes(new Limited("rate_limited", "Too many requests. Try again in " + retryAfter + " s.", retryAfter)))
+                .header("Retry-After", String.valueOf(retryAfter));
+    }
+
+    public static ApiResponse busy(String message) {
+        return of(503, "busy", message).header("Retry-After", String.valueOf(BUSY_RETRY_SECONDS));
+    }
+
+    public static ApiResponse serverError() { return of(500, "server_error", "Something went wrong on our side."); }
+}

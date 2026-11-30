@@ -1,0 +1,149 @@
+package org.bunnys.bunnynexus.botapi;
+
+import org.bunnys.bunnynexus.deals.DealStore;
+import org.bunnys.bunnynexus.freebies.FreebieSection;
+import org.bunnys.bunnynexus.freebies.FreebieStore;
+
+import java.net.URI;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Supplier;
+
+/**
+ * The public reads and {@code /health} (docs/WEBSITE_DESIGN.md sections 5.4 and 6.2). Answers are built only from the
+ * DTO records below, which list every field the API may ever show; nothing is serialised from a domain record.
+ * Unknown or repeated query parameters and bad values get 400 with the field's name.
+ */
+final class PublicReads {
+    static final String PREFIX = "/internal/v1";
+    static final int DEFAULT_LIMIT = 50, MAX_LIMIT = 100;
+
+    // ---- the only shapes these endpoints can produce ----
+    record FreeStoreDto(String id, String name, String emoji) {}
+    record FreeGameDto(String id, String title, FreeStoreDto store, String section, String platforms, String worth, String endsAt,
+                       boolean endEstimated, String image, String claimUrl, boolean horror) {}
+    record FreeDto(String updatedAt, boolean loading, List<FreeGameDto> games) {}
+    record DealStoreDto(String id, String name) {}
+    record DealDto(String id, String title, DealStoreDto store, long priceCents, long normalCents, int percentOff, String rating,
+                   String endsAt, String url) {}
+    record DealsDto(String updatedAt, boolean loading, String currency, List<DealDto> deals) {}
+    record MonthDto(int games, String worth) {}
+    record StatsDto(int servers, MonthDto month) {}
+    record CommandDto(String usage, String description) {}
+    record CommandsDto(List<CommandDto> commands) {}
+    record HealthDto(boolean discord, boolean mongo) {}
+
+    private final PublicData data;
+    private final List<CommandList.Entry> commands;
+    private final Supplier<Health.Status> health;
+
+    PublicReads(PublicData data, List<CommandList.Entry> commands, Supplier<Health.Status> health) {
+        this.data = data;
+        this.commands = List.copyOf(commands);
+        this.health = health;
+    }
+
+    void register(Router router) {
+        router.get(PREFIX + "/public/free", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::free);
+        router.get(PREFIX + "/public/deals", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::deals);
+        router.get(PREFIX + "/public/stats", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(stats())));
+        router.get(PREFIX + "/public/commands", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(commands())));
+        router.get(PREFIX + "/health", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), this::health));
+    }
+
+    /** Free-game stores with a list: real launchers, not console news. */
+    static Optional<FreebieStore> freeStore(String id) { return FreebieStore.byId(id).filter(s -> !s.news()); }
+
+    static Optional<DealStore> dealStore(String choice) { return DealStore.byChoice(choice).filter(s -> s.choice.equals(choice)); }
+
+    ApiResponse free(ApiRequest r) {
+        return only(r, Set.of("store"), () -> {
+            Optional<String> raw = r.query("store");
+            Optional<FreebieStore> store = raw.flatMap(PublicReads::freeStore);
+            if (raw.isPresent() && store.isEmpty()) return ApiErrors.badRequest("store must be a free-game store id, such as epic or steam.");
+            return ok(free(store));
+        });
+    }
+
+    ApiResponse deals(ApiRequest r) {
+        return only(r, Set.of("store", "limit"), () -> {
+            Optional<String> rawStore = r.query("store");
+            Optional<DealStore> store = rawStore.flatMap(PublicReads::dealStore);
+            if (rawStore.isPresent() && store.isEmpty()) return ApiErrors.badRequest("store must be a deals store id, such as steam or gog.");
+            int limit = DEFAULT_LIMIT;
+            Optional<String> rawLimit = r.query("limit");
+            if (rawLimit.isPresent()) {
+                if (!rawLimit.get().matches("[0-9]{1,3}")) return ApiErrors.badRequest("limit must be a number from 1 to " + MAX_LIMIT + ".");
+                limit = Integer.parseInt(rawLimit.get());
+                if (limit < 1 || limit > MAX_LIMIT) return ApiErrors.badRequest("limit must be a number from 1 to " + MAX_LIMIT + ".");
+            }
+            return ok(deals(store, limit));
+        });
+    }
+
+    FreeDto free(Optional<FreebieStore> store) {
+        var games = data.free().stream().filter(f -> store.isEmpty() || f.store() == store.get())
+                .map(f -> new FreeGameDto(f.id(), f.title(), new FreeStoreDto(f.store().id(), f.store().label(),
+                        f.store().iconUrl().flatMap(PublicReads::link).orElse(null)), section(f.store().section()), f.platforms(),
+                        f.worth().orElse(null), time(f.endsAt()), f.endEstimated(), f.image().flatMap(PublicReads::link).orElse(null),
+                        link(f.claim()).orElse(null), f.horror()))
+                .filter(g -> g.claimUrl() != null).toList();
+        Optional<Instant> updated = data.freeUpdatedAt();
+        return new FreeDto(time(updated), updated.isEmpty(), games);
+    }
+
+    DealsDto deals(Optional<DealStore> store, int limit) {
+        var deals = data.deals(store).stream()
+                .map(d -> new DealDto(d.id(), d.title(), new DealStoreDto(d.store().choice, d.store().label), d.priceCents(), d.normalCents(),
+                        d.percentOff(), d.rating(), time(d.endsAt()), link(d.url()).orElse(null)))
+                .filter(d -> d.url() != null).limit(limit).toList();
+        Optional<Instant> updated = data.dealsUpdatedAt();
+        return new DealsDto(time(updated), updated.isEmpty(), "USD", deals);
+    }
+
+    StatsDto stats() {
+        var s = data.stats();
+        return new StatsDto(s.servers(), new MonthDto(s.monthGames(), s.monthWorth()));
+    }
+
+    CommandsDto commands() {
+        return new CommandsDto(commands.stream().map(c -> new CommandDto(c.usage(), c.description())).toList());
+    }
+
+    ApiResponse health() {
+        Health.Status status = health.get();
+        return ApiResponse.json(status.healthy() ? 200 : 503, Json.bytes(new HealthDto(status.discord(), status.mongo())));
+    }
+
+    /** {@code major-pc}, {@code other-pc}, {@code console}, {@code mobile}. */
+    static String section(FreebieSection section) { return section.name().toLowerCase(Locale.ROOT).replace('_', '-'); }
+
+    private static ApiResponse only(ApiRequest r, Set<String> allowed, Supplier<ApiResponse> answer) {
+        Optional<String> unexpected = r.unexpectedQuery(allowed);
+        if (unexpected.isPresent())
+            return ApiErrors.badRequest(allowed.contains(unexpected.get()) ? unexpected.get() + " may be given once."
+                    : "Unknown query parameter " + printable(unexpected.get()) + ".");
+        return answer.get();
+    }
+
+    /** A query name echoed in an error: letters, digits and a few signs only, at most 40. */
+    private static String printable(String name) {
+        String kept = name.replaceAll("[^A-Za-z0-9_.-]", "?");
+        return kept.length() > 40 ? kept.substring(0, 40) + "…" : kept;
+    }
+
+    private static ApiResponse ok(Object dto) { return ApiResponse.json(200, Json.bytes(dto)).caching(ApiResponse.Caching.PUBLIC); }
+
+    private static String time(Optional<Instant> at) { return at.map(Instant::toString).orElse(null); }
+
+    /** Section 6.2: every URL in a DTO is absolute https, or it is left out. */
+    private static Optional<String> link(URI uri) { return PublicMapping.https(uri).map(URI::toString); }
+
+    private static Optional<String> link(String url) {
+        try {
+            return link(new URI(url));
+        } catch (java.net.URISyntaxException e) {
+            return Optional.empty();
+        }
+    }
+}

@@ -51,6 +51,8 @@ public enum FreebieStore {
     public String label() { return label; }
     /** The launcher's custom emoji (🎁 for "Other"). */
     public String badge() { return FreebieCards.emoji(this); }
+    /** The badge as an image on Discord's CDN, the same as the cards' author icon; empty for "Other". */
+    public Optional<String> iconUrl() { return Optional.ofNullable(FreebieCards.icon(this)); }
     public FreebieSection section() { return section; }
 
     public static Optional<FreebieStore> byId(String id) {

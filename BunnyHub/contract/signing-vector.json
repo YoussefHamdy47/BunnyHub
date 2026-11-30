@@ -1,0 +1,16 @@
+{
+  "description" : "Section 5.2 request signing. Both test suites assert this canonical string and signature.",
+  "keyId" : 1,
+  "keyBase64" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "time" : 1764504000,
+  "nonce" : "AAECAwQFBgcICQoLDA0ODw",
+  "method" : "PUT",
+  "target" : "/internal/v1/me/alerts?source=web",
+  "body" : "{\"sections\":[\"console\",\"major-pc\"]}",
+  "session" : "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "bodySha256" : "3848fcacd46ae3d2b1999ad45f74492aab02a7b8e5d70f1166e53227d53172fe",
+  "sessionSha256" : "cf0931e168b49e987503caf18af6fe253b6b3d82a81008c3e8e1ee67c7c8dc55",
+  "canonical" : "1764504000\nAAECAwQFBgcICQoLDA0ODw\nPUT\n/internal/v1/me/alerts?source=web\n3848fcacd46ae3d2b1999ad45f74492aab02a7b8e5d70f1166e53227d53172fe\ncf0931e168b49e987503caf18af6fe253b6b3d82a81008c3e8e1ee67c7c8dc55",
+  "signature" : "PNBdNObJsWWsLfAUFuyEdwH9Tju-ot9Xr5wOLwpPDtg",
+  "emptyBodySha256" : "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

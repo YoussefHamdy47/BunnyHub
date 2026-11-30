@@ -1,0 +1,32 @@
+{
+  "updatedAt" : "2026-11-30T11:00:00Z",
+  "loading" : false,
+  "currency" : "USD",
+  "deals" : [ {
+    "id" : "steam:620",
+    "title" : "Portal 2",
+    "store" : {
+      "id" : "steam",
+      "name" : "Steam"
+    },
+    "priceCents" : 1499,
+    "normalCents" : 5999,
+    "percentOff" : 75,
+    "rating" : "93% positive",
+    "endsAt" : null,
+    "url" : "https://store.steampowered.com/app/620"
+  }, {
+    "id" : "gog:1207658924",
+    "title" : "The Witcher 3",
+    "store" : {
+      "id" : "gog",
+      "name" : "GOG"
+    },
+    "priceCents" : 999,
+    "normalCents" : 3999,
+    "percentOff" : 75,
+    "rating" : "rated 4.8/5",
+    "endsAt" : "2026-12-07T00:00:00Z",
+    "url" : "https://www.gog.com/game/the_witcher_3"
+  } ]
+}

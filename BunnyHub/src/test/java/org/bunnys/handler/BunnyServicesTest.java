@@ -23,7 +23,7 @@ class BunnyServicesTest {
 
     @Test void discoversTheBotsServicesByConvention() {
         var types = BunnyServices.discover(ClassScanner.of("org.bunnys.services"), "org.bunnys.services").stream().map(Object::getClass).toList();
-        assertEquals(List.of(org.bunnys.services.BumpReminderService.class, org.bunnys.services.ConsoleNewsService.class, FreeGameAlerts.class, org.bunnys.services.GameDeals.class, MailBridgeService.class, MemoryReport.class, org.bunnys.services.ProductUpdateService.class, org.bunnys.services.RatingStars.class, org.bunnys.services.ShowcaseService.class, StudyMenus.class, org.bunnys.services.TopggStats.class, org.bunnys.services.Website.class), types);
+        assertEquals(List.of(org.bunnys.services.BotApiService.class, org.bunnys.services.BumpReminderService.class, org.bunnys.services.ConsoleNewsService.class, FreeGameAlerts.class, org.bunnys.services.GameDeals.class, MailBridgeService.class, MemoryReport.class, org.bunnys.services.ProductUpdateService.class, org.bunnys.services.RatingStars.class, org.bunnys.services.ShowcaseService.class, StudyMenus.class, org.bunnys.services.TopggStats.class), types);
     }
 
     @Test void aFailedStartIsSkippedAndStopsRunInReverseOrder() {
