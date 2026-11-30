@@ -23,6 +23,8 @@ import java.util.Deque;
 public class RateLimiter {
     /** Section 10.2. */
     public enum Limit {
+        /** Every request whose signature verifies, any path: checked before its nonce is stored (pentest finding B3). */
+        SIGNED(1200, Duration.ofMinutes(1), 300),
         PUBLIC_READ(120, Duration.ofMinutes(1), 60),
         EXCHANGE(60, Duration.ofMinutes(1), 30),
         USER_READ(120, Duration.ofMinutes(1), 40),

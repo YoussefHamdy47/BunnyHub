@@ -35,7 +35,7 @@ class ContractTest {
         var commands = List.of(new CommandList.Entry("/deals", "Current game deals"),
                 new CommandList.Entry("/freegames setup", "Set up free-game alerts for this server"));
         Router router = BotApi.routes(data, commands, () -> new Health.Status(true, true));
-        return new Pipeline(router, new Signatures(TestRequests.KEYS, clock), new RateLimiter(clock), o -> {}, Pipeline.MAX_IN_FLIGHT,
+        return new Pipeline(router, new Signatures(TestRequests.KEYS, clock, clock.instant().minusSeconds(60)), new RateLimiter(clock), o -> {}, Pipeline.MAX_IN_FLIGHT,
                 Pipeline.READ_BUDGET, false, clock);
     }
 
@@ -105,7 +105,7 @@ class ContractTest {
 
         // And the bot accepts a request signed by the vector's rule.
         var vectorClock = new MutableClock(Instant.ofEpochSecond(VECTOR_TIME));
-        var signatures = new Signatures(Map.of(1, VECTOR_KEY), vectorClock);
+        var signatures = new Signatures(Map.of(1, VECTOR_KEY), vectorClock, vectorClock.instant().minusSeconds(60));
         Map<String, List<String>> headers = Map.of("x-bunny-key", List.of("1"), "x-bunny-time", List.of(String.valueOf(VECTOR_TIME)),
                 "x-bunny-nonce", List.of(VECTOR_NONCE), "x-bunny-session", List.of(VECTOR_SESSION), "x-bunny-signature", List.of(signature));
         assertInstanceOf(Signatures.Verified.class, signatures.verify(VECTOR_METHOD, VECTOR_TARGET, body, n -> headers.getOrDefault(n, List.of())));

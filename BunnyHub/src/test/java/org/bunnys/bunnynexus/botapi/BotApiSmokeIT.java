@@ -21,7 +21,7 @@ class BotApiSmokeIT {
     @Test void servesSignedRequestsOverARealSocket() throws Exception {
         Clock clock = Clock.systemUTC();
         var router = BotApi.routes(FakePublicData.standard(), List.of(), () -> new Health.Status(true, true));
-        var pipeline = new Pipeline(router, new Signatures(TestRequests.KEYS, clock), new RateLimiter(clock), o -> {}, Pipeline.MAX_IN_FLIGHT,
+        var pipeline = new Pipeline(router, new Signatures(TestRequests.KEYS, clock, clock.instant().minusSeconds(60)), new RateLimiter(clock), o -> {}, Pipeline.MAX_IN_FLIGHT,
                 Pipeline.READ_BUDGET, false, clock);
         ApiServer server = ApiServer.start(InetAddress.getLoopbackAddress(), 0, pipeline);
         try {

@@ -43,7 +43,7 @@ class BrokenClientsIT {
                     release.await(10, TimeUnit.SECONDS);
                     return ApiErrors.notFound();
                 });
-        pipeline = new Pipeline(router, new Signatures(TestRequests.KEYS, clock), new RateLimiter(clock), o -> {}, Pipeline.MAX_IN_FLIGHT,
+        pipeline = new Pipeline(router, new Signatures(TestRequests.KEYS, clock, clock.instant().minusSeconds(60)), new RateLimiter(clock), o -> {}, Pipeline.MAX_IN_FLIGHT,
                 java.time.Duration.ofSeconds(10), false, clock);
         server = ApiServer.start(InetAddress.getLoopbackAddress(), 0, pipeline);
         port = server.address().getPort();
@@ -103,7 +103,7 @@ class BrokenClientsIT {
             });
             double seconds = secondsUntilClosed(s, 20);
             dribble.interrupt();
-            assertTrue(seconds <= 13, "cut off after " + seconds + " s (maxReqTime 10 s plus the JDK's timer tick)");
+            assertTrue(seconds <= 5, "cut off after " + seconds + " s (maxReqTime 3 s plus the JDK's timer tick)");
         }
         assertEquals(0, pipeline.inFlight());
         assertEquals(200, statusOf(TestRequests.signed(clock).target("/internal/v1/health")), "the server still answers");

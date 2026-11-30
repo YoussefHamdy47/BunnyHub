@@ -36,7 +36,7 @@ class PipelineTest {
     private Pipeline pipeline() { return pipeline(Pipeline.MAX_IN_FLIGHT); }
 
     private Pipeline pipeline(int permits) {
-        var p = new Pipeline(router(), new Signatures(KEYS, clock), new RateLimiter(clock), outcomes::add, permits, Duration.ofMillis(300), false, clock);
+        var p = new Pipeline(router(), new Signatures(KEYS, clock, clock.instant().minusSeconds(60)), new RateLimiter(clock), outcomes::add, permits, Duration.ofMillis(300), false, clock);
         opened.add(p);
         return p;
     }
@@ -143,7 +143,7 @@ class PipelineTest {
         CountDownLatch all = new CountDownLatch(Pipeline.MAX_IN_FLIGHT), go = new CountDownLatch(1);
         var router = new Router().get("/hold", Router.Kind.PUBLIC, RateLimiter.Limit.DISCORD_REST, r -> { all.countDown(); go.await(10, TimeUnit.SECONDS); return ApiErrors.notFound(); })
                 .get("/x", Router.Kind.PUBLIC, RateLimiter.Limit.USER_READ, r -> ApiResponse.json(200, "{}".getBytes()));
-        var capped = new Pipeline(router, new Signatures(KEYS, clock), new RateLimiter(clock) {
+        var capped = new Pipeline(router, new Signatures(KEYS, clock, clock.instant().minusSeconds(60)), new RateLimiter(clock) {
             // The holders exceed one bucket's burst; this test is about the cap, not the limits.
             @Override public Decision take(Limit limit, String key) { return new Decision(true, 1, 0); }
         }, o -> {}, Pipeline.MAX_IN_FLIGHT, Duration.ofSeconds(10), false, clock);

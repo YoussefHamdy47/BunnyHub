@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Section 5.2 and 16: a valid request passes; every change to what was signed, and every replay, is refused. */
 class SignaturesTest {
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-30T12:00:00Z"));
-    private final Signatures signatures = new Signatures(Map.of(1, KEY_1, 2, KEY_2), clock);
+    private final Signatures signatures = new Signatures(Map.of(1, KEY_1, 2, KEY_2), clock, clock.instant().minusSeconds(60));
 
     private Signatures.Result verify(TestRequests.Builder b, Map<String, List<String>> headers, String method, String target, byte[] body) {
         return signatures.verify(method, target, body, b.lookup(headers));
@@ -96,7 +96,7 @@ class SignaturesTest {
         var two = assertInstanceOf(Signatures.Verified.class, verify(post().key(2, KEY_2)));
         assertEquals(2, two.keyId());
         assertEquals(Signatures.Failure.BAD_SIGNATURE, assertInstanceOf(Signatures.Refused.class, verify(post().key(2, KEY_1))).failure());
-        var onlyTwo = new Signatures(Map.of(2, KEY_2), clock);
+        var onlyTwo = new Signatures(Map.of(2, KEY_2), clock, clock.instant().minusSeconds(60));
         var b = post();
         assertEquals(Signatures.Failure.UNKNOWN_KEY, assertInstanceOf(Signatures.Refused.class,
                 onlyTwo.verify(b.method, b.target, b.body, b.lookup(b.headers(b.signature())))).failure(), "key 1 removed");
@@ -132,7 +132,7 @@ class SignaturesTest {
     }
 
     @Test void aFullNonceSetRefusesInsteadOfForgetting() {
-        var small = new Signatures(Map.of(1, KEY_1), clock);
+        var small = new Signatures(Map.of(1, KEY_1), clock, clock.instant().minusSeconds(60));
         for (int i = 0; i < Signatures.MAX_NONCES; i++) {
             var b = signed(clock);
             assertInstanceOf(Signatures.Verified.class, small.verify(b.method, b.target, b.body, b.lookup(b.headers(b.signature()))));

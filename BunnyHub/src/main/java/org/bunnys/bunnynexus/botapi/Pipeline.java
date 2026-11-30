@@ -150,14 +150,15 @@ public final class Pipeline {
             return ApiErrors.of(415, "bad_request", "Only application/json bodies are accepted.");
 
         // Signature (section 5.2): a bare 401, the reason only in the log (at most 10 lines a minute; ApiMetrics warns of bursts).
-        Signatures.Result verified = signatures.verify(raw.method(), raw.target(), body, ctx.headers::all);
-        if (verified instanceof Signatures.Refused(Signatures.Failure failure)) {
-            ctx.refused = failure;
-            if (unsignedLogAllowed())
-                BunnyLog.warning("[BotApi] 401 " + failure.name().toLowerCase(Locale.ROOT) + " | " + raw.method() + " " + ctx.logPath()
-                        + " | request " + ctx.requestId);
-            return ApiErrors.unsigned();
-        }
+        Signatures.Result verified = signatures.authenticate(raw.method(), raw.target(), body, ctx.headers::all);
+        if (verified instanceof Signatures.Refused refused) return unsigned(raw, ctx, refused.failure());
+
+        // The global signed bucket (section 10.2), before the nonce is stored and before routing, so unknown paths count
+        // too and even a leaked key cannot fill the nonce set.
+        RateLimiter.Decision signedBudget = limiter.take(RateLimiter.Limit.SIGNED, "");
+        if (!signedBudget.allowed()) return ApiErrors.limited(signedBudget.retryAfter());
+        verified = signatures.remember((Signatures.Verified) verified);
+        if (verified instanceof Signatures.Refused refused) return unsigned(raw, ctx, refused.failure());
         Optional<String> session = ((Signatures.Verified) verified).session();
 
         // In flight from here (section 2.3): the rest get 503 at once.
@@ -167,6 +168,14 @@ public final class Pipeline {
         } finally {
             permits.release();
         }
+    }
+
+    private ApiResponse unsigned(RawRequest raw, Context ctx, Signatures.Failure failure) {
+        ctx.refused = failure;
+        if (unsignedLogAllowed())
+            BunnyLog.warning("[BotApi] 401 " + failure.name().toLowerCase(Locale.ROOT) + " | " + raw.method() + " " + ctx.logPath()
+                    + " | request " + ctx.requestId);
+        return ApiErrors.unsigned();
     }
 
     private synchronized boolean unsignedLogAllowed() {

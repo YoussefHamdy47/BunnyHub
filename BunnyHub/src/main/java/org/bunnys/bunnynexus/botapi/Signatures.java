@@ -41,23 +41,33 @@ public final class Signatures {
 
     /** Why a request was refused; logged, never sent. */
     public enum Failure {
-        MISSING_HEADER, REPEATED_HEADER, UNKNOWN_KEY, BAD_TIME, OUTSIDE_WINDOW, BAD_NONCE, BAD_SIGNATURE, REPLAYED_NONCE, NONCE_SET_FULL
+        MISSING_HEADER, REPEATED_HEADER, UNKNOWN_KEY, BAD_TIME, OUTSIDE_WINDOW, BEFORE_START, BAD_NONCE, BAD_SIGNATURE, REPLAYED_NONCE,
+        NONCE_SET_FULL
     }
 
-    /** @param session the visitor's session token when the request carried one */
+    /** @param session the visitor's session token when the request carried one; @param nonce the request's nonce */
     public sealed interface Result permits Verified, Refused {}
-    public record Verified(int keyId, Optional<String> session) implements Result {}
+    public record Verified(int keyId, Optional<String> session, String nonce) implements Result {}
     public record Refused(Failure failure) implements Result {}
 
     private final Map<Integer, byte[]> keys;
     private final Clock clock;
+    private final long startedSecond;
     private final Cache<String, Boolean> nonces;
 
-    public Signatures(Map<Integer, byte[]> keys, Clock clock) {
+    /** Signatures for an API starting now: requests signed at or before this second are refused (section 5.2). */
+    public Signatures(Map<Integer, byte[]> keys, Clock clock) { this(keys, clock, clock.instant()); }
+
+    /**
+     * @param started when the API started. The nonce set lives in memory and is empty after a restart, so a request
+     *                signed at or before this second could be a replay of one the previous process already served.
+     */
+    public Signatures(Map<Integer, byte[]> keys, Clock clock, java.time.Instant started) {
         Map<Integer, byte[]> copy = new HashMap<>();
         keys.forEach((id, key) -> copy.put(id, key.clone()));
         this.keys = Map.copyOf(copy);
         this.clock = clock;
+        this.startedSecond = started.getEpochSecond();
         this.nonces = Caffeine.newBuilder().expireAfterWrite(NONCE_KEPT).ticker(this::nanos).executor(Runnable::run).build();
     }
 
@@ -66,8 +76,19 @@ public final class Signatures {
         return now.getEpochSecond() * 1_000_000_000L + now.getNano();
     }
 
-    /** @param headers lower-case header name to every value it was sent with */
+    /** {@link #authenticate} then {@link #remember}: the whole section 5.2 check, for callers with no limit in between. */
     public Result verify(String method, String target, byte[] body, Function<String, List<String>> headers) {
+        Result result = authenticate(method, target, body, headers);
+        return result instanceof Verified v ? remember(v) : result;
+    }
+
+    /**
+     * Every check but the nonce's reuse; nothing is stored. The pipeline applies the global {@code signed} bucket
+     * (section 10.2) between this and {@link #remember}, so even a valid key cannot fill the nonce set.
+     *
+     * @param headers lower-case header name to every value it was sent with
+     */
+    public Result authenticate(String method, String target, byte[] body, Function<String, List<String>> headers) {
         List<String> key = headers.apply(KEY), time = headers.apply(TIME), nonce = headers.apply(NONCE), signature = headers.apply(SIGNATURE),
                 session = headers.apply(SESSION);
         if (key.isEmpty() || time.isEmpty() || nonce.isEmpty() || signature.isEmpty()) return new Refused(Failure.MISSING_HEADER);
@@ -82,6 +103,7 @@ public final class Signatures {
         if (!TIME_SHAPE.matcher(timeText).matches()) return new Refused(Failure.BAD_TIME);
         long sent = Long.parseLong(timeText);
         if (Math.abs(clock.instant().getEpochSecond() - sent) > MAX_SKEW.toSeconds()) return new Refused(Failure.OUTSIDE_WINDOW);
+        if (sent <= startedSecond) return new Refused(Failure.BEFORE_START);
 
         String nonceText = nonce.getFirst().strip();
         if (!NONCE_SHAPE.matcher(nonceText).matches()) return new Refused(Failure.BAD_NONCE);
@@ -97,13 +119,17 @@ public final class Signatures {
         Optional<String> token = session.isEmpty() || session.getFirst().isEmpty() ? Optional.empty() : Optional.of(session.getFirst());
         byte[] expected = hmac(secret, canonical(sent, nonceText, method, target, body, token.orElse(null)));
         if (!MessageDigest.isEqual(expected, given)) return new Refused(Failure.BAD_SIGNATURE);
+        return new Verified(Integer.parseInt(keyText), token, nonceText);
+    }
 
+    /** Stores a verified request's nonce: refused when it was seen in the last 60 s, or (last resort) when the set is full. */
+    public Result remember(Verified verified) {
         if (nonces.estimatedSize() >= MAX_NONCES) {
             nonces.cleanUp();
             if (nonces.estimatedSize() >= MAX_NONCES) return new Refused(Failure.NONCE_SET_FULL);
         }
-        if (nonces.asMap().putIfAbsent(nonceText, Boolean.TRUE) != null) return new Refused(Failure.REPLAYED_NONCE);
-        return new Verified(Integer.parseInt(keyText), token);
+        if (nonces.asMap().putIfAbsent(verified.nonce(), Boolean.TRUE) != null) return new Refused(Failure.REPLAYED_NONCE);
+        return verified;
     }
 
     /** Nonces held right now, for tests. */

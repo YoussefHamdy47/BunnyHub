@@ -26,9 +26,9 @@ public final class ApiServer {
 
     private static Map<String, String> jdkLimits() {
         Map<String, String> limits = new LinkedHashMap<>();
-        limits.put("sun.net.httpserver.maxReqTime", "10");
+        limits.put("sun.net.httpserver.maxReqTime", "3");
         limits.put("sun.net.httpserver.maxRspTime", "30");
-        limits.put("sun.net.httpserver.idleInterval", "30");
+        limits.put("sun.net.httpserver.idleInterval", "10");
         limits.put("sun.net.httpserver.maxIdleConnections", "32");
         limits.put("sun.net.httpserver.maxReqHeaders", String.valueOf(Pipeline.MAX_HEADERS));
         limits.put("sun.net.httpserver.maxReqHeaderSize", String.valueOf(Pipeline.MAX_HEADER_BYTES));

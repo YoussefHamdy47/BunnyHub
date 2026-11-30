@@ -47,7 +47,7 @@ class HostileRequestsTest {
                 return ApiErrors.badRequest(bad.field + " is not a known field or has the wrong type.");
             }
         });
-        var p = new Pipeline(router, new Signatures(Map.of(1, KEY_1, 2, KEY_2), clock), new RateLimiter(clock), o -> {},
+        var p = new Pipeline(router, new Signatures(Map.of(1, KEY_1, 2, KEY_2), clock, clock.instant().minusSeconds(60)), new RateLimiter(clock), o -> {},
                 Pipeline.MAX_IN_FLIGHT, Pipeline.READ_BUDGET, false, clock);
         opened.add(p);
         return p;
