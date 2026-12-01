@@ -10,9 +10,11 @@ import java.util.Set;
  * catch-up path as the button ({@link FreebieSystem#catchUpChannel}), so eligibility and limits are shared.
  */
 public enum FreebieCatchUp {
-    AUTO('a', "Only if the channel is new for this section", "Post current games: new channels"),
-    ON('y', "Yes, post them now", "Post current games: yes"),
-    OFF('n', "No, only future games", "Post current games: no");
+    // Auto-setup's toggle is a two-state setting, AUTO (the default) and OFF, labelled by what it does. ON is no
+    // longer offered there; it stays for the section form and for older auto-setup controls, which keep their meaning.
+    AUTO('a', "Only if the channel is new for this section", "Fill new channels with current games: Yes"),
+    ON('y', "Yes, post them now", "Fill every channel with current games: Yes"),
+    OFF('n', "No, only future games", "Fill new channels with current games: No");
 
     private final char code;
     private final String option, toggle;
@@ -26,8 +28,8 @@ public enum FreebieCatchUp {
     /** Whether to post now for a channel that is ({@code newlyAdded}) or is not new to the section. */
     public boolean resolve(boolean newlyAdded) { return this == ON || (this == AUTO && newlyAdded); }
 
-    /** The auto-setup toggle cycles AUTO, OFF, ON. */
-    public FreebieCatchUp next() { return this == AUTO ? OFF : this == OFF ? ON : AUTO; }
+    /** The auto-setup toggle flips between Yes (AUTO, the default) and No (OFF); an older control's ON flips to No. */
+    public FreebieCatchUp next() { return this == OFF ? AUTO : OFF; }
 
     /** Unknown or missing values (older controls) mean the default. */
     public static FreebieCatchUp of(String value) {
