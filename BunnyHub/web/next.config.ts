@@ -1,0 +1,36 @@
+import type { NextConfig } from "next";
+import { DISCORD_EMOJI, MEDIA_HOSTS } from "./src/lib/media";
+import { STATIC_SECURITY_HEADERS } from "./src/lib/security-headers";
+
+const nextConfig: NextConfig = {
+  output: "standalone",
+  poweredByHeader: false,
+  reactStrictMode: true,
+  // The dev server is opened on both local hosts (public 127.0.0.1, dashboard localhost; section 13).
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
+  images: {
+    // Only the contract's media hosts (section 6.6), no wildcard; plus Discord's emoji path for store icons.
+    remotePatterns: [
+      ...MEDIA_HOSTS.map((hostname) => ({ protocol: "https" as const, hostname, port: "", pathname: "/**" })),
+      { protocol: "https" as const, hostname: DISCORD_EMOJI.host, port: "", pathname: `${DISCORD_EMOJI.pathname}**` },
+    ],
+    // A redirect from an allowed host is not checked against remotePatterns again, so follow none.
+    maximumRedirects: 0,
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 3600,
+  },
+  // Headers that every response gets, static files included. The CSP is per request (src/proxy.ts).
+  async headers() {
+    return [{ source: "/:path*", headers: STATIC_SECURITY_HEADERS }];
+  },
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+export default nextConfig;

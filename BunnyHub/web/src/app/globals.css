@@ -1,0 +1,151 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * BunnyNexus design tokens (section 8.6). Change the look here, not in pages.
+ * One accent: the cobalt of the bot's avatar (#004088), tuned per theme for contrast. Everything else is neutral.
+ * Dark is the default (theme.js and the server both start dark); light is the alternative.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #eaeef4;
+  --foreground: #0c111c;
+  --muted-foreground: #4f5a6b;
+  --border: #d9dfe8;
+  --border-strong: #c3cbd7;
+  --primary: #0b4a99;
+  --primary-hover: #093d80;
+  --primary-foreground: #ffffff;
+  --primary-soft: rgb(11 74 153 / 0.08);
+  --primary-text: #0b4a99;
+  --ring: #2a6fd0;
+  --danger: #b42318;
+  --art-fallback: linear-gradient(135deg, #dce5f2, #c4d3e8);
+  --shadow-card: 0 1px 2px rgb(12 17 28 / 0.06), 0 4px 16px rgb(12 17 28 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(12 17 28 / 0.08), 0 12px 32px rgb(12 17 28 / 0.12);
+  --glow: transparent;
+  --radius: 14px;
+}
+
+.dark {
+  --background: #080b11;
+  --surface: #0f141d;
+  --surface-2: #161d29;
+  --foreground: #eaeef5;
+  --muted-foreground: #939db0;
+  --border: #212a38;
+  --border-strong: #2e3a4d;
+  --primary: #3f8cf0;
+  --primary-hover: #62a1f4;
+  --primary-foreground: #03101f;
+  --primary-soft: rgb(63 140 240 / 0.12);
+  --primary-text: #6aa7f5;
+  --ring: #62a1f4;
+  --danger: #f97066;
+  --art-fallback: linear-gradient(135deg, #142033, #0d1522);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset;
+  --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px rgb(0 0 0 / 0.45);
+  --glow: rgb(63 140 240 / 0.14);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-text: var(--primary-text);
+  --color-ring: var(--ring);
+  --color-danger: var(--danger);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 6px);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-lift: var(--shadow-lift);
+
+  /* Type scale: display headings are wide and heavy, body text stays plain and readable. */
+  --text-display: clamp(2.5rem, 1.6rem + 4.2vw, 4.75rem);
+  --text-display--line-height: 0.98;
+  --text-display--letter-spacing: -0.02em;
+  --text-title: clamp(1.75rem, 1.35rem + 1.6vw, 2.5rem);
+  --text-title--line-height: 1.05;
+  --text-title--letter-spacing: -0.01em;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 5rem;
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+@layer components {
+  /* Wide, heavy display type (Archivo at 115-125% width) for headings and big numbers. */
+  .font-display {
+    font-family: var(--font-archivo), var(--font-inter), ui-sans-serif, sans-serif;
+    font-stretch: 118%;
+    font-weight: 800;
+  }
+  .font-display-wide {
+    font-family: var(--font-archivo), var(--font-inter), ui-sans-serif, sans-serif;
+    font-stretch: 125%;
+    font-weight: 900;
+  }
+  /* The page's one bit of atmosphere: a soft cobalt light at the top, dark theme only. */
+  .page-glow {
+    background-image: radial-gradient(60rem 28rem at 50% -8rem, var(--glow), transparent 70%);
+  }
+  .art-fallback {
+    background-image: var(--art-fallback);
+  }
+  .scroll-row {
+    scrollbar-width: none;
+  }
+  .scroll-row::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

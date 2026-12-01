@@ -1,0 +1,4 @@
+{
+  "description" : "Section 6.6 media host allowlist: the bot keeps media only from these https hosts; the website's images.remotePatterns is built from this list.",
+  "hosts" : [ "assets.nintendo.com", "cdn.akamai.steamstatic.com", "cdn.cloudflare.steamstatic.com", "cdn.fastly.steamstatic.com", "cdn1.epicgames.com", "cdn2.unrealengine.com", "cms-assets.xboxservices.com", "fanatical.imgix.net", "image.api.playstation.com", "images.gog-statics.com", "shared.akamai.steamstatic.com", "shared.cloudflare.steamstatic.com", "shared.fastly.steamstatic.com", "store-images.s-microsoft.com", "video.akamai.steamstatic.com", "video.cloudflare.steamstatic.com", "video.fastly.steamstatic.com", "www.gamerpower.com" ]
+}
