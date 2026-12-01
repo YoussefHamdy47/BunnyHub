@@ -27,8 +27,24 @@ class FreebieCatchUpTest {
         assertEquals(FreebieCatchUp.AUTO, FreebieCatchUp.of(null), "older controls and forms mean the default");
         assertEquals(FreebieCatchUp.AUTO, FreebieCatchUp.of("zz"));
         assertEquals(FreebieCatchUp.OFF, FreebieCatchUp.of("n"));
-        assertEquals(List.of(FreebieCatchUp.OFF, FreebieCatchUp.ON, FreebieCatchUp.AUTO),
+        // Auto-setup's toggle is a plain Yes/No (the old three-way cycle read like an action and confused admins).
+        assertEquals(List.of(FreebieCatchUp.OFF, FreebieCatchUp.AUTO, FreebieCatchUp.OFF),
                 List.of(FreebieCatchUp.AUTO.next(), FreebieCatchUp.OFF.next(), FreebieCatchUp.ON.next()));
+        assertEquals(List.of("Fill new channels with current games: Yes", "Fill new channels with current games: No"),
+                List.of(FreebieCatchUp.AUTO.toggle(), FreebieCatchUp.OFF.toggle()));
+    }
+
+    @Test void olderAutoSetupControlsKeepTheirMeaning() {
+        // The choice lives only in button and select ids, never in MongoDB; ids already posted parse as before.
+        var sections = EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.CONSOLE);
+        assertEquals(FreebieCatchUp.AUTO, FreebieCatchUp.choiceOf("mc"), "old default: only channels new to the section");
+        assertEquals(FreebieCatchUp.ON, FreebieCatchUp.choiceOf("mc!y"), "old yes: every placed channel");
+        assertEquals(FreebieCatchUp.OFF, FreebieCatchUp.choiceOf("mc!n"), "old no");
+        assertEquals(sections, FreebieCatchUp.sectionsOf("mc!y"));
+        // And each still does what it did: the default fills only channels new to the section.
+        assertEquals(List.of(true, false), List.of(FreebieCatchUp.AUTO.resolve(true), FreebieCatchUp.AUTO.resolve(false)));
+        assertEquals(List.of(true, true), List.of(FreebieCatchUp.ON.resolve(true), FreebieCatchUp.ON.resolve(false)));
+        assertEquals(List.of(false, false), List.of(FreebieCatchUp.OFF.resolve(true), FreebieCatchUp.OFF.resolve(false)));
     }
 
     @Test void theChoiceRidesWithTheSectionsWithoutBreakingOlderIds() {
@@ -68,6 +84,9 @@ class FreebieCatchUpTest {
         assertTrue(offIds.contains("freebie_dashrun:split:" + GUILD + ":m!n"), offIds.toString());
         assertTrue(buttons(off).stream().anyMatch(b -> b.getLabel().equals(FreebieCatchUp.OFF.toggle())));
         assertTrue(offIds.stream().allMatch(id -> id.length() <= 100));
+        // Two states only: the default shows Yes and flips to No; No flips back to the default, never to "every channel".
+        assertTrue(buttons(view).stream().anyMatch(b -> b.getLabel().equals("Fill new channels with current games: Yes")));
+        assertTrue(offIds.contains("freebie_dash:auto:" + GUILD + ":m"), "No flips back to the default");
     }
 
     @Test void autoSetupPostsOnlyInChannelsNewToTheSectionThroughTheSharedPath() {

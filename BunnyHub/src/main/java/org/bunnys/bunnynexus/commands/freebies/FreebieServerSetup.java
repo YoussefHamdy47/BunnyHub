@@ -179,8 +179,11 @@ public final class FreebieServerSetup {
         List<Choice> choices = new ArrayList<>();
         for (var entry : roles.entrySet()) {
             var stores = entry.getValue();
-            var sections = Arrays.stream(FreebieSection.values()).filter(sec -> stores.containsAll(sec.stores())).toList();
-            boolean whole = !sections.isEmpty() && sections.stream().mapToInt(sec -> sec.stores().size()).sum() == stores.size();
+            // A section counts as whole without its opt-in extras (Console in-game items are off by default), so a
+            // Console role is labelled "Console", not with every launcher's name.
+            var sections = Arrays.stream(FreebieSection.values())
+                    .filter(sec -> stores.containsAll(sec.stores().stream().filter(FreebieStore::defaultOn).toList())).toList();
+            boolean whole = !sections.isEmpty() && stores.stream().allMatch(s -> sections.contains(s.section()));
             String name = !whole ? labels(stores) : sections.size() == FreebieSection.values().length ? "All free games"
                     : String.join(" + ", sections.stream().map(FreebieSection::label).toList());
             var badges = stores.stream().filter(s -> s != FreebieStore.OTHER).sorted().map(FreebieStore::badge).toList();
