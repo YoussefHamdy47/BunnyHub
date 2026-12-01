@@ -45,6 +45,10 @@ class AccountRoutesTest {
     final Set<String> claimedNonces = new HashSet<>();
     final AtomicInteger lookups = new AtomicInteger();
     final List<Pipeline> opened = new ArrayList<>();
+    /** The server page's last changes (section 7.6), as the contract fixture shows them. */
+    static final List<org.bunnys.bunnynexus.settings.WebAudit.Change> changes = List.of(new org.bunnys.bunnynexus.settings.WebAudit.Change(
+            NOW.minus(Duration.ofHours(2)), USER, "Bunny Owner", "free-games.save",
+            "Major PC now posts Epic Games Store, Steam in #free-games, pinging @Free Games."));
 
     static WebSessions.Session session(String userId, String hash) {
         return new WebSessions.Session(hash, userId, "Bunny Owner", Optional.of("0123456789abcdef0123456789abcdef"),
@@ -97,7 +101,7 @@ class AccountRoutesTest {
         Router router = BotApi.routes(FakePublicData.standard(), List.of(), () -> new Health.Status(true, true));
         new AccountRoutes(logins, sessions, discord, new GuildAccess(discord, clock),
                 user -> Optional.of(new DmSettings.Status(true, user.equals(USER) ? Optional.of(EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.MOBILE))
-                        : Optional.empty()))).register(router);
+                        : Optional.empty())), guildId -> changes).register(router);
         var p = new Pipeline(router, new Signatures(TestRequests.KEYS, clock, clock.instant().minusSeconds(60)), new RateLimiter(clock), o -> {},
                 Pipeline.MAX_IN_FLIGHT, Pipeline.READ_BUDGET, false, clock,
                 token -> { lookups.incrementAndGet(); return sessions.find(token); }, claimedNonces::add);
@@ -191,7 +195,8 @@ class AccountRoutesTest {
         ApiResponse r = get(pipeline(), "/internal/v1/guilds/" + OWNED, TOKEN);
         assertEquals(200, r.status(), r.bodyText());
         JsonNode body = json(r);
-        assertEquals(Set.of("id", "name", "icon", "v", "sections", "rolePicker", "dealsBoard", "channels", "roles"), keys(body));
+        assertEquals(Set.of("id", "name", "icon", "v", "sections", "rolePicker", "dealsBoard", "channels", "roles", "changes"), keys(body));
+        assertEquals(Set.of("at", "userId", "name", "action", "summary"), keys(body.get("changes").get(0)));
         assertTrue(body.get("v").asText().matches("[0-9a-f]{32}"));
         assertEquals(4, body.get("sections").size());
         JsonNode major = body.get("sections").get(0);

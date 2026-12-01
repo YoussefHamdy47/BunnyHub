@@ -37,6 +37,8 @@ final class WebStats {
     /** A hard cap on distinct keys between flushes. */
     static final int MAX_KEYS = 1_000;
     /** A site path as the website reports it: our own routes, lower case. */
+    /** The oldest hour a report may count for: the website reports every minute, so anything older is a stale retry. */
+    static final Duration MAX_AGE = Duration.ofHours(2);
     static final Pattern PATH = Pattern.compile("/[a-z0-9/_:.-]{0,100}");
 
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH").withZone(ZoneOffset.UTC);

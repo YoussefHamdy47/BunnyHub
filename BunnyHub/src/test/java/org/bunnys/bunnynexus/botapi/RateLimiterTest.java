@@ -23,7 +23,8 @@ class RateLimiterTest {
         assertLimit(RateLimiter.Limit.TEST_DM, 3, Duration.ofHours(1), 3);
         assertLimit(RateLimiter.Limit.DISCORD_REST, 5, Duration.ofSeconds(1), 10);
         assertLimit(RateLimiter.Limit.SIGNED, 1200, Duration.ofMinutes(1), 300);
-        assertEquals(9, RateLimiter.Limit.values().length);
+        assertLimit(RateLimiter.Limit.STATS, 6, Duration.ofMinutes(1), 3);
+        assertEquals(10, RateLimiter.Limit.values().length);
     }
 
     private static void assertLimit(RateLimiter.Limit l, int amount, Duration per, int burst) {

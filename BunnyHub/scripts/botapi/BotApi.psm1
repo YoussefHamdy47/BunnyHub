@@ -51,18 +51,20 @@ function New-BotApiHeaders {
 # Sends one request; returns status, milliseconds and body. Never throws on HTTP errors.
 function Invoke-BotApi {
     param([string]$Target, [string]$Method = 'GET', [string]$Body = '', [string]$Session = '', [byte[]]$Key,
-          [string]$BaseUrl = 'http://127.0.0.1:8081', [ValidateSet('signed', 'unsigned', 'tampered')][string]$Mode = 'signed')
+          [string]$BaseUrl = 'http://127.0.0.1:8081', [ValidateSet('signed', 'unsigned', 'tampered')][string]$Mode = 'signed',
+          [hashtable]$Replay)
     if (-not $Key -and $Mode -ne 'unsigned') { $Key = Get-BotApiKey }
     $sent = $Target
-    $headers = @{}
-    if ($Mode -ne 'unsigned') { $headers = New-BotApiHeaders -Key $Key -Method $Method -Target $Target -Body $Body -Session $Session }
+    # -Replay: send these exact signed headers again (the replay tests).
+    $sendHeaders = if ($Replay) { $Replay } else { @{} }
+    if ($Mode -ne 'unsigned' -and -not $Replay) { $sendHeaders = New-BotApiHeaders -Key $Key -Method $Method -Target $Target -Body $Body -Session $Session }
     if ($Mode -eq 'tampered') { $sent = if ($Target.Contains('?')) { "$Target&x=1" } else { "$Target`?x=1" } }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $request = [System.Net.HttpWebRequest]::Create($BaseUrl + $sent)
     $request.Method = $Method
     $request.Timeout = 30000
     $request.KeepAlive = $false
-    foreach ($name in $headers.Keys) { $request.Headers.Add($name, $headers[$name]) }
+    foreach ($name in $sendHeaders.Keys) { $request.Headers.Add($name, $sendHeaders[$name]) }
     if ($Body) {
         $request.ContentType = 'application/json'
         $bytes = $script:Utf8.GetBytes($Body)

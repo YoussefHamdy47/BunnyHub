@@ -32,7 +32,9 @@ public class RateLimiter {
         GUILD_WRITE(30, Duration.ofMinutes(1), 10),
         SETUP_EVERYTHING(1, Duration.ofMinutes(10), 1),
         TEST_DM(3, Duration.ofHours(1), 3),
-        DISCORD_REST(5, Duration.ofSeconds(1), 10);
+        DISCORD_REST(5, Duration.ofSeconds(1), 10),
+        /** {@code POST /stats}: the website reports once a minute; this leaves room for a retry or a second copy. */
+        STATS(6, Duration.ofMinutes(1), 3);
 
         public final int amount, burst;
         public final Duration per;
@@ -107,6 +109,13 @@ public class RateLimiter {
             long retry = allowed ? 0 : Math.max(1, (long) Math.ceil((1 - bucket.tokens) / limit.perNano() / 1e9));
             return new Decision(allowed, (int) Math.floor(bucket.tokens), retry);
         }
+    }
+
+    /** Gives back the token a request took when nothing ran after all (a refused "Set Up Everything"), up to the burst. */
+    public void refund(Limit limit, String key) {
+        Bucket bucket = buckets.getIfPresent(limit.name() + '|' + key);
+        if (bucket == null) return;
+        synchronized (bucket) { bucket.tokens = Math.min(limit.burst, bucket.tokens + 1); }
     }
 
     /**

@@ -50,5 +50,13 @@ public final class ApiErrors {
         return of(503, "busy", message).header("Retry-After", String.valueOf(BUSY_RETRY_SECONDS));
     }
 
+    /** Section 11.2: {@code BOT_API_WRITES=false}. */
+    public static ApiResponse writesOff() {
+        return of(503, "writes_off", "Changes are paused for maintenance. Your settings are safe; try again later.");
+    }
+
+    /** Section 5.3: a Discord rule said no; {@code reason} is the shared settings service's text. */
+    public static ApiResponse refused(String reason) { return of(422, "refused", reason); }
+
     public static ApiResponse serverError() { return of(500, "server_error", "Something went wrong on our side."); }
 }

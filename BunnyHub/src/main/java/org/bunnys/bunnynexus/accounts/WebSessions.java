@@ -131,6 +131,9 @@ public class WebSessions {
         return sessions.deleteMany(Filters.eq("userId", userId)).getDeletedCount();
     }
 
+    /** How many sessions the user has (the data page, section 12.2). */
+    public long count(String userId) { return sessions.countDocuments(Filters.eq("userId", userId)); }
+
     private static Session session(Document d) {
         List<GuildRef> guilds = new ArrayList<>();
         for (Document g : d.getList("guilds", Document.class, List.of()))

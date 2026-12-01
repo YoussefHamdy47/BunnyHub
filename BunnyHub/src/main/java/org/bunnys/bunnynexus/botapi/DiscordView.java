@@ -7,8 +7,6 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.requests.ErrorResponse;
-import org.bunnys.bunnynexus.deals.DealSystem;
-import org.bunnys.bunnynexus.freebies.FreebieSystem;
 import org.bunnys.bunnynexus.settings.GuildFreebieSettings;
 import org.bunnys.bunnynexus.settings.GuildSettingsView;
 import org.bunnys.handler.BunnyHub;
@@ -109,12 +107,7 @@ public interface DiscordView {
             }
 
             @Override public Optional<GuildSettingsView.Snapshot> settings(String guildId) {
-                Guild guild = g(guildId);
-                var freebies = FreebieSystem.current();
-                if (guild == null || freebies.isEmpty()) return Optional.empty();
-                var subscriptions = freebies.get().subscriptions();
-                var board = DealSystem.current().flatMap(d -> d.repository().board(guildId));
-                return Optional.of(GuildSettingsView.read(guild, subscriptions.forGuild(guildId), subscriptions.rolePickers().find(guildId), board));
+                return GuildSettingsView.current(g(guildId));
             }
         };
     }

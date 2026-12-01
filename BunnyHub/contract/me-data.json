@@ -1,0 +1,17 @@
+{
+  "user" : {
+    "id" : "300000000000000001",
+    "name" : "Bunny Owner",
+    "avatar" : "https://cdn.discordapp.com/avatars/300000000000000001/0123456789abcdef0123456789abcdef.png"
+  },
+  "dmAlerts" : {
+    "enabled" : true,
+    "subscribed" : true,
+    "sections" : [ "major-pc" ]
+  },
+  "studyTimer" : true,
+  "pastSemesters" : 2,
+  "promoPrefs" : false,
+  "sessions" : 1,
+  "kept" : "Changes you made to a server's settings stay in that server's history for 180 days."
+}

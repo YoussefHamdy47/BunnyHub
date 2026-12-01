@@ -1,0 +1,8 @@
+{
+  "message" : "Free-game DMs are on for Major PC launchers. Check your DMs for the confirmation.",
+  "alerts" : {
+    "enabled" : true,
+    "subscribed" : true,
+    "sections" : [ "major-pc" ]
+  }
+}

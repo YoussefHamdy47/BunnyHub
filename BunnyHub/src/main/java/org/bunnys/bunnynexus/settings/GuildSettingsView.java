@@ -59,6 +59,15 @@ public final class GuildSettingsView {
         return of(guild.getId(), saved, shownPicker, deals, channels(guild), roles(guild));
     }
 
+    /** The server's settings now, from the running systems; empty while free-game alerts are starting. */
+    public static Optional<Snapshot> current(Guild guild) {
+        var freebies = org.bunnys.bunnynexus.freebies.FreebieSystem.current();
+        if (guild == null || freebies.isEmpty()) return Optional.empty();
+        var subscriptions = freebies.get().subscriptions();
+        var board = org.bunnys.bunnynexus.deals.DealSystem.current().flatMap(d -> d.repository().board(guild.getId()));
+        return Optional.of(read(guild, subscriptions.forGuild(guild.getId()), subscriptions.rolePickers().find(guild.getId()), board));
+    }
+
     /** A snapshot from parts already read (the Bot API's tests build one without Discord). */
     public static Snapshot of(String guildId, List<Subscription> saved, Optional<Picker> picker, Optional<DealsBoard> deals,
                               List<Channel> channels, List<PingRole> roles) {
@@ -108,7 +117,7 @@ public final class GuildSettingsView {
     private static final Pattern CHANNEL = Pattern.compile("<#([0-9]{1,20})>"), ROLE = Pattern.compile("<@&([0-9]{1,20})>");
 
     /** The dashboard's wording without Discord markup: bold removed, mentions as {@code #name} and {@code @name}. */
-    static String plain(Guild guild, String text) {
+    public static String plain(Guild guild, String text) {
         String out = text.replace("**", "");
         out = replace(CHANNEL, out, id -> Optional.ofNullable(guild.getGuildChannelById(id)).map(c -> "#" + c.getName()).orElse("that channel"));
         out = replace(ROLE, out, id -> Optional.ofNullable(guild.getRoleById(id)).map(r -> "@" + r.getName()).orElse("that role"));

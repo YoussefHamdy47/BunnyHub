@@ -1,0 +1,429 @@
+package org.bunnys.bunnynexus.botapi;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.bunnys.bunnynexus.accounts.Logins;
+import org.bunnys.bunnynexus.accounts.UserData;
+import org.bunnys.bunnynexus.accounts.WebSessions;
+import org.bunnys.bunnynexus.commands.freebies.FreebieCatchUp;
+import org.bunnys.bunnynexus.deals.DealRepository;
+import org.bunnys.bunnynexus.deals.DealStore;
+import org.bunnys.bunnynexus.freebies.FreebieSection;
+import org.bunnys.bunnynexus.freebies.FreebieStore;
+import org.bunnys.bunnynexus.settings.DmSettings;
+import org.bunnys.bunnynexus.settings.PersonalSettings;
+import org.bunnys.bunnynexus.settings.SettingResult;
+import org.bunnys.bunnynexus.settings.WebAudit;
+import org.bunnys.bunnynexus.settings.WebSettings;
+import org.bunnys.utils.BunnyLog;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.bunnys.bunnynexus.botapi.AccountRoutesTest.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/**
+ * Phase 3c (sections 4.1, 5.3, 5.4, 7.5, 10.2 and 11.2) through the real signed pipeline: every write endpoint's
+ * success, its strict body, every refusal (access, 409, 422, kill switch, each bucket), replays, and the fixtures.
+ * The shared settings services are faked here; their own rules are tested in {@code settings/}.
+ */
+class WriteRoutesTest {
+    static final String CHANNEL = "200000000000000001", ROLE = "400000000000000001";
+    final MutableClock clock = new MutableClock(NOW);
+    final WebSessions sessions = mock(WebSessions.class);
+    final FakeSettings settings = new FakeSettings();
+    final FakePersonal personal = new FakePersonal();
+    final UserData data = mock(UserData.class);
+    final WebStats stats = new WebStats();
+    final Set<String> claimedNonces = new HashSet<>();
+    final AtomicBoolean writesOn = new AtomicBoolean(true);
+    final List<Pipeline> opened = new ArrayList<>();
+    final AccountRoutesTest reads = new AccountRoutesTest();
+
+    WriteRoutesTest() {
+        when(sessions.find(TOKEN)).thenReturn(Optional.of(session(USER, WebSessions.hash(TOKEN))));
+        when(sessions.find(OTHER_TOKEN)).thenReturn(Optional.of(session(OTHER_USER, WebSessions.hash(OTHER_TOKEN))));
+        when(data.view(USER)).thenReturn(Optional.of(new UserData.View(Optional.of(EnumSet.of(FreebieSection.MAJOR_PC)), true, 2, false, 1)));
+        when(data.delete(USER)).thenReturn(Optional.of(new UserData.Deleted(true, true, 2, false, 1)));
+    }
+
+    /** Records every call; answers {@link #next}. */
+    static final class FakeSettings implements WebSettings {
+        final List<String> calls = new ArrayList<>();
+        Object lastChange;
+        Outcome next = new Done("Major PC now posts Epic Games Store, Steam in #free-games, pinging @Free Games.", snapshot());
+
+        Outcome call(String what, String guildId, String v, Actor actor, Object change) {
+            calls.add(what + " " + guildId + " " + v + " " + actor.userId() + " " + actor.name());
+            lastChange = change;
+            return next;
+        }
+
+        @Override public Outcome saveSection(String g, String v, Actor a, SectionChange c) { return call("section", g, v, a, c); }
+        @Override public Outcome turnOffSection(String g, String v, Actor a, FreebieSection s) { return call("off", g, v, a, s); }
+        @Override public Outcome launcherPing(String g, String v, Actor a, FreebieStore l, Optional<String> r) { return call("ping", g, v, a, List.of(l, r)); }
+        @Override public Outcome postRolePicker(String g, String v, Actor a, String c) { return call("picker", g, v, a, c); }
+        @Override public Outcome saveDealsBoard(String g, String v, Actor a, DealsChange c) { return call("deals", g, v, a, c); }
+        @Override public Outcome turnOffDealsBoard(String g, String v, Actor a) { return call("deals-off", g, v, a, null); }
+        @Override public Outcome dealsAutoSetup(String g, String v, Actor a) { return call("deals-auto", g, v, a, null); }
+        @Override public Outcome setUpEverything(String g, String v, Actor a, boolean reuse) { return call("everything", g, v, a, reuse); }
+        @Override public List<WebAudit.Change> recent(String g) { return AccountRoutesTest.changes; }
+    }
+
+    static final class FakePersonal implements PersonalSettings {
+        final List<String> calls = new ArrayList<>();
+        SettingResult alerts = new SettingResult.Saved("**Free-game DMs are on** for **Major PC launchers**. Check your DMs for the confirmation.", true);
+        boolean dmArrives = true;
+
+        @Override public Optional<DmSettings.Status> status(String userId) { return Optional.of(new DmSettings.Status(true, Optional.of(EnumSet.of(FreebieSection.MAJOR_PC)))); }
+        @Override public Optional<SettingResult> setAlerts(String userId, Set<FreebieSection> sections) { calls.add("alerts " + userId + " " + sections); return Optional.of(alerts); }
+        @Override public Optional<SettingResult> testDm(String userId) {
+            calls.add("test " + userId);
+            return Optional.of(dmArrives ? new SettingResult.Saved(TEST_SENT, false) : new SettingResult.Refused(TEST_REFUSED));
+        }
+    }
+
+    Pipeline pipeline() {
+        Router router = BotApi.routes(FakePublicData.standard(), List.of(), () -> new Health.Status(true, true));
+        var discord = reads.discord;
+        var access = new GuildAccess(discord, clock);
+        RateLimiter limiter = new RateLimiter(clock);
+        new AccountRoutes(mock(Logins.class), sessions, discord, access, personal::status, settings::recent).register(router);
+        new WriteRoutes(settings, personal, data, stats, discord, access, limiter, clock).register(router);
+        var p = new Pipeline(router, new Signatures(TestRequests.KEYS, clock, clock.instant().minusSeconds(60)), limiter, o -> {},
+                Pipeline.MAX_IN_FLIGHT, Pipeline.READ_BUDGET, false, clock, sessions::find, claimedNonces::add, writesOn::get);
+        opened.add(p);
+        return p;
+    }
+
+    @AfterEach void close() { opened.forEach(Pipeline::close); }
+
+    static final String V = snapshot().version();
+    static final String GUILD = "/internal/v1/guilds/" + OWNED;
+    static final String SECTION = "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\",\"roleId\":\"" + ROLE + "\",\"launchers\":[\"epic\",\"steam\"],"
+            + "\"reminderHours\":6,\"reminderPing\":true,\"keepLauncherPings\":false,\"postCurrent\":\"auto\"}";
+    static final String DEALS = "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\",\"style\":\"posts\",\"roleId\":null,\"pingStores\":[\"steam\"],\"pingEveryHours\":24}";
+
+    /** Requests are spaced so the per-user write bucket refills, except in the bucket tests. */
+    Duration pace = Duration.ofSeconds(10);
+
+    ApiResponse send(Pipeline p, String method, String target, String body, String token) {
+        clock.advance(pace);
+        var b = TestRequests.signed(clock).method(method).target(target).session(token);
+        if (body != null) b.body(body);
+        return p.handle(b.build());
+    }
+
+    ApiResponse send(Pipeline p, String method, String target, String body) { return send(p, method, target, body, TOKEN); }
+
+    /** Every server write with a valid body. */
+    List<String[]> serverWrites() {
+        String v = "{\"v\":\"" + V + "\"}";
+        return List.of(new String[]{"PUT", GUILD + "/free-games/major-pc", SECTION, "section"},
+                new String[]{"DELETE", GUILD + "/free-games/console", v, "off"},
+                new String[]{"PUT", GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}", "picker"},
+                new String[]{"PUT", GUILD + "/channel-pings", "{\"v\":\"" + V + "\",\"launcher\":\"epic\",\"roleId\":\"" + ROLE + "\"}", "ping"},
+                new String[]{"PUT", GUILD + "/deals-board", DEALS, "deals"},
+                new String[]{"DELETE", GUILD + "/deals-board", v, "deals-off"},
+                new String[]{"POST", GUILD + "/deals-board/auto-setup", v, "deals-auto"},
+                new String[]{"POST", GUILD + "/setup-everything", "{\"v\":\"" + V + "\",\"reuseExisting\":true}", "everything"});
+    }
+
+    // ---- success ----
+
+    @Test void everyServerWriteRunsItsSharedServiceAndReturnsTheNewSettings() throws IOException {
+        for (String[] w : serverWrites()) {
+            var p = pipeline();
+            settings.calls.clear();
+            ApiResponse r = send(p, w[0], w[1], w[2]);
+            assertEquals(200, r.status(), w[1] + ": " + r.bodyText());
+            JsonNode body = json(r);
+            assertEquals(Set.of("message", "guild"), keys(body), w[1]);
+            assertEquals(V, body.get("guild").get("v").asText());
+            assertEquals(1, body.get("guild").get("changes").size());
+            assertEquals(List.of(w[3] + " " + OWNED + " " + V + " " + USER + " Bunny Owner"), settings.calls, w[1]);
+            assertEquals("no-store", r.headerValue("Cache-Control"));
+        }
+    }
+
+    @Test void theSectionBodyBecomesTheDiscordFormsChoices() {
+        assertEquals(200, send(pipeline(), "PUT", GUILD + "/free-games/major-pc", SECTION).status());
+        assertEquals(new WebSettings.SectionChange(FreebieSection.MAJOR_PC, CHANNEL, Optional.of(ROLE), Set.of(FreebieStore.EPIC, FreebieStore.STEAM),
+                false, 6, true, FreebieCatchUp.AUTO), settings.lastChange);
+        assertEquals(200, send(pipeline(), "PUT", GUILD + "/deals-board", DEALS).status());
+        assertEquals(new WebSettings.DealsChange(CHANNEL, DealRepository.Style.POSTS, Optional.empty(), Set.of(DealStore.STEAM), 24), settings.lastChange);
+    }
+
+    @Test void myAlertsTestDmAndData() throws IOException {
+        var p = pipeline();
+        ApiResponse alerts = send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[\"major-pc\"]}");
+        assertEquals(200, alerts.status(), alerts.bodyText());
+        assertEquals(Set.of("message", "alerts"), keys(json(alerts)));
+        assertEquals("Free-game DMs are on for Major PC launchers. Check your DMs for the confirmation.", json(alerts).get("message").asText());
+        assertEquals(200, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status(), "no sections: DMs off");
+        assertEquals(List.of("alerts " + USER + " [MAJOR_PC]", "alerts " + USER + " []"), personal.calls);
+
+        ApiResponse test = send(p, "POST", "/internal/v1/me/alerts/test", null);
+        assertEquals(200, test.status());
+        assertEquals(PersonalSettings.TEST_SENT, json(test).get("message").asText());
+        personal.dmArrives = false;
+        ApiResponse failed = send(p, "POST", "/internal/v1/me/alerts/test", null);
+        assertEquals(422, failed.status());
+        assertEquals("refused", json(failed).get("error").asText());
+
+        ApiResponse view = send(p, "GET", "/internal/v1/me/data", null);
+        assertEquals(200, view.status());
+        assertEquals(Set.of("user", "dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions", "kept"), keys(json(view)));
+        ApiResponse deleted = send(p, "DELETE", "/internal/v1/me/data", null);
+        assertEquals(200, deleted.status());
+        assertEquals(Set.of("dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions"), keys(json(deleted)));
+        verify(data).delete(USER);
+        verify(data, never()).delete(OTHER_USER);
+    }
+
+    @Test void pageCountsAreAddedCountsOnly() {
+        var p = pipeline();
+        String row = "{\"hour\":\"2026-12-01T12:00:00Z\",\"path\":\"/free-games\",\"views\":3,\"refs\":{\"discord\":2},\"clicks\":1}";
+        assertEquals(204, p.handle(TestRequests.signed(clock).method("POST").target("/internal/v1/stats").body("{\"rows\":[" + row + "]}").build()).status());
+        var rows = stats.drain();
+        assertEquals(1, rows.size());
+        assertEquals(3, rows.getFirst().views());
+        for (String bad : List.of("{\"rows\":[]}", "{\"rows\":[" + row.replace("/free-games", "https://evil") + "]}",
+                "{\"rows\":[" + row.replace("\"views\":3", "\"views\":-1") + "]}", "{\"rows\":[" + row.replace("2026-12-01T12", "2026-11-01T12") + "]}",
+                "{\"rows\":[" + row.replace("\"clicks\":1", "\"clicks\":1,\"ip\":\"1.2.3.4\"") + "]}"))
+        {
+            clock.advance(Duration.ofSeconds(10));
+            assertEquals(400, p.handle(TestRequests.signed(clock).method("POST").target("/internal/v1/stats").body(bad).build()).status(), bad);
+        }
+        assertTrue(stats.drain().isEmpty(), "a refused batch adds nothing");
+    }
+
+    // ---- strict bodies ----
+
+    @Test void malformedBodiesAre400sWithNoServiceCall() {
+        String s = SECTION;
+        var p = pipeline();
+        for (String bad : List.of(
+                s.replace("\"channelId\":\"" + CHANNEL + "\"", "\"channelId\":\"12345\""),          // not a snowflake
+                s.replace("\"channelId\":\"" + CHANNEL + "\"", "\"channelId\":\"" + CHANNEL + "12345\""), // 23 digits
+                s.replace("\"roleId\":\"" + ROLE + "\"", "\"roleId\":\"@everyone\""),
+                s.replace("[\"epic\",\"steam\"]", "[\"epic\",\"playstation\"]"),                        // another section's launcher
+                s.replace("[\"epic\",\"steam\"]", "[\"epic\",\"epic\"]"),
+                s.replace("[\"epic\",\"steam\"]", "[\"nope\"]"),
+                s.replace("[\"epic\",\"steam\"]", "[]"),
+                s.replace("\"reminderHours\":6", "\"reminderHours\":12"),                               // not a form choice
+                s.replace("\"reminderHours\":6", "\"reminderHours\":0"),                                // ping without a reminder
+                s.replace("\"reminderHours\":6", "\"reminderHours\":\"6\""),                            // no coercion
+                s.replace("\"keepLauncherPings\":false", "\"keepLauncherPings\":true"),                 // keep with a role
+                s.replace("\"postCurrent\":\"auto\"", "\"postCurrent\":\"always\""),
+                s.replace("\"v\":\"" + V + "\"", "\"v\":\"zz\""),
+                s.replace(",\"postCurrent\":\"auto\"", ""),                                             // missing field
+                s.replace("}", ",\"admin\":true}"),                                                     // unknown field
+                "[]", "{}", "not json"))
+            assertEquals(400, send(p, "PUT", GUILD + "/free-games/major-pc", bad).status(), bad);
+        for (String bad : List.of(DEALS.replace("posts", "Posts"), DEALS.replace("24}", "48}"), DEALS.replace("[\"steam\"]", "[\"steam\",\"bogus\"]"),
+                DEALS.replace("[\"steam\"]", "[\" STEAM \"]")))
+            assertEquals(400, send(p, "PUT", GUILD + "/deals-board", bad).status(), bad);
+        assertEquals(400, send(p, "PUT", GUILD + "/channel-pings", "{\"v\":\"" + V + "\",\"launcher\":\"nope\",\"roleId\":null}").status());
+        assertEquals(400, send(p, "POST", GUILD + "/setup-everything", "{\"v\":\"" + V + "\"}").status(), "reuseExisting is required");
+        assertEquals(400, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[\"major-pc\",\"major-pc\"]}").status());
+        assertEquals(400, send(p, "POST", "/internal/v1/me/alerts/test", "{\"to\":\"" + OTHER_USER + "\"}").status(), "the test DM goes only to you");
+        assertEquals(400, send(p, "DELETE", "/internal/v1/me/data", "{\"userId\":\"" + OTHER_USER + "\"}").status(), "only your own data");
+        assertEquals(404, send(p, "PUT", GUILD + "/free-games/everything", SECTION).status(), "unknown section");
+        assertTrue(settings.calls.isEmpty());
+        assertTrue(personal.calls.isEmpty());
+    }
+
+    // ---- refusals ----
+
+    @Test void noManageServerOrSomeoneElsesServerRunsNothing() throws IOException {
+        var p = pipeline();
+        for (String[] w : serverWrites()) {
+            assertEquals(403, send(p, w[0], w[1].replace(OWNED, NO_MANAGE), w[2]).status(), "no Manage Server: " + w[1]);
+            assertEquals(403, send(p, w[0], w[1].replace(OWNED, STRANGER), w[2]).status(), "not my server: " + w[1]);
+            assertEquals(403, send(p, w[0], w[1], w[2], OTHER_TOKEN).status(), "someone else's: " + w[1]);
+            assertEquals(404, send(p, w[0], w[1].replace(OWNED, NOT_ADDED), w[2]).status(), "the bot isn't there: " + w[1]);
+        }
+        assertTrue(settings.calls.isEmpty());
+    }
+
+    @Test void aStaleVersionIs409WithTheFreshSettings() throws IOException {
+        settings.next = new WebSettings.Conflict(snapshot());
+        ApiResponse r = send(pipeline(), "PUT", GUILD + "/free-games/major-pc", SECTION);
+        assertEquals(409, r.status());
+        JsonNode body = json(r);
+        assertEquals(Set.of("error", "message", "guild"), keys(body));
+        assertEquals("conflict", body.get("error").asText());
+        assertEquals(V, body.get("guild").get("v").asText());
+    }
+
+    @Test void aDiscordRuleRefusalIs422WithTheSharedReason() throws IOException {
+        String reason = "I need View Channel, Send Messages and Embed Links in #announcements.";
+        settings.next = new WebSettings.Refused(reason);
+        ApiResponse r = send(pipeline(), "PUT", GUILD + "/free-games/major-pc", SECTION);
+        assertEquals(422, r.status());
+        assertEquals("refused", json(r).get("error").asText());
+        assertEquals(reason, json(r).get("message").asText());
+        settings.next = new WebSettings.Unavailable("Another change to this server is still running. Try again in a few seconds.");
+        assertEquals(503, send(pipeline(), "PUT", GUILD + "/free-games/major-pc", SECTION).status());
+    }
+
+    @Test void theKillSwitchRefusesEveryChangeButNotReadsOrLogout() throws IOException {
+        writesOn.set(false);
+        var p = pipeline();
+        for (String[] w : serverWrites()) {
+            ApiResponse r = send(p, w[0], w[1], w[2]);
+            assertEquals(503, r.status(), w[1]);
+            assertEquals("writes_off", json(r).get("error").asText());
+        }
+        assertEquals(503, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status());
+        assertEquals(503, send(p, "POST", "/internal/v1/me/alerts/test", null).status());
+        assertEquals(503, send(p, "DELETE", "/internal/v1/me/data", null).status());
+        assertTrue(settings.calls.isEmpty());
+        assertTrue(personal.calls.isEmpty());
+        assertTrue(claimedNonces.isEmpty(), "a refused write stores no nonce");
+        assertEquals(200, send(p, "GET", GUILD, null).status(), "reads still work");
+        assertEquals(204, send(p, "DELETE", "/internal/v1/session", null).status(), "logging out still works");
+    }
+
+    // ---- buckets (section 10.2) ----
+
+    @Test void userWriteIsPerUser() {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        int ok = 0;
+        for (int i = 0; i < RateLimiter.Limit.USER_WRITE.burst + 3; i++)
+            if (send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status() == 200) ok++;
+        assertEquals(RateLimiter.Limit.USER_WRITE.burst, ok);
+        assertEquals(200, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}", OTHER_TOKEN).status());
+    }
+
+    @Test void guildWriteIsPerServer() {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        int ok = 0;
+        // Two users share one server's bucket; spaced so neither user's own bucket runs out first.
+        for (int i = 0; i < RateLimiter.Limit.GUILD_WRITE.burst + 3; i++) {
+            clock.advance(Duration.ofSeconds(3));
+            if (send(p, "PUT", GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}").status() == 200) ok++;
+        }
+        // 13 requests 3 s apart refill one token every 2 s, so the server bucket never runs dry this slowly: burst first.
+        assertEquals(RateLimiter.Limit.GUILD_WRITE.burst + 3, ok);
+        // Then two managers at once: 20 user tokens between them, but the server bucket holds 10.
+        reads.discord.members.put(OWNED + "|" + OTHER_USER, DiscordView.MemberCheck.MANAGER);
+        clock.advance(Duration.ofMinutes(1));
+        ok = 0;
+        for (int i = 0; i < 10; i++)
+            for (String token : List.of(TOKEN, OTHER_TOKEN))
+                if (send(p, "PUT", GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}", token).status() == 200) ok++;
+        assertEquals(RateLimiter.Limit.GUILD_WRITE.burst, ok, "the server's bucket caps both managers together");
+    }
+
+    @Test void setUpEverythingOncePerServerPer10MinutesAndARefusalCostsNothing() {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        String body = "{\"v\":\"" + V + "\",\"reuseExisting\":false}";
+        settings.next = new WebSettings.Refused("I need Manage Roles and Manage Channels in Server Settings → Roles to set this up.");
+        assertEquals(422, send(p, "POST", GUILD + "/setup-everything", body).status());
+        settings.next = new WebSettings.Done("Set up.", snapshot());
+        assertEquals(200, send(p, "POST", GUILD + "/setup-everything", body).status(), "the refusal gave its token back");
+        ApiResponse again = send(p, "POST", GUILD + "/setup-everything", body);
+        assertEquals(429, again.status());
+        assertTrue(Long.parseLong(again.headerValue("Retry-After")) > 500);
+        clock.advance(Duration.ofMinutes(10));
+        assertEquals(200, send(p, "POST", GUILD + "/setup-everything", body).status());
+        assertEquals(3, settings.calls.size());
+    }
+
+    @Test void testDmThreeAnHour() {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        int ok = 0;
+        for (int i = 0; i < 5; i++) if (send(p, "POST", "/internal/v1/me/alerts/test", null).status() == 200) ok++;
+        assertEquals(RateLimiter.Limit.TEST_DM.burst, ok);
+        assertEquals(3, personal.calls.size());
+        clock.advance(Duration.ofMinutes(21));
+        assertEquals(200, send(p, "POST", "/internal/v1/me/alerts/test", null).status(), "one refilled after 20 minutes");
+    }
+
+    @Test void trippingWriteLimitsBlocksTheUsersWritesForAnHour() {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        for (int i = 0; i < RateLimiter.Limit.USER_WRITE.burst + RateLimiter.STRIKES + 1; i++)
+            send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}");
+        clock.advance(Duration.ofMinutes(5));
+        ApiResponse blocked = send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}");
+        assertEquals(429, blocked.status(), "tokens refilled, but the user is blocked");
+        assertTrue(Long.parseLong(blocked.headerValue("Retry-After")) > 3000);
+        assertEquals(200, send(p, "GET", "/internal/v1/session", null).status(), "reads are not blocked");
+    }
+
+    // ---- replay ----
+
+    @Test void aReplayedWriteIsRefusedEvenAfterARestart() {
+        var request = TestRequests.signed(clock).method("PUT").target(GUILD + "/free-games/major-pc").session(TOKEN).body(SECTION);
+        assertEquals(200, pipeline().handle(request.build()).status());
+        assertEquals(401, pipeline().handle(request.build()).status(), "a restarted bot still refuses it");
+        assertEquals(1, settings.calls.size());
+    }
+
+    // ---- logs ----
+
+    @Test void logsHoldNoSecrets() {
+        pace = Duration.ZERO;
+        var logger = (Logger) LoggerFactory.getLogger(BunnyLog.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        var out = new java.io.ByteArrayOutputStream();
+        var stdout = System.out;
+        System.setOut(new java.io.PrintStream(out, true, java.nio.charset.StandardCharsets.UTF_8));
+        try {
+            var p = pipeline();
+            for (int i = 0; i < 40; i++) send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}");
+            send(p, "PUT", GUILD + "/free-games/major-pc", SECTION, "C".repeat(43));
+            var request = TestRequests.signed(clock).method("PUT").target(GUILD + "/free-games/major-pc").session(OTHER_TOKEN).body(SECTION);
+            p.handle(request.build());
+            p.handle(request.build());
+        } finally {
+            System.setOut(stdout);
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+        List<String> lines = new ArrayList<>(List.of(out.toString(java.nio.charset.StandardCharsets.UTF_8).split("\\R")));
+        appender.list.forEach(e -> lines.add(e.getFormattedMessage()));
+        assertTrue(lines.stream().anyMatch(l -> l.contains("writes blocked")), "the write block was logged: " + lines);
+        assertTrue(lines.stream().anyMatch(l -> l.contains("replayed")), "the replay was logged: " + lines);
+        for (String line : lines) {
+            for (String secret : List.of(TOKEN, OTHER_TOKEN, WebSessions.hash(TOKEN), "C".repeat(43), V, "x-bunny", "X-Bunny"))
+                assertFalse(line.contains(secret), line);
+        }
+    }
+
+    // ---- contract ----
+
+    @Test void everyWriteResponseMatchesItsFixture() throws IOException {
+        var p = pipeline();
+        reads.check("write-result.json", send(p, "PUT", GUILD + "/free-games/major-pc", SECTION), 200);
+        settings.next = new WebSettings.Conflict(snapshot());
+        reads.check("error-conflict.json", send(p, "PUT", GUILD + "/free-games/major-pc", SECTION), 409);
+        settings.next = new WebSettings.Refused("I need View Channel, Send Messages and Embed Links in #announcements.");
+        reads.check("error-refused.json", send(p, "PUT", GUILD + "/free-games/major-pc", SECTION), 422);
+        reads.check("me-alerts-write.json", send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[\"major-pc\"]}"), 200);
+        reads.check("me-alerts-test.json", send(p, "POST", "/internal/v1/me/alerts/test", null), 200);
+        reads.check("me-data.json", send(p, "GET", "/internal/v1/me/data", null), 200);
+        reads.check("me-data-deleted.json", send(p, "DELETE", "/internal/v1/me/data", null), 200);
+        writesOn.set(false);
+        reads.check("error-writes-off.json", send(p, "DELETE", GUILD + "/deals-board", "{\"v\":\"" + V + "\"}"), 503);
+    }
+}

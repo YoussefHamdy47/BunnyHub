@@ -60,6 +60,7 @@ public final class Pipeline {
     private final Clock clock;
     private final java.util.function.Function<String, Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session>> sessions;
     private final WriteNonces writeNonces;
+    private final java.util.function.BooleanSupplier writesOn;
 
     /** Stores a write's nonce durably (section 5.2, rule 7); false when it was already stored, a replay. */
     @FunctionalInterface public interface WriteNonces { boolean claim(String nonce); }
@@ -77,6 +78,15 @@ public final class Pipeline {
                     boolean accessLog, Clock clock,
                     java.util.function.Function<String, Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session>> sessions,
                     WriteNonces writeNonces) {
+        this(router, signatures, limiter, observer, permits, budget, accessLog, clock, sessions, writeNonces, () -> true);
+    }
+
+    /** @param writesOn {@code BOT_API_WRITES}: false refuses every settings change with {@code writes_off} (section 11.2) */
+    public Pipeline(Router router, Signatures signatures, RateLimiter limiter, Consumer<Outcome> observer, int permits, Duration budget,
+                    boolean accessLog, Clock clock,
+                    java.util.function.Function<String, Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session>> sessions,
+                    WriteNonces writeNonces, java.util.function.BooleanSupplier writesOn) {
+        this.writesOn = writesOn;
         this.sessions = sessions;
         this.writeNonces = writeNonces;
         this.router = router;
@@ -214,6 +224,9 @@ public final class Pipeline {
         if (!(result instanceof Router.Match(Router.Route route, Map<String, String> params))) return ApiErrors.notFound();
         ctx.kind = route.kind();
 
+        // The writes kill switch (section 11.2), before any session lookup or rate-limit token.
+        if (route.change() && !writesOn.getAsBoolean()) return ApiErrors.writesOff();
+
         // Session (section 7.2): the token's shape is checked before any lookup.
         Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session> user = Optional.empty();
         if (route.session()) {
@@ -222,9 +235,19 @@ public final class Pipeline {
             if (user.isEmpty()) return ApiErrors.noSession();
         }
 
-        // Rate limit (section 10.2): per user on session routes, global otherwise.
-        RateLimiter.Decision decision = limiter.take(route.limit(), user.map(u -> u.userId()).orElse(""));
-        if (!decision.allowed()) return ApiErrors.limited(decision.retryAfter());
+        // Rate limit (section 10.2): per user on session routes, global otherwise. A user who keeps tripping the write
+        // limits is blocked from writes for an hour.
+        String userId = user.map(u -> u.userId()).orElse("");
+        boolean userWrite = route.change();
+        if (userWrite) {
+            long blocked = limiter.writeBlocked(userId);
+            if (blocked > 0) return ApiErrors.limited(blocked);
+        }
+        RateLimiter.Decision decision = limiter.take(route.limit(), userId);
+        if (!decision.allowed()) {
+            if (userWrite) strike(limiter, userId);
+            return ApiErrors.limited(decision.retryAfter());
+        }
 
         // Writes are never replayable (section 5.2, rule 7): the nonce is stored durably before anything runs.
         if (!raw.method().equals("GET") && !writeNonces.claim(nonce)) return unsigned(raw, ctx, Signatures.Failure.REPLAYED_WRITE);
@@ -249,6 +272,13 @@ public final class Pipeline {
             future.cancel(true);
             return ApiErrors.busy("The bot is shutting down.");
         }
+    }
+
+    /** Records a tripped write limit; the block itself is logged once, by user ID (section 10.2). */
+    static void strike(RateLimiter limiter, String userId) {
+        if (limiter.strike(userId))
+            BunnyLog.warning("[BotApi] User " + userId + " tripped the write limits more than " + RateLimiter.STRIKES + " times in "
+                    + RateLimiter.STRIKE_WINDOW.toMinutes() + " min; writes blocked for " + RateLimiter.BLOCKED_FOR.toMinutes() + " min.");
     }
 
     /** No dot segments, no doubled or encoded slashes, no encoded NUL or backslash, printable ASCII only. */

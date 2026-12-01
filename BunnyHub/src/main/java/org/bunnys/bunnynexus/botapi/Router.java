@@ -20,9 +20,10 @@ public final class Router {
     /**
      * @param session the route needs a live session ({@code no_session} without one), and its rate limit is per user
      * @param budget  the handler's time budget; null for the pipeline's default (section 5.1)
+     * @param change  the route changes settings: refused with {@code writes_off} while {@code BOT_API_WRITES=false}
      */
     public record Route(String method, String pattern, Kind kind, RateLimiter.Limit limit, Handler handler, List<String> segments,
-                        boolean session, java.time.Duration budget) {
+                        boolean session, java.time.Duration budget, boolean change) {
         int literals() { return (int) segments.stream().filter(s -> !s.startsWith("{")).count(); }
     }
 
@@ -52,14 +53,24 @@ public final class Router {
         return add(method, pattern, kind, limit, true, budget, handler);
     }
 
+    /** A settings change: a session route of kind {@link Kind#WRITE} that the writes kill switch turns off (section 11.2). */
+    public Router change(String method, String pattern, RateLimiter.Limit limit, java.time.Duration budget, Handler handler) {
+        return add(method, pattern, Kind.WRITE, limit, true, budget, true, handler);
+    }
+
     public Router add(String method, String pattern, Kind kind, RateLimiter.Limit limit, boolean session, java.time.Duration budget, Handler handler) {
+        return add(method, pattern, kind, limit, session, budget, false, handler);
+    }
+
+    public Router add(String method, String pattern, Kind kind, RateLimiter.Limit limit, boolean session, java.time.Duration budget, boolean change,
+                      Handler handler) {
         if (!METHODS.contains(method)) throw new IllegalArgumentException("Method " + method);
         if (!pattern.startsWith("/")) throw new IllegalArgumentException("Pattern must start with /");
         List<String> segments = segments(pattern);
         for (String s : segments)
             if (s.startsWith("{") && !validators.containsKey(s.substring(1, s.length() - 1)))
                 throw new IllegalArgumentException("No validator for " + s);
-        routes.add(new Route(method, pattern, Objects.requireNonNull(kind), Objects.requireNonNull(limit), handler, segments, session, budget));
+        routes.add(new Route(method, pattern, Objects.requireNonNull(kind), Objects.requireNonNull(limit), handler, segments, session, budget, change));
         // Literal segments win over parameters.
         routes.sort(Comparator.comparingInt(Route::literals).reversed());
         return this;

@@ -6,6 +6,7 @@ import org.bunnys.bunnynexus.deals.DealStore;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
 import org.bunnys.bunnynexus.settings.DmSettings;
 import org.bunnys.bunnynexus.settings.GuildSettingsView;
+import org.bunnys.bunnynexus.settings.WebAudit;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -44,7 +45,9 @@ final class AccountRoutes {
     record ChannelDto(String id, String name, boolean announcement, boolean canPost, String reason) {}
     record RoleDto(String id, String name, int color, boolean pickable, boolean canPing, String reason) {}
     record GuildDto(String id, String name, String icon, String v, List<SectionDto> sections, PickerDto rolePicker, DealsBoardDto dealsBoard,
-                    List<ChannelDto> channels, List<RoleDto> roles) {}
+                    List<ChannelDto> channels, List<RoleDto> roles, List<ChangeDto> changes) {}
+    /** One of the last 10 website changes (sections 5.4 and 7.6). */
+    record ChangeDto(String at, String userId, String name, String action, String summary) {}
     record AlertsDto(boolean enabled, boolean subscribed, List<String> sections) {}
 
     private final Logins logins;
@@ -52,9 +55,11 @@ final class AccountRoutes {
     private final DiscordView discord;
     private final GuildAccess access;
     private final Function<String, Optional<DmSettings.Status>> alerts;
+    private final Function<String, List<WebAudit.Change>> changes;
 
-    AccountRoutes(Logins logins, WebSessions sessions, DiscordView discord, GuildAccess access, Function<String, Optional<DmSettings.Status>> alerts) {
-        this.logins = logins; this.sessions = sessions; this.discord = discord; this.access = access; this.alerts = alerts;
+    AccountRoutes(Logins logins, WebSessions sessions, DiscordView discord, GuildAccess access, Function<String, Optional<DmSettings.Status>> alerts,
+                  Function<String, List<WebAudit.Change>> changes) {
+        this.logins = logins; this.sessions = sessions; this.discord = discord; this.access = access; this.alerts = alerts; this.changes = changes;
     }
 
     void register(Router router) {
@@ -142,10 +147,10 @@ final class AccountRoutes {
         var info = ((GuildAccess.Allowed) checked).guild();
         var settings = discord.settings(guildId);
         if (settings.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
-        return ok(guild(info, settings.get()));
+        return ok(guild(info, settings.get(), changes.apply(guildId)));
     }
 
-    static GuildDto guild(DiscordView.GuildInfo info, GuildSettingsView.Snapshot s) {
+    static GuildDto guild(DiscordView.GuildInfo info, GuildSettingsView.Snapshot s, List<WebAudit.Change> recent) {
         List<SectionDto> sections = new ArrayList<>();
         for (var section : s.sections()) {
             List<LauncherDto> launchers = section.launchers().stream().map(l -> new LauncherDto(l.store().id(), l.store().label(), l.on(),
@@ -159,7 +164,8 @@ final class AccountRoutes {
         return new GuildDto(info.id(), info.name(), icon(info.id(), info.icon()), s.version(), sections,
                 s.picker().map(p -> new PickerDto(p.channelId())).orElse(null), deals,
                 s.channels().stream().map(c -> new ChannelDto(c.id(), c.name(), c.announcement(), c.problem().isEmpty(), c.problem().orElse(null))).toList(),
-                s.roles().stream().map(r -> new RoleDto(r.id(), r.name(), r.color(), r.pickable(), r.problem().isEmpty(), r.problem().orElse(null))).toList());
+                s.roles().stream().map(r -> new RoleDto(r.id(), r.name(), r.color(), r.pickable(), r.problem().isEmpty(), r.problem().orElse(null))).toList(),
+                recent.stream().map(c -> new ChangeDto(time(c.at()), c.userId(), c.name(), c.action(), c.summary())).toList());
     }
 
     static UserDto user(WebSessions.Session s) {

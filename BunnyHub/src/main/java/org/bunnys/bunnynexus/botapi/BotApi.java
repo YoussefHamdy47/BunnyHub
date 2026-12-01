@@ -1,6 +1,9 @@
 package org.bunnys.bunnynexus.botapi;
 
 import org.bunnys.bunnynexus.details.GameDetailsSystem;
+import org.bunnys.bunnynexus.settings.LiveWebSettings;
+import org.bunnys.bunnynexus.settings.PersonalSettings;
+import org.bunnys.bunnynexus.settings.WebAudit;
 import org.bunnys.handler.BunnyHub;
 import org.bunnys.utils.BunnyLog;
 import org.bunnys.utils.FailureDiagnostics;
@@ -30,7 +33,10 @@ public final class BotApi {
 
     private final GameDetailsSystem details;
 
-    private BotApi(ApiServer server, Pipeline pipeline, ScheduledExecutorService scheduler, GameDetailsSystem details) {
+    private final Runnable lastFlush;
+
+    private BotApi(ApiServer server, Pipeline pipeline, ScheduledExecutorService scheduler, GameDetailsSystem details, Runnable lastFlush) {
+        this.lastFlush = lastFlush;
         this.server = server;
         this.pipeline = pipeline;
         this.scheduler = scheduler;
@@ -71,12 +77,22 @@ public final class BotApi {
         Supplier<Optional<String>> clientId = () -> Optional.ofNullable(client.getJDA()).map(j -> j.getSelfUser().getApplicationId());
         var logins = new org.bunnys.bunnynexus.accounts.Logins(new org.bunnys.bunnynexus.accounts.DiscordOAuth(), sessions, clientId,
                 config.clientSecret(), config.dashboardUrl());
-        new AccountRoutes(logins, sessions, discord, new GuildAccess(discord, clock),
-                userId -> org.bunnys.bunnynexus.freebies.FreebieSystem.current()
-                        .map(f -> org.bunnys.bunnynexus.settings.DmSettings.status(f.dms(), userId))).register(router);
+        // Phase 3c: the writes (sections 4.1, 5.4, 7.5 and 7.6), page counts (6.4) and the data page (12.2).
+        var auditDocs = db.getCollection(WebAudit.COLLECTION);
+        WebAudit.ensureIndexes(auditDocs);
+        var webSettings = LiveWebSettings.of(client::getJDA, WebAudit.mongo(auditDocs), clock);
+        var personal = PersonalSettings.live(client::getJDA);
+        var access = new GuildAccess(discord, clock);
+        new AccountRoutes(logins, sessions, discord, access, personal::status, webSettings::recent).register(router);
+        var statsDocs = db.getCollection(WebStats.COLLECTION);
+        WebStats.ensureIndexes(statsDocs);
+        WebStats stats = new WebStats();
+        var userData = new org.bunnys.bunnynexus.accounts.UserData(db, sessions,
+                () -> org.bunnys.bunnynexus.freebies.FreebieSystem.current().map(org.bunnys.bunnynexus.freebies.FreebieSystem::dms));
+        new WriteRoutes(webSettings, personal, userData, stats, discord, access, limiter, clock).register(router);
 
         Pipeline pipeline = new Pipeline(router, new Signatures(config.keys(), clock), limiter, metrics, Pipeline.MAX_IN_FLIGHT,
-                Pipeline.READ_BUDGET, config.accessLog(), clock, sessions::find, new ApiNonces(nonceDocs, clock));
+                Pipeline.READ_BUDGET, config.accessLog(), clock, sessions::find, new ApiNonces(nonceDocs, clock), config::writes);
         ApiServer server;
         try {
             server = ApiServer.start(config.bindAddress(), config.port(), pipeline);
@@ -94,17 +110,29 @@ public final class BotApi {
                 BunnyLog.warning("[BotApi] summary failed | " + FailureDiagnostics.describe(failure));
             }
         }, hour, hour, TimeUnit.SECONDS);
+        WebStats.Sink statsSink = WebStats.mongo(statsDocs);
+        long flush = WebStats.FLUSH_EVERY.toSeconds();
+        scheduler.scheduleAtFixedRate(() -> flushStats(stats, statsSink), flush, flush, TimeUnit.SECONDS);
 
         String keys = config.keys().keySet().stream().map(String::valueOf).collect(Collectors.joining(", "));
         BunnyLog.success("[BotApi] Listening on " + server.address().getAddress().getHostAddress() + ":" + server.address().getPort()
                 + " (key IDs " + keys + "; writes " + (config.writes() ? "on" : "off") + ").");
-        return new BotApi(server, pipeline, scheduler, details);
+        return new BotApi(server, pipeline, scheduler, details, () -> flushStats(stats, statsSink));
     }
 
     public void stop() {
         server.stop();
         pipeline.close();
         scheduler.shutdownNow();
+        lastFlush.run();
         details.stop();
+    }
+
+    private static void flushStats(WebStats stats, WebStats.Sink sink) {
+        try {
+            stats.flush(sink);
+        } catch (RuntimeException failure) {
+            BunnyLog.warning("[BotApi] Page counts not written; kept for the next try | " + FailureDiagnostics.describe(failure));
+        }
     }
 }

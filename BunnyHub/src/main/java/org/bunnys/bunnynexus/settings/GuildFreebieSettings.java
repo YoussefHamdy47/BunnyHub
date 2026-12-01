@@ -36,6 +36,11 @@ public final class GuildFreebieSettings {
 
     // ------------------------------------------------------------------ who and where
 
+    /** A role id that isn't a role of this server (only possible from the website, where ids are typed, not picked). */
+    public static final String NO_SUCH_ROLE = "Pick a role from this server.";
+    /** A channel id that isn't a text or announcement channel of this server; the wording {@link #destinationProblem} uses. */
+    public static final String NO_SUCH_CHANNEL = "Pick a text or announcement channel in this server.";
+
     /** Manage Server, in the same server the control or request belongs to. */
     public static boolean canManage(Guild guild, Member member, String guildId) {
         return guild != null && member != null && guild.getId().equals(guildId) && member.hasPermission(Permission.MANAGE_SERVER);
@@ -48,7 +53,7 @@ public final class GuildFreebieSettings {
      * submitting it.
      */
     public static Optional<String> destinationProblem(Guild guild, StandardGuildMessageChannel channel, Optional<Role> role) {
-        if (channel == null) return Optional.of("Pick a text or announcement channel in this server.");
+        if (channel == null) return Optional.of(NO_SUCH_CHANNEL);
         var self = guild.getSelfMember();
         if (!self.hasPermission(channel, Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_EMBED_LINKS))
             return Optional.of("I need **View Channel**, **Send Messages** and **Embed Links** in " + channel.getAsMention() + ".");
@@ -62,6 +67,8 @@ public final class GuildFreebieSettings {
     public static Optional<String> roleProblem(Guild guild, Role role, net.dv8tion.jda.api.entities.channel.middleman.GuildChannel where) {
         if (role.isPublicRole() || !role.getGuild().getId().equals(guild.getId()))
             return Optional.of("Pick a specific role; @everyone pings are not allowed.");
+        // An app's own role (a bot or integration) is managed by Discord; nobody can be given it, so pinging it reaches no one.
+        if (role.isManaged()) return Optional.of(role.getAsMention() + " belongs to an app, so it can't be a ping role. Pick another role.");
         var self = guild.getSelfMember();
         boolean everyone = where == null ? self.hasPermission(Permission.MESSAGE_MENTION_EVERYONE)
                 : self.hasPermission(where, Permission.MESSAGE_MENTION_EVERYONE);

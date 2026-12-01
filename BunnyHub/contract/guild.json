@@ -180,5 +180,12 @@
     "pickable" : false,
     "canPing" : false,
     "reason" : "@Quiet can't be pinged by me. Make it mentionable in Server Settings → Roles."
+  } ],
+  "changes" : [ {
+    "at" : "2026-12-01T10:00:00Z",
+    "userId" : "300000000000000001",
+    "name" : "Bunny Owner",
+    "action" : "free-games.save",
+    "summary" : "Major PC now posts Epic Games Store, Steam in #free-games, pinging @Free Games."
   } ]
 }
