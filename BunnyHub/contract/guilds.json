@@ -1,0 +1,21 @@
+{
+  "guilds" : [ {
+    "id" : "100000000000000001",
+    "name" : "Test Server",
+    "icon" : "https://cdn.discordapp.com/icons/100000000000000001/fedcba9876543210fedcba9876543210.png",
+    "owner" : true,
+    "botPresent" : true
+  }, {
+    "id" : "100000000000000002",
+    "name" : "No Manage Server",
+    "icon" : null,
+    "owner" : false,
+    "botPresent" : true
+  }, {
+    "id" : "100000000000000003",
+    "name" : "Bot Not Added",
+    "icon" : null,
+    "owner" : false,
+    "botPresent" : false
+  } ]
+}

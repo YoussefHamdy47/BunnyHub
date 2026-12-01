@@ -17,6 +17,11 @@ import java.util.function.Predicate;
 public final class DmSettings {
     private DmSettings() {}
 
+    /** A user's DM alerts as {@code /free-games dms} shows them: whether DMs run at all, and the sections, when subscribed. */
+    public record Status(boolean enabled, java.util.Optional<Set<FreebieSection>> sections) {}
+
+    public static Status status(FreebieDmService dms, String userId) { return new Status(dms.enabled(), dms.current(userId)); }
+
     /** Subscribes or changes the sections; {@code consent} sends the confirmation DM and says whether Discord took it. */
     public static SettingResult subscribe(FreebieDmService dms, String userId, Set<FreebieSection> sections, Predicate<MessageCreateData> consent) {
         var result = dms.subscribe(userId, sections, consent);

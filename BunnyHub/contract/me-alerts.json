@@ -1,0 +1,5 @@
+{
+  "enabled" : true,
+  "subscribed" : true,
+  "sections" : [ "major-pc", "mobile" ]
+}

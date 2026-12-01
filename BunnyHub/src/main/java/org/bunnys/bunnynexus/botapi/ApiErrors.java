@@ -27,6 +27,16 @@ public final class ApiErrors {
 
     public static ApiResponse notFound() { return of(404, "not_found", "There is nothing at this address."); }
 
+    /** Section 5.3: session missing, malformed, expired or logged out. */
+    public static ApiResponse noSession() { return of(401, "no_session", "Log in again."); }
+
+    public static ApiResponse forbidden(String message) { return of(403, "forbidden", message); }
+
+    /** Discord could not be asked right now (section 5.3). */
+    public static ApiResponse discordUnavailable(String message, long retryAfter) {
+        return of(503, "discord_unavailable", message).header("Retry-After", String.valueOf(Math.max(1, retryAfter)));
+    }
+
     public static ApiResponse methodNotAllowed(String allow) {
         return of(405, "method_not_allowed", "That method is not allowed here.").header("Allow", allow);
     }

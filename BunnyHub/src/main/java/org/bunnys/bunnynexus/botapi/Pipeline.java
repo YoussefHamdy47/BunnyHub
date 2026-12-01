@@ -58,9 +58,27 @@ public final class Pipeline {
     private final boolean accessLog;
     private final ExecutorService handlers;
     private final Clock clock;
+    private final java.util.function.Function<String, Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session>> sessions;
+    private final WriteNonces writeNonces;
+
+    /** Stores a write's nonce durably (section 5.2, rule 7); false when it was already stored, a replay. */
+    @FunctionalInterface public interface WriteNonces { boolean claim(String nonce); }
 
     public Pipeline(Router router, Signatures signatures, RateLimiter limiter, Consumer<Outcome> observer, int permits, Duration budget,
                     boolean accessLog, Clock clock) {
+        this(router, signatures, limiter, observer, permits, budget, accessLog, clock, token -> Optional.empty(), nonce -> true);
+    }
+
+    /**
+     * @param sessions    a session token's live session (section 7.2); only called for well-formed tokens
+     * @param writeNonces the durable nonce store for {@code PUT}, {@code POST} and {@code DELETE}
+     */
+    public Pipeline(Router router, Signatures signatures, RateLimiter limiter, Consumer<Outcome> observer, int permits, Duration budget,
+                    boolean accessLog, Clock clock,
+                    java.util.function.Function<String, Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session>> sessions,
+                    WriteNonces writeNonces) {
+        this.sessions = sessions;
+        this.writeNonces = writeNonces;
         this.router = router;
         this.signatures = signatures;
         this.limiter = limiter;
@@ -160,11 +178,12 @@ public final class Pipeline {
         verified = signatures.remember((Signatures.Verified) verified);
         if (verified instanceof Signatures.Refused refused) return unsigned(raw, ctx, refused.failure());
         Optional<String> session = ((Signatures.Verified) verified).session();
+        String nonce = ((Signatures.Verified) verified).nonce();
 
         // In flight from here (section 2.3): the rest get 503 at once.
         if (!permits.tryAcquire()) return ApiErrors.busy("The bot is busy. Try again in a few seconds.");
         try {
-            return signed(raw, ctx, path, query.get(), body, session);
+            return signed(raw, ctx, path, query.get(), body, session, nonce);
         } finally {
             permits.release();
         }
@@ -187,20 +206,33 @@ public final class Pipeline {
         return ++logged <= ApiMetrics.UNSIGNED_BURST;
     }
 
-    private ApiResponse signed(RawRequest raw, Context ctx, String path, Map<String, List<String>> query, byte[] body, Optional<String> session) {
+    private ApiResponse signed(RawRequest raw, Context ctx, String path, Map<String, List<String>> query, byte[] body, Optional<String> session,
+                               String nonce) {
         // Route.
         Router.Result result = router.match(raw.method(), path);
         if (result instanceof Router.MethodNotAllowed(String allow)) return ApiErrors.methodNotAllowed(allow);
         if (!(result instanceof Router.Match(Router.Route route, Map<String, String> params))) return ApiErrors.notFound();
         ctx.kind = route.kind();
 
-        // Rate limit (section 10.2). Phase 1 routes are all global classes; per-user and per-guild keys come with sessions.
-        RateLimiter.Decision decision = limiter.take(route.limit(), "");
+        // Session (section 7.2): the token's shape is checked before any lookup.
+        Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session> user = Optional.empty();
+        if (route.session()) {
+            if (session.isEmpty() || !org.bunnys.bunnynexus.accounts.WebSessions.wellFormed(session.get())) return ApiErrors.noSession();
+            user = sessions.apply(session.get());
+            if (user.isEmpty()) return ApiErrors.noSession();
+        }
+
+        // Rate limit (section 10.2): per user on session routes, global otherwise.
+        RateLimiter.Decision decision = limiter.take(route.limit(), user.map(u -> u.userId()).orElse(""));
         if (!decision.allowed()) return ApiErrors.limited(decision.retryAfter());
 
+        // Writes are never replayable (section 5.2, rule 7): the nonce is stored durably before anything runs.
+        if (!raw.method().equals("GET") && !writeNonces.claim(nonce)) return unsigned(raw, ctx, Signatures.Failure.REPLAYED_WRITE);
+
         // Handler under its time budget.
-        ApiRequest request = new ApiRequest(raw.method(), path, params, query, body, session, ctx.requestId, clock.instant());
+        ApiRequest request = new ApiRequest(raw.method(), path, params, query, body, session, ctx.requestId, clock.instant(), user);
         Future<ApiResponse> future = handlers.submit(() -> route.handler().handle(request));
+        Duration budget = route.budget() == null ? this.budget : route.budget();
         try {
             ApiResponse response = future.get(budget.toNanos(), TimeUnit.NANOSECONDS);
             if (response == null) throw new IllegalStateException("Handler returned no response");

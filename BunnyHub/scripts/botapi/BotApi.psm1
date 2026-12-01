@@ -60,7 +60,7 @@ function Invoke-BotApi {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $request = [System.Net.HttpWebRequest]::Create($BaseUrl + $sent)
     $request.Method = $Method
-    $request.Timeout = 15000
+    $request.Timeout = 30000
     $request.KeepAlive = $false
     foreach ($name in $headers.Keys) { $request.Headers.Add($name, $headers[$name]) }
     if ($Body) {

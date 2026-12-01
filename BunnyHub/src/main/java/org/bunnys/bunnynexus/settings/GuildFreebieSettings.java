@@ -52,13 +52,21 @@ public final class GuildFreebieSettings {
         var self = guild.getSelfMember();
         if (!self.hasPermission(channel, Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_EMBED_LINKS))
             return Optional.of("I need **View Channel**, **Send Messages** and **Embed Links** in " + channel.getAsMention() + ".");
-        if (role.isPresent()) {
-            Role r = role.get();
-            if (r.isPublicRole() || !r.getGuild().getId().equals(guild.getId()))
-                return Optional.of("Pick a specific role; @everyone pings are not allowed.");
-            if (!r.isMentionable() && !self.hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE))
-                return Optional.of(r.getAsMention() + " can't be pinged by me. Make it mentionable in Server Settings → Roles.");
-        }
+        return role.flatMap(r -> roleProblem(guild, r, channel));
+    }
+
+    /**
+     * Why the bot can't ping {@code role}, or empty when it can: the role must belong to this server, not be @everyone,
+     * and be mentionable, or the bot may mention everyone in {@code where} (the whole server when {@code where} is null).
+     */
+    public static Optional<String> roleProblem(Guild guild, Role role, net.dv8tion.jda.api.entities.channel.middleman.GuildChannel where) {
+        if (role.isPublicRole() || !role.getGuild().getId().equals(guild.getId()))
+            return Optional.of("Pick a specific role; @everyone pings are not allowed.");
+        var self = guild.getSelfMember();
+        boolean everyone = where == null ? self.hasPermission(Permission.MESSAGE_MENTION_EVERYONE)
+                : self.hasPermission(where, Permission.MESSAGE_MENTION_EVERYONE);
+        if (!role.isMentionable() && !everyone)
+            return Optional.of(role.getAsMention() + " can't be pinged by me. Make it mentionable in Server Settings → Roles.");
         return Optional.empty();
     }
 

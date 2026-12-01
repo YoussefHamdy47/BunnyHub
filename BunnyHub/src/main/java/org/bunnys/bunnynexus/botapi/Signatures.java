@@ -42,7 +42,9 @@ public final class Signatures {
     /** Why a request was refused; logged, never sent. */
     public enum Failure {
         MISSING_HEADER, REPEATED_HEADER, UNKNOWN_KEY, BAD_TIME, OUTSIDE_WINDOW, BEFORE_START, BAD_NONCE, BAD_SIGNATURE, REPLAYED_NONCE,
-        NONCE_SET_FULL
+        NONCE_SET_FULL,
+        /** A write whose nonce is already in {@code ApiNonces} (section 5.2, rule 7). */
+        REPLAYED_WRITE
     }
 
     /** @param session the visitor's session token when the request carried one; @param nonce the request's nonce */

@@ -54,12 +54,29 @@ public final class BotApi {
 
     public static BotApi start(BotApiConfig config, BunnyHub client) throws IOException {
         Clock clock = Clock.systemUTC();
-        DiscordView discord = DiscordView.of(client);
+        RateLimiter limiter = new RateLimiter(clock);
+        DiscordView discord = DiscordView.of(client, limiter, clock);
         ApiMetrics metrics = new ApiMetrics(clock);
-        GameDetailsSystem details = GameDetailsSystem.start(client.getMongoManager().getDatabase(), DETAILS_AGENT, clock);
+        var db = client.getMongoManager().getDatabase();
+        GameDetailsSystem details = GameDetailsSystem.start(db, DETAILS_AGENT, clock);
         Router router = routes(new LivePublicData(discord, Optional.of(details), clock), CommandList.from(client.getCommandRegistry()),
                 Health.of(client, discord, clock));
-        Pipeline pipeline = pipeline(config, router, metrics, clock);
+
+        // Phase 3: login, sessions and the read-only server pages (sections 7.1 to 7.3).
+        var sessionDocs = db.getCollection(org.bunnys.bunnynexus.accounts.WebSessions.COLLECTION);
+        org.bunnys.bunnynexus.accounts.WebSessions.ensureIndexes(sessionDocs);
+        var sessions = new org.bunnys.bunnynexus.accounts.WebSessions(sessionDocs, clock);
+        var nonceDocs = db.getCollection(ApiNonces.COLLECTION);
+        ApiNonces.ensureIndexes(nonceDocs);
+        Supplier<Optional<String>> clientId = () -> Optional.ofNullable(client.getJDA()).map(j -> j.getSelfUser().getApplicationId());
+        var logins = new org.bunnys.bunnynexus.accounts.Logins(new org.bunnys.bunnynexus.accounts.DiscordOAuth(), sessions, clientId,
+                config.clientSecret(), config.dashboardUrl());
+        new AccountRoutes(logins, sessions, discord, new GuildAccess(discord, clock),
+                userId -> org.bunnys.bunnynexus.freebies.FreebieSystem.current()
+                        .map(f -> org.bunnys.bunnynexus.settings.DmSettings.status(f.dms(), userId))).register(router);
+
+        Pipeline pipeline = new Pipeline(router, new Signatures(config.keys(), clock), limiter, metrics, Pipeline.MAX_IN_FLIGHT,
+                Pipeline.READ_BUDGET, config.accessLog(), clock, sessions::find, new ApiNonces(nonceDocs, clock));
         ApiServer server;
         try {
             server = ApiServer.start(config.bindAddress(), config.port(), pipeline);

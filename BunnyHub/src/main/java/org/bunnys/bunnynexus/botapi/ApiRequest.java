@@ -1,23 +1,31 @@
 package org.bunnys.bunnynexus.botapi;
 
+import org.bunnys.bunnynexus.accounts.WebSessions;
+
 import java.time.Instant;
 import java.util.*;
 
 /**
- * A request that passed every pipeline check (shape, signature, route, rate limit). Handlers read only this and never
- * the JDK exchange, so they are tested by building one directly.
+ * A request that passed every pipeline check (shape, signature, route, session, rate limit). Handlers read only this
+ * and never the JDK exchange, so they are tested by building one directly.
  *
  * @param path      the matched path
  * @param params    path parameters, already validated by the {@link Router}
  * @param query     decoded query parameters
  * @param body      the JSON body (empty for GET and DELETE); read it with {@link Json#read}
- * @param session   the visitor's session token, when the website sent one (resolved to a user in phase 3)
+ * @param session   the visitor's session token, when the website sent one
  * @param requestId the id sent back as {@code X-Request-Id}
+ * @param user      the live session behind {@code session}, on routes that need one (section 7.2)
  */
 public record ApiRequest(String method, String path, Map<String, String> params, Map<String, List<String>> query, byte[] body,
-                         Optional<String> session, String requestId, Instant receivedAt) {
+                         Optional<String> session, String requestId, Instant receivedAt, Optional<WebSessions.Session> user) {
     public ApiRequest {
-        params = Map.copyOf(params); query = Map.copyOf(query); body = body.clone(); Objects.requireNonNull(session);
+        params = Map.copyOf(params); query = Map.copyOf(query); body = body.clone(); Objects.requireNonNull(session); Objects.requireNonNull(user);
+    }
+
+    public ApiRequest(String method, String path, Map<String, String> params, Map<String, List<String>> query, byte[] body,
+                      Optional<String> session, String requestId, Instant receivedAt) {
+        this(method, path, params, query, body, session, requestId, receivedAt, Optional.empty());
     }
 
     /** A GET for {@code path} with these query parameters, for tests. */
@@ -26,6 +34,9 @@ public record ApiRequest(String method, String path, Map<String, String> params,
     }
 
     public Optional<String> param(String name) { return Optional.ofNullable(params.get(name)); }
+
+    /** The session user; only call on routes registered with a session (the pipeline guarantees one there). */
+    public WebSessions.Session sessionUser() { return user.orElseThrow(() -> new IllegalStateException("No session on this route")); }
 
     /** The first value of a query parameter; empty when absent. */
     public Optional<String> query(String name) {
@@ -39,4 +50,6 @@ public record ApiRequest(String method, String path, Map<String, String> params,
             if (!allowed.contains(e.getKey()) || e.getValue().size() > 1) return Optional.of(e.getKey());
         return Optional.empty();
     }
+
+    @Override public String toString() { return "ApiRequest[" + method + " " + path + " " + requestId + "]"; }
 }
