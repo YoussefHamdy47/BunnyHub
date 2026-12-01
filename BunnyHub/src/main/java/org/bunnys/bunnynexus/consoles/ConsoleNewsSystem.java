@@ -39,12 +39,16 @@ public final class ConsoleNewsSystem {
 
     private final ScheduledExecutorService executor;
     private final ConsoleFeeds feeds;
+    private final ConsoleNews news;
+    private final Clock clock;
 
     private ConsoleNewsSystem(ConsoleNewsStore store, FreebieSubscriptions subscriptions, Supplier<JDA> jda, Clock clock) {
         executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("BunnyConsoleNews").daemon().factory());
         feeds = new ConsoleFeeds(AGENT);
+        this.clock = clock;
         var news = new ConsoleNews(feeds, store, new DiscordPosts(jda), subscriptions::forStore,
                 () -> FreebieSystem.current().map(s -> s.repository().sendingPaused()).orElse(false));
+        this.news = news;
         executor.scheduleWithFixedDelay(() -> {
             try {
                 migrate(store, subscriptions, clock.instant());
@@ -87,6 +91,26 @@ public final class ConsoleNewsSystem {
         } catch (RuntimeException failure) {
             BunnyLog.warning("[Console] Not started | " + FailureDiagnostics.describe(failure));
         }
+    }
+
+    /**
+     * The free-games catch-up reached a channel (only when it is new to its section, or on the explicit "post current
+     * games" button): its PS Plus and Game Pass settings also get the console news that is still current, once each.
+     * Runs on the console news thread, never the caller's.
+     */
+    public static void catchUp(java.util.List<FreebieSubscriptions.Subscription> channel) {
+        var system = instance;
+        if (system == null) return;
+        var wanted = channel.stream().filter(s -> s.store() == FreebieStore.PS_PLUS || s.store() == FreebieStore.GAME_PASS).toList();
+        if (wanted.isEmpty()) return;
+        system.executor.execute(() -> {
+            try {
+                int sent = system.news.catchUp(wanted, system.clock.instant());
+                if (sent > 0) BunnyLog.success("[Console] Catch-up: " + sent + " current post(s) to " + wanted.getFirst().channelId());
+            } catch (RuntimeException failure) {
+                BunnyLog.warning("[Console] Catch-up failed | " + FailureDiagnostics.describe(failure));
+            }
+        });
     }
 
     public static synchronized void shutdown() {
