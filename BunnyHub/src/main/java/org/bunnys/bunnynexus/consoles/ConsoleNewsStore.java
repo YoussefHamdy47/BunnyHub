@@ -69,9 +69,18 @@ final class ConsoleNewsStore implements ConsoleNews.Store {
         posts.updateOne(eq("_id", post.id()), new Document("$setOnInsert", doc), new UpdateOptions().upsert(true));
     }
 
+    @Override public List<ConsoleNews.Post> recent(Instant since) {
+        return read(posts.find(and(in("store", FreebieStore.PS_PLUS.id(), FreebieStore.GAME_PASS.id()), gte("createdAt", Date.from(since))))
+                .sort(new Document("createdAt", 1)).limit(200));
+    }
+
     @Override public List<ConsoleNews.Post> open() {
+        return read(posts.find(eq("open", true)).sort(new Document("createdAt", 1)).limit(50));
+    }
+
+    private static List<ConsoleNews.Post> read(Iterable<Document> found) {
         List<ConsoleNews.Post> open = new ArrayList<>();
-        for (Document d : posts.find(eq("open", true)).sort(new Document("createdAt", 1)).limit(50)) {
+        for (Document d : found) {
             var store = FreebieStore.byId(d.getString("store")).filter(FreebieStore::news);
             if (store.isEmpty() || d.getDate("createdAt") == null) continue;
             Optional<PsPlusPost> ps = Optional.ofNullable(d.get("psPlus", Document.class)).flatMap(PsPlusPost::read);

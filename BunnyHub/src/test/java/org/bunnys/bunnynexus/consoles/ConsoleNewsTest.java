@@ -346,14 +346,124 @@ class ConsoleNewsTest {
         assertEquals(List.of("commit", "rollback"), calls, "not stored: the feed is read again next time");
     }
 
-    /** In memory, same rules as the MongoDB store. */
+    // ---- Catch-up for a channel new to the Console section (hotfix 2026-12-01) ------------------------------------
+
+    final Subscription newPs = new Subscription("g", "fresh", FreebieStore.PS_PLUS, Optional.of("role")),
+            newGp = new Subscription("g", "fresh", FreebieStore.GAME_PASS, Optional.empty());
+
+    PsPlusPost monthly(String id, String month, Instant published, LocalDate from, LocalDate until) {
+        return new PsPlusPost(id, PsPlusPost.Kind.MONTHLY, month, List.of("A"), false, URI.create("https://blog.playstation.com/x"),
+                published, Optional.of(from), Optional.of(until), Optional.empty());
+    }
+
+    @Test void aNewChannelGetsTheCurrentPostsOnce() {
+        now = Instant.parse("2026-12-01T12:00:00Z");
+        subs.add(new Subscription("g", "old", FreebieStore.PS_PLUS, Optional.empty()));
+        feed = List.of(monthly("dec", "December", Instant.parse("2026-11-26T16:00:00Z"), LocalDate.of(2026, 12, 2), LocalDate.of(2027, 1, 5)));
+        news().run(Instant.parse("2026-11-26T18:00:00Z"));
+        assertEquals(1, sent.size(), "the channel set up then got it the normal way");
+        sent.clear();
+        news().run(now); // more than three days later: the post is closed for normal delivery
+
+        assertEquals(1, news().catchUp(List.of(newPs), now), "a channel new to the section gets this month's PS Plus");
+        assertTrue(sent.getFirst().startsWith("fresh"));
+        assertEquals(0, news().catchUp(List.of(newPs), now.plus(Duration.ofHours(1))), "at most once per channel");
+        assertEquals(1, sent.size());
+    }
+
+    @Test void anExistingChannelGetsNothingAgain() {
+        now = Instant.parse("2026-11-27T12:00:00Z");
+        subs.add(newPs);
+        feed = List.of(monthly("dec", "December", Instant.parse("2026-11-26T16:00:00Z"), LocalDate.of(2026, 12, 2), LocalDate.of(2027, 1, 5)));
+        news().run(now);
+        assertEquals(1, sent.size());
+        assertEquals(0, news().catchUp(List.of(newPs), now), "it already has the post");
+        assertEquals(1, sent.size());
+    }
+
+    @Test void lastMonthsPsPlusAndExpiredItemsAreSkipped() {
+        // November's games are still claimable on 1 December, but December's post is the newest: only it goes out.
+        now = Instant.parse("2026-12-01T12:00:00Z");
+        feed = List.of(monthly("dec", "December", Instant.parse("2026-11-26T16:00:00Z"), LocalDate.of(2026, 12, 2), LocalDate.of(2027, 1, 5)),
+                monthly("nov", "November", Instant.parse("2026-10-29T16:00:00Z"), LocalDate.of(2026, 11, 4), LocalDate.of(2026, 12, 1)));
+        store.create(ConsoleNews.Post.of("nov", FreebieStore.PS_PLUS, Instant.parse("2026-10-29T18:00:00Z"), feed.get(1)));
+        store.create(ConsoleNews.Post.of("dec", FreebieStore.PS_PLUS, Instant.parse("2026-11-26T18:00:00Z"), feed.get(0)));
+        assertEquals(1, news().catchUp(List.of(newPs), now));
+        assertTrue(store.posts.get("dec").delivered().contains("fresh"));
+        assertFalse(store.posts.get("nov").delivered().contains("fresh"), "never last month's");
+
+        // After December's window ends, nothing is current.
+        sent.clear();
+        var later = new Subscription("g", "later", FreebieStore.PS_PLUS, Optional.empty());
+        assertEquals(0, news().catchUp(List.of(later), Instant.parse("2027-01-06T12:00:00Z")), "past its claim window");
+
+        // Game Pass: only games Microsoft still lists; a game gone from its list is expired.
+        game(id(1), true); game(id(2), true);
+        store.create(ConsoleNews.Post.of("gp", FreebieStore.GAME_PASS, now.minus(Duration.ofDays(10)),
+                Map.of(GamePass.Shelf.ADDED, List.of(catalog.get(id(1)), catalog.get(id(2))))));
+        store.state = new ConsoleNews.State(List.of(), Map.of(GamePass.Shelf.ADDED, Map.of(id(1), now.minus(Duration.ofHours(2)),
+                id(2), now.minus(Duration.ofDays(2)))), Map.of(), Optional.empty(), true, true, List.of(), Map.of(), List.of(), Optional.empty(), true);
+        assertEquals(1, news().catchUp(List.of(newGp), now));
+        var shown = ConsoleNews.current(store.recent(Instant.EPOCH), store.state, now).stream().filter(p -> p.id().equals("gp")).findFirst().orElseThrow();
+        assertEquals(List.of(id(1)), shown.gamePass().get(GamePass.Shelf.ADDED).stream().map(GamePass.Game::id).toList(), "only the game still listed");
+        store.state = new ConsoleNews.State(List.of(), Map.of(GamePass.Shelf.ADDED, Map.of(id(1), now.minus(Duration.ofDays(1)))), Map.of(),
+                Optional.empty(), true, true, List.of(), Map.of(), List.of(), Optional.empty(), true);
+        assertEquals(0, news().catchUp(List.of(new Subscription("g", "other", FreebieStore.GAME_PASS, Optional.empty())), now), "nothing still listed");
+
+        // Free Play Days: only within three days of the announcement.
+        store.create(ConsoleNews.Post.of("fpd", FreebieStore.GAME_PASS, now.minus(Duration.ofDays(5)),
+                new FreeWeekend("fpd", "Nov 26-29", URI.create("https://news.xbox.com/x"), now.minus(Duration.ofDays(5)), Optional.empty())));
+        assertFalse(ConsoleNews.current(store.recent(Instant.EPOCH), store.state, now).stream().anyMatch(p -> p.id().equals("fpd")), "an old weekend");
+    }
+
+    @Test void aCatchUpSendsAtMostFivePostsNewestFirstWithTheMonthlyGamesAlwaysIn() {
+        now = Instant.parse("2026-12-01T12:00:00Z");
+        // The oldest of the eight current posts is the monthly games: it still goes out first.
+        store.create(ConsoleNews.Post.of("dec", FreebieStore.PS_PLUS, now.minus(Duration.ofDays(20)),
+                monthly("dec", "December", now.minus(Duration.ofDays(20)), LocalDate.of(2026, 12, 2), LocalDate.of(2027, 1, 5))));
+        Map<String, Instant> listed = new HashMap<>();
+        for (int i = 1; i <= 7; i++) {
+            game(id(i), true);
+            listed.put(id(i), now.minus(Duration.ofHours(1)));
+            store.create(ConsoleNews.Post.of("gp" + i, FreebieStore.GAME_PASS, now.minus(Duration.ofDays(8 - i)),
+                    Map.of(GamePass.Shelf.ADDED, List.of(catalog.get(id(i))))));
+        }
+        store.state = new ConsoleNews.State(List.of(), Map.of(GamePass.Shelf.ADDED, listed), Map.of(), Optional.empty(), true, true,
+                List.of(), Map.of(), List.of(), Optional.empty(), true);
+        assertEquals(8, ConsoleNews.current(store.recent(Instant.EPOCH), store.state, now).size(), "eight posts are current");
+        assertEquals(ConsoleNews.CATCH_UP_MAX, news().catchUp(List.of(newPs, newGp), now));
+        assertEquals(5, sent.size());
+        assertTrue(store.posts.get("dec").delivered().contains("fresh"), "the monthly games are always in");
+        for (String id : List.of("gp7", "gp6", "gp5", "gp4")) assertTrue(store.posts.get(id).delivered().contains("fresh"), "newest first: " + id);
+        for (String id : List.of("gp3", "gp2", "gp1")) assertFalse(store.posts.get(id).delivered().contains("fresh"), "over the cap: " + id);
+    }
+
+    @Test void noMeansNothing() {
+        // "Fill new channels: No" (and an existing channel) never call the catch-up; the free-games path decides, and
+        // ConsoleNewsSystem.catchUp ignores channels without PS Plus or Game Pass.
+        assertFalse(org.bunnys.bunnynexus.commands.freebies.FreebieCatchUp.OFF.resolve(true));
+        assertFalse(org.bunnys.bunnynexus.commands.freebies.FreebieCatchUp.AUTO.resolve(false));
+        ConsoleNewsSystem.catchUp(List.of(newPs)); // not running here: nothing happens, nothing throws
+        assertEquals(List.of(), sent);
+        paused = true;
+        now = Instant.parse("2026-12-01T12:00:00Z");
+        store.create(ConsoleNews.Post.of("dec", FreebieStore.PS_PLUS, now, monthly("dec", "December", now, LocalDate.of(2026, 12, 2), LocalDate.of(2027, 1, 5))));
+        assertEquals(0, news().catchUp(List.of(newPs), now), "the sending pause holds catch-ups too");
+    }
+
+    /** In memory, same rules as the MongoDB store; closed posts are kept (the catch-up reads them), like the real store. */
     static class Memory implements ConsoleNews.Store {
         ConsoleNews.State state = ConsoleNews.State.EMPTY;
         final Map<String, ConsoleNews.Post> posts = new LinkedHashMap<>();
+        final Set<String> closed = new HashSet<>();
         @Override public ConsoleNews.State state() { return state; }
         @Override public void save(ConsoleNews.State s) { state = s; }
         @Override public void create(ConsoleNews.Post p) { posts.putIfAbsent(p.id(), p); }
-        @Override public List<ConsoleNews.Post> open() { return new ArrayList<>(posts.values()); }
+        @Override public List<ConsoleNews.Post> open() { return posts.values().stream().filter(p -> !closed.contains(p.id())).collect(java.util.stream.Collectors.toCollection(ArrayList::new)); }
+        @Override public List<ConsoleNews.Post> recent(Instant since) {
+            return posts.values().stream().filter(p -> p.store() == FreebieStore.PS_PLUS || p.store() == FreebieStore.GAME_PASS)
+                    .filter(p -> !p.createdAt().isBefore(since)).toList();
+        }
         @Override public boolean claim(String id, String channel) {
             var p = posts.get(id);
             if (p.delivered().contains(channel)) return false;
@@ -367,6 +477,6 @@ class ConsoleNewsTest {
             var f = new HashMap<>(p.failures()); f.merge(channel, 1, Integer::sum);
             posts.put(id, p.with(d, f));
         }
-        @Override public void close(String id) { posts.remove(id); }
+        @Override public void close(String id) { closed.add(id); }
     }
 }

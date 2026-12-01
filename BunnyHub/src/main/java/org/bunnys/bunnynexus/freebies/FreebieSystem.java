@@ -673,14 +673,18 @@ public final class FreebieSystem {
         int live = 0, queued = 0;
         // One request is one drop: every game it queues in this channel shares one message, without a ping.
         Optional<String> drop = catchUpDrop(channelId);
+        List<FreebieSubscriptions.Subscription> caughtUp = new ArrayList<>();
         for (var subscription : subscriptions.forGuild(guildId))
             if (subscription.channelId().equals(channelId) && stores.test(subscription.store())) {
+                caughtUp.add(subscription);
                 live += liveFor(subscription.store()).size();
                 queued += catchUp(subscription, drop);
             }
         // Only now, with every row of the request inserted, do they become due together.
         drop.ifPresent(key -> repository.releaseDrop(key, clock.instant()));
         if (queued > 0) sender.wake();
+        // PS Plus and Game Pass news still current go to the channel too, once each, on the console news thread.
+        org.bunnys.bunnynexus.consoles.ConsoleNewsSystem.catchUp(caughtUp);
         return new CatchUp(live, queued);
     }
 
