@@ -19,6 +19,13 @@ class ApiMetricsTest {
         metrics.accept(new Pipeline.Outcome(kind, status, ms * 1_000_000, refused));
     }
 
+    @Test void aSuccessfulCodeExchangeCountsAsALogin() {
+        metrics.accept(new Pipeline.Outcome(Router.Kind.WRITE, 200, 1_000_000, null, ApiMetrics.EXCHANGE));
+        metrics.accept(new Pipeline.Outcome(Router.Kind.WRITE, 400, 1_000_000, null, ApiMetrics.EXCHANGE));
+        metrics.accept(new Pipeline.Outcome(Router.Kind.WRITE, 200, 1_000_000, null, "/internal/v1/me/alerts"));
+        assertTrue(metrics.drainLine().endsWith("logins 1"), "only the successful exchange");
+    }
+
     @Test void hourlyLine() {
         for (int i = 0; i < 3; i++) outcome(Router.Kind.PUBLIC, 200, 4, null);
         outcome(Router.Kind.SESSION, 200, 4, null);

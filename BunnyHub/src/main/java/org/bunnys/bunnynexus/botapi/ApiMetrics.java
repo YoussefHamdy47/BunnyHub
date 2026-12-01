@@ -45,6 +45,8 @@ final class ApiMetrics implements Consumer<Pipeline.Outcome> {
             unsigned();
         }
         if (o.status() == 429) c.incrementAndGet(LIMITED);
+        // A login is a successful code exchange (nothing called login() before, so the line always said "logins 0").
+        if (o.status() == 200 && EXCHANGE.equals(o.route())) c.incrementAndGet(LOGINS);
         if (o.status() >= 500) c.incrementAndGet(SERVER_ERROR);
         long ms = o.nanos() / 1_000_000;
         int bucket = 0;
@@ -52,8 +54,8 @@ final class ApiMetrics implements Consumer<Pipeline.Outcome> {
         l.incrementAndGet(bucket);
     }
 
-    /** A successful login (phase 3). */
-    void login() { counts.incrementAndGet(LOGINS); }
+    /** The route whose 200 is a login. */
+    static final String EXCHANGE = "/internal/v1/auth/exchange";
 
     private synchronized void unsigned() {
         long minute = clock.instant().getEpochSecond() / 60;

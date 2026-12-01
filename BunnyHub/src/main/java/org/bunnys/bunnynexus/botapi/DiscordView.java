@@ -103,7 +103,22 @@ public interface DiscordView {
                 if (!limiter.take(RateLimiter.Limit.DISCORD_REST, "").allowed() || !inFlight.tryAcquire()) return MemberCheck.BUSY;
                 Found found;
                 try {
-                    Member member = guild.retrieveMemberById(userId).useCache(false).timeout(MEMBER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).complete();
+                    // A hard 3 s: JDA's own timeout() only limits the wait in its queue, not a call already on the wire
+                    // (seen live: a lookup through a slow Discord took 12 s+). Past 3 s the call is cancelled.
+                    var call = guild.retrieveMemberById(userId).useCache(false).submit();
+                    Member member;
+                    try {
+                        member = call.get(MEMBER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+                    } catch (java.util.concurrent.TimeoutException slow) {
+                        call.cancel(true);
+                        return MemberCheck.UNAVAILABLE;
+                    } catch (java.util.concurrent.ExecutionException failed) {
+                        if (failed.getCause() instanceof RuntimeException r) throw r;
+                        return MemberCheck.UNAVAILABLE;
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return MemberCheck.UNAVAILABLE;
+                    }
                     found = new Found(GuildFreebieSettings.canManage(guild, member, guildId) ? MemberCheck.MANAGER : MemberCheck.NOT_MANAGER, member);
                 } catch (ErrorResponseException e) {
                     if (e.getErrorResponse() != ErrorResponse.UNKNOWN_MEMBER && e.getErrorResponse() != ErrorResponse.UNKNOWN_USER)

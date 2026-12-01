@@ -44,7 +44,10 @@ public final class Pipeline {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** What a finished request looked like, for the hourly line (section 14). */
-    public record Outcome(Router.Kind kind, int status, long nanos, Signatures.Failure refused) {}
+    /** @param route the matched route pattern; null when nothing matched */
+    public record Outcome(Router.Kind kind, int status, long nanos, Signatures.Failure refused, String route) {
+        public Outcome(Router.Kind kind, int status, long nanos, Signatures.Failure refused) { this(kind, status, nanos, refused, null); }
+    }
 
     private final Router router;
     private final Signatures signatures;
@@ -147,7 +150,7 @@ public final class Pipeline {
                 BunnyLog.report("[BotApi] " + ctx.method + " " + ctx.logPath() + " " + response.status() + " " + nanos / 1_000_000 + "ms "
                         + ctx.requestId);
             try {
-                observer.accept(new Outcome(ctx.kind, response.status(), nanos, ctx.refused));
+                observer.accept(new Outcome(ctx.kind, response.status(), nanos, ctx.refused, ctx.route));
             } catch (RuntimeException ignored) {
                 // Statistics never break a request.
             }
@@ -199,6 +202,7 @@ public final class Pipeline {
         if (result instanceof Router.MethodNotAllowed(String allow)) return ApiErrors.methodNotAllowed(allow);
         if (!(result instanceof Router.Match(Router.Route route, Map<String, String> params))) return ApiErrors.notFound();
         ctx.kind = route.kind();
+        ctx.route = route.pattern();
 
         // The writes kill switch (section 11.2), before any session lookup or rate-limit token; and no new changes while
         // the bot shuts down (running ones are drained, see drain).
@@ -482,6 +486,8 @@ public final class Pipeline {
         final String requestId;
         String path;
         Router.Kind kind;
+        /** The matched route pattern, for the hourly line (logins). */
+        String route;
         Signatures.Failure refused;
         /** A change ran past its budget and releases the permit itself when it ends. */
         boolean permitHandedOff;

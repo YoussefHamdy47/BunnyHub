@@ -3,12 +3,16 @@
 # whose mode file ($ModeFile: pass, stall or fail) this script switches, so Discord can be made slow or down for the
 # bot's REST calls only (the gateway connects directly). The session token stays in memory and is never printed.
 #   1. .\scripts\botapi\login.ps1 -Start -StateFile <path>
-#   2. .\scripts\botapi\audit-live.ps1 -Code <code> -StateFile <path> -GuildId <id> -HiddenChannel <id> -ModeFile <path>
+#   2. .\scripts\botapi\audit-live.ps1 -Code <code> -StateFile <path> -GuildId <id> -ModeFile <path> [-HiddenChannel <id>] [-Reauth]
+# -Reauth waits until the login is over 10 minutes old and checks that Set Up Everything then asks for a new login.
 param(
     [Parameter(Mandatory = $true)][string]$Code,
     [Parameter(Mandatory = $true)][string]$StateFile,
     [Parameter(Mandatory = $true)][string]$GuildId,
-    [Parameter(Mandatory = $true)][string]$HiddenChannel,
+    [string]$HiddenChannel = '',
+    [switch]$Reauth,
+    # -Slow: only the write-timeout check, with Discord slow but answering (each reply held 9 s by the proxy).
+    [switch]$Slow,
     [Parameter(Mandatory = $true)][string]$ModeFile,
     [string]$BaseUrl = 'http://127.0.0.1:8081'
 )
@@ -37,12 +41,14 @@ $exchange = Invoke-BotApi -Target '/internal/v1/auth/exchange' -Method POST -Key
     -Body (@{ code = $Code; codeVerifier = $verifier; redirectUri = 'http://localhost:3000/auth/callback' } | ConvertTo-Json -Compress)
 if ($exchange.Status -ne 200) { "[exchange] HTTP $($exchange.Status) $($exchange.Body)"; return }
 $script:session = ($exchange.Body | ConvertFrom-Json).sessionToken
+$loggedInAt = Get-Date
 Remove-Item -Path $StateFile -Force
 "[exchange] HTTP 200, logged in (token kept in memory only)"
 $g = Page
 $channel = ($g.channels | Where-Object { -not $_.problem } | Select-Object -First 1)
 "Server: $($g.name)  channels listed: $($g.channels.Count)  using #$($channel.name)"
 
+if ($HiddenChannel) {
 # ---- finding 1: a channel the admin can't see ----
 $listed = @($g.channels | Where-Object { $_.id -eq $HiddenChannel }).Count
 "[hidden channel] listed on the page: $listed (expect 0)"
@@ -52,7 +58,9 @@ $r = Show 'save Mobile into the hidden channel (expect 422)' (Call PUT "/interna
 $r = Show 'role picker into the hidden channel (expect 422)' (Call PUT "/internal/v1/guilds/$GuildId/role-picker" (@{ v = (Page).v; channelId = $HiddenChannel } | ConvertTo-Json -Compress))
 $r = Show 'deals board into the hidden channel (expect 422)' (Call PUT "/internal/v1/guilds/$GuildId/deals-board" (@{ v = (Page).v; channelId = $HiddenChannel; style = 'posts'
         roleId = $null; pingStores = @(); pingEveryHours = 24 } | ConvertTo-Json -Compress))
+}
 
+if (-not $Slow) {
 # ---- finding 4: Discord fails during Set Up Everything ----
 $r = Show 'turn Mobile off (so the setup has something to save)' (Call DELETE "/internal/v1/guilds/$GuildId/free-games/mobile" (@{ v = (Page).v } | ConvertTo-Json -Compress))
 $v = (Page).v      # also refreshes the cached member check before Discord goes away
@@ -75,5 +83,28 @@ do { Start-Sleep -Seconds 5; $top = (Page).changes | Select-Object -First 1 } wh
 Changes 3
 $after = Page
 "  Mobile now on: $(($after.sections | Where-Object { $_.id -eq 'mobile' }).on)"
+}
+
+if ($Slow) {
+# ---- finding 3: a write past its budget, Discord slow but answering ----
+# The role picker (25 s budget, one Discord post); not Set Up Everything, which allows one run per server per 10 minutes.
+$before = ((Page).changes | Select-Object -First 1).at
+$v = (Page).v
+Mode slow
+$r = Show 'post the role picker while Discord is slow but answering (expect 503 still_saving at 25 s)' (Call PUT "/internal/v1/guilds/$GuildId/role-picker" (@{ v = $v; channelId = $channel.id } | ConvertTo-Json -Compress))
+"  waiting for the write to finish on its own (Discord stays slow)"
+$deadline = (Get-Date).AddSeconds(150)
+do { Start-Sleep -Seconds 5; $top = (Page).changes | Select-Object -First 1 } while ($top.at -eq $before -and (Get-Date) -lt $deadline)
+Mode pass
+Changes 2
+}
+
+# ---- finding 5: an old login ----
+if ($Reauth) {
+    $wait = [int](($loggedInAt.AddMinutes(10).AddSeconds(20) - (Get-Date)).TotalSeconds)
+    if ($wait -gt 0) { "  waiting $wait s until the login is over 10 minutes old"; Start-Sleep -Seconds $wait }
+    $r = Show 'Set Up Everything with a login over 10 minutes old (expect 403 reauth)' (Call POST "/internal/v1/guilds/$GuildId/setup-everything" (@{ v = (Page).v; reuseExisting = $true } | ConvertTo-Json -Compress))
+    $r = Show 'an everyday change still works (expect 200)' (Call DELETE "/internal/v1/guilds/$GuildId/free-games/mobile" (@{ v = (Page).v } | ConvertTo-Json -Compress))
+}
 
 $r = Call DELETE '/internal/v1/session'; "[logout] HTTP $($r.Status)"

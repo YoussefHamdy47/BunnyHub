@@ -80,7 +80,7 @@ class GuildAccessTest {
         Guild guild = mock(Guild.class);
         when(guild.getId()).thenReturn(GUILD);
         CacheRestAction<Member> action = mock(CacheRestAction.class, RETURNS_SELF);
-        when(action.complete()).thenReturn(member);
+        when(action.submit()).thenAnswer(a -> java.util.concurrent.CompletableFuture.completedFuture(member));
         when(guild.retrieveMemberById(anyString())).thenReturn(action);
         return guild;
     }
@@ -125,12 +125,12 @@ class GuildAccessTest {
         Guild guild = mock(Guild.class);
         when(guild.getId()).thenReturn(GUILD);
         @SuppressWarnings("unchecked") CacheRestAction<Member> action = mock(CacheRestAction.class, RETURNS_SELF);
-        when(action.complete()).thenAnswer(a -> {
+        when(action.submit()).thenAnswer(a -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
             peak.accumulateAndGet(running.incrementAndGet(), Math::max);
-            release.await(5, TimeUnit.SECONDS);
+            try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             running.decrementAndGet();
             return member;
-        });
+        }));
         when(guild.retrieveMemberById(anyString())).thenReturn(action);
         var view = DiscordView.of(client(guild), new RateLimiter(clock), clock);
         ExecutorService pool = Executors.newFixedThreadPool(8);
@@ -144,5 +144,21 @@ class GuildAccessTest {
         pool.shutdownNow();
         assertEquals(DiscordView.REST_IN_FLIGHT, peak.get());
         assertEquals(8 - DiscordView.REST_IN_FLIGHT, busy);
+    }
+
+    /** A lookup already on the wire is cut off after 3 s and cancelled (JDA's own timeout() only bounds its queue). */
+    @Test void aSlowLookupIsCancelledAfterThreeSeconds() {
+        Guild guild = mock(Guild.class);
+        when(guild.getId()).thenReturn(GUILD);
+        @SuppressWarnings("unchecked") CacheRestAction<Member> action = mock(CacheRestAction.class, RETURNS_SELF);
+        var never = new java.util.concurrent.CompletableFuture<Member>();
+        when(action.submit()).thenReturn(never);
+        when(guild.retrieveMemberById(anyString())).thenReturn(action);
+        var view = DiscordView.of(client(guild), new RateLimiter(clock), clock);
+        long started = System.nanoTime();
+        assertEquals(DiscordView.MemberCheck.UNAVAILABLE, view.member(GUILD, USER));
+        long ms = (System.nanoTime() - started) / 1_000_000;
+        assertTrue(ms >= 2_900 && ms < 4_000, "gave up after " + ms + " ms");
+        assertTrue(never.isCancelled(), "the call was cancelled");
     }
 }
