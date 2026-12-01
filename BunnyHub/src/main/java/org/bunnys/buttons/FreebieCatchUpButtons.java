@@ -24,8 +24,7 @@ public class FreebieCatchUpButtons extends BunnyButton {
         var system = FreebieSystem.current().orElse(null);
         var guild = event.getGuild();
         var member = event.getMember();
-        if (system == null || args.length != 4 || guild == null || member == null
-                || !guild.getId().equals(args[1]) || !member.hasPermission(Permission.MANAGE_SERVER)) {
+        if (system == null || args.length != 4 || !org.bunnys.bunnynexus.settings.GuildFreebieSettings.canManage(guild, member, args[1])) {
             event.reply("You need **Manage Server** in this server to do that.").setEphemeral(true)
                     .setAllowedMentions(List.of()).queue();
             return;

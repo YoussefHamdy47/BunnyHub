@@ -28,8 +28,7 @@ public class FreebieDmButtons extends BunnyButton {
 
     /** Whatever the id says, only the clicker's own subscription is touched. */
     static String unsubscribe(FreebieDmService dms, User clicker) {
-        return dms.unsubscribe(clicker.getId()) ? org.bunnys.handler.commands.CommandLinks.render("Done. You won't get free-game DMs any more. `/free-games dms` turns them back on.")
-                : "You aren't subscribed to free-game DMs.";
+        return org.bunnys.bunnynexus.settings.DmSettings.unsubscribe(dms, clicker.getId()).text();
     }
 
     private static void reply(ButtonInteractionEvent event, String text) {

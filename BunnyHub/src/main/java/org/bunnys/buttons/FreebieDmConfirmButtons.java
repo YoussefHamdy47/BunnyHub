@@ -36,9 +36,9 @@ public class FreebieDmConfirmButtons extends BunnyButton {
 
         // Answer the click straight away so it never looks stuck while the check DM and the save run.
         event.editMessage(FreebieDm.sendingCard().edit()).complete();
-        var result = system.dms().subscribe(event.getUser().getId(), sections,
+        var result = org.bunnys.bunnynexus.settings.DmSettings.subscribe(system.dms(), event.getUser().getId(), sections,
                 data -> FreebieDmSubscribeSelect.consent(event.getUser(), data));
-        boolean on = result == FreebieDmService.Subscribed.SUBSCRIBED || result == FreebieDmService.Subscribed.EDITED;
-        event.getHook().editOriginal(FreebieDm.resultCard(FreebieDmSubscribeSelect.reply(result, sections), on).edit()).queue();
+        event.getHook().editOriginal(FreebieDm.resultCard(result.text(),
+                result instanceof org.bunnys.bunnynexus.settings.SettingResult.Saved).edit()).queue();
     }
 }

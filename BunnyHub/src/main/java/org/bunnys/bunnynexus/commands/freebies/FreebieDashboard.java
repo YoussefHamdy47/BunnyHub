@@ -96,10 +96,6 @@ public final class FreebieDashboard {
     }
 
     /** Every dashboard control re-checks this: the clicker still manages the server the control was built for. */
-    public static boolean canManage(Guild guild, Member member, String guildId) {
-        return guild != null && member != null && guild.getId().equals(guildId) && member.hasPermission(Permission.MANAGE_SERVER);
-    }
-
     public static MessageEditData asEdit(Reply reply) {
         return reply.card().edit();
     }

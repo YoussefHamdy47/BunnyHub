@@ -25,7 +25,7 @@ public class FreebieDashboardButtons extends BunnyButton {
     @Override
     public void execute(BunnyHub client, ButtonInteractionEvent event, String[] args) {
         var system = FreebieSystem.current().orElse(null);
-        if (system == null || args.length < 3 || !FreebieDashboard.canManage(event.getGuild(), event.getMember(), args[2])) {
+        if (system == null || args.length < 3 || !org.bunnys.bunnynexus.settings.GuildFreebieSettings.canManage(event.getGuild(), event.getMember(), args[2])) {
             deny(event, "You need **Manage Server** in this server to do that.");
             return;
         }

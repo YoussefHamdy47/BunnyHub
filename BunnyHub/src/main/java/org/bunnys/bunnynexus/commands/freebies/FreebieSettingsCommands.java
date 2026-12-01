@@ -38,24 +38,7 @@ public final class FreebieSettingsCommands {
         ctx.replyCard(reply.card(), true);
     }
 
-    /**
-     * Checks a destination before saving. Re-run on every save because permissions and roles can change between
-     * opening the dashboard and submitting a form.
-     */
-    public static Optional<String> validate(Guild guild, StandardGuildMessageChannel channel, Optional<Role> role) {
-        if (channel == null) return Optional.of("Pick a text or announcement channel in this server.");
-        var self = guild.getSelfMember();
-        if (!self.hasPermission(channel, Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_EMBED_LINKS))
-            return Optional.of("I need **View Channel**, **Send Messages** and **Embed Links** in " + channel.getAsMention() + ".");
-        if (role.isPresent()) {
-            Role r = role.get();
-            if (r.isPublicRole() || !r.getGuild().getId().equals(guild.getId()))
-                return Optional.of("Pick a specific role; @everyone pings are not allowed.");
-            if (!r.isMentionable() && !self.hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE))
-                return Optional.of(r.getAsMention() + " can't be pinged by me. Make it mentionable in Server Settings → Roles.");
-        }
-        return Optional.empty();
-    }
+    // The destination check moved to org.bunnys.bunnynexus.settings.GuildFreebieSettings.destinationProblem.
 
     /** Ephemeral answer, optionally with follow-up controls; sent and edited as a Components V2 card. */
     public record Reply(MessageEmbed embed, List<ActionRow> rows) {

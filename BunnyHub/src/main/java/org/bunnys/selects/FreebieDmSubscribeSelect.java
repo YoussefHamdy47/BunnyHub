@@ -47,14 +47,6 @@ public class FreebieDmSubscribeSelect extends BunnySelect {
     }
 
     public static String reply(FreebieDmService.Subscribed result, java.util.Set<FreebieSection> sections) {
-        return switch (result) {
-            case SUBSCRIBED -> "**Free-game DMs are on** for **" + FreebieDm.labels(sections) + "**. Check your DMs for the confirmation.";
-            case EDITED -> "**Saved.** Your free-game DMs now cover **" + FreebieDm.labels(sections) + "**.";
-            case FULL -> "Free-game DMs are full right now. Try again later, or follow a server's free-games channel instead.";
-            case DISABLED -> "Personal DM alerts are turned off right now.";
-            case BUSY -> "Your subscription is still being set up. Try again in a minute.";
-            case DM_REFUSED -> "**I couldn't DM you, so nothing was saved.** Allow **direct messages from server members** "
-                    + org.bunnys.handler.commands.CommandLinks.render("(Privacy Settings for a server we share), then run `/free-games dms` again.");
-        };
+        return org.bunnys.bunnynexus.settings.DmSettings.text(result, sections);
     }
 }

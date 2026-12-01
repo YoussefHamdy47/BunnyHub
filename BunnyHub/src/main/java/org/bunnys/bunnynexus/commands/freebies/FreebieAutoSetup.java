@@ -147,7 +147,7 @@ public final class FreebieAutoSetup {
             else {
                 var channel = shared != null ? shared : channel(guild, category(guild, category), section.channelName());
                 // A reused channel or role may have been changed since an earlier run; check it like a manual setup.
-                var problem = FreebieSettingsCommands.validate(guild, channel, Optional.ofNullable(sectionRole));
+                var problem = org.bunnys.bunnynexus.settings.GuildFreebieSettings.destinationProblem(guild, channel, Optional.ofNullable(sectionRole));
                 if (problem.isPresent()) { problems.add(section.label() + ": " + problem.get()); continue; }
                 if (subscriptions.setSection(guild.getId(), section, channel.getId(), EnumSet.copyOf(remaining),
                         Optional.ofNullable(sectionRole).map(Role::getId), actor.getId(), now) == SaveResult.LIMIT_REACHED) {
@@ -195,7 +195,7 @@ public final class FreebieAutoSetup {
     /** One launcher in one channel with its own ping; reports why when it cannot be saved. */
     private static boolean launcher(Guild guild, Member actor, FreebieSubscriptions subscriptions, StandardGuildMessageChannel channel,
                                     FreebieStore store, Role ping, List<String> problems, Instant now) {
-        var problem = FreebieSettingsCommands.validate(guild, channel, Optional.ofNullable(ping));
+        var problem = org.bunnys.bunnynexus.settings.GuildFreebieSettings.destinationProblem(guild, channel, Optional.ofNullable(ping));
         if (problem.isPresent()) { problems.add(store.label() + ": " + problem.get()); return false; }
         var result = subscriptions.save(new Subscription(guild.getId(), channel.getId(), store,
                 Optional.ofNullable(ping).map(Role::getId)), actor.getId(), now);

@@ -24,7 +24,7 @@ public class FreebieAutoSetupSelect extends BunnySelect {
         if (args.length == 5) { existing(event, args); return; }
         var chosen = FreebieSection.decode(String.join("", event.getValues()));
         if ((args.length != 2 && args.length != 3) || chosen.isEmpty()
-                || !FreebieDashboard.canManage(event.getGuild(), event.getMember(), args[1])) {
+                || !org.bunnys.bunnynexus.settings.GuildFreebieSettings.canManage(event.getGuild(), event.getMember(), args[1])) {
             deny(event);
             return;
         }
@@ -36,7 +36,7 @@ public class FreebieAutoSetupSelect extends BunnySelect {
     private static void existing(StringSelectInteractionEvent event, String[] args) {
         var guild = event.getGuild();
         var sections = FreebieCatchUp.sectionsOf(args[3]);
-        if (sections.isEmpty() || !FreebieDashboard.canManage(guild, event.getMember(), args[1])) { deny(event); return; }
+        if (sections.isEmpty() || !org.bunnys.bunnynexus.settings.GuildFreebieSettings.canManage(guild, event.getMember(), args[1])) { deny(event); return; }
         // Cache reads only; nothing is created until a run button is pressed.
         var found = FreebieExistingSetup.scan(guild, sections, FreebieDashboard.CHANNEL_PER_SECTION.equals(args[2]));
         Set<Integer> chosen = new TreeSet<>();

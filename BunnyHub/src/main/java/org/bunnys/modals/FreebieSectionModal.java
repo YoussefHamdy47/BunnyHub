@@ -31,7 +31,7 @@ public class FreebieSectionModal extends BunnyModal {
         var guild = event.getGuild();
         // A fourth part "k": the section had per-launcher pings, so an empty role keeps them.
         var section = args.length == 3 || (args.length == 4 && "k".equals(args[3])) ? FreebieSection.byCode(args[2]).orElse(null) : null;
-        if (system == null || section == null || !FreebieDashboard.canManage(guild, event.getMember(), args[1])) {
+        if (system == null || section == null || !org.bunnys.bunnynexus.settings.GuildFreebieSettings.canManage(guild, event.getMember(), args[1])) {
             event.getHook().sendMessage("You need **Manage Server** in this server to do that.").setEphemeral(true)
                     .setAllowedMentions(List.of()).queue();
             return;
@@ -53,9 +53,9 @@ public class FreebieSectionModal extends BunnyModal {
         boolean fresh = channel == null || subscriptions.forGuild(guild.getId()).stream()
                 .noneMatch(s -> s.channelId().equals(channel.getId()) && s.store().section() == section);
         boolean keepPings = args.length == 4 && role.isEmpty();
-        var result = FreebieServerSetup.saveSection(guild, section, channel, role, stores, keepPings, reminder, reminderPing,
-                event.getUser().getId(), subscriptions);
-        String notice = result.notice();
+        var result = org.bunnys.bunnynexus.settings.GuildFreebieSettings.saveSection(guild, section, channel, role, stores, keepPings,
+                reminder, reminderPing, event.getUser().getId(), subscriptions);
+        String notice = result.result().notice();
         boolean posted = result.channelId().isPresent() && post.resolve(fresh);
         // Only queued here; the sends run on the freebie sender at catch-up priority.
         if (posted) notice += "\n" + FreebieCatchUp.reply(system.catchUpChannel(guild.getId(), result.channelId().get(),

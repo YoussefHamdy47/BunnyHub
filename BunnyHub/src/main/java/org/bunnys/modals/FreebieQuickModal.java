@@ -33,7 +33,7 @@ public class FreebieQuickModal extends BunnyModal {
     public void execute(BunnyHub client, ModalInteractionEvent event, String[] args) {
         var system = FreebieSystem.current().orElse(null);
         var guild = event.getGuild();
-        if (system == null || args.length != 2 || !FreebieDashboard.canManage(guild, event.getMember(), args[1])) {
+        if (system == null || args.length != 2 || !org.bunnys.bunnynexus.settings.GuildFreebieSettings.canManage(guild, event.getMember(), args[1])) {
             event.getHook().sendMessage("You need **Manage Server** in this server to do that.").setEphemeral(true)
                     .setAllowedMentions(List.of()).queue();
             return;
@@ -48,9 +48,10 @@ public class FreebieQuickModal extends BunnyModal {
         List<String> notices = new ArrayList<>();
         Set<FreebieStore> saved = EnumSet.noneOf(FreebieStore.class);
         for (FreebieSection section : sections) {
-            var result = FreebieServerSetup.saveSection(guild, section, channel, role, EnumSet.copyOf(section.stores().stream().filter(FreebieStore::defaultOn).toList()),
+            var result = org.bunnys.bunnynexus.settings.GuildFreebieSettings.saveSection(guild, section, channel, role,
+                    EnumSet.copyOf(section.stores().stream().filter(FreebieStore::defaultOn).toList()), false, null, null,
                     event.getUser().getId(), subscriptions);
-            notices.add(result.notice());
+            notices.add(result.result().notice());
             saved.addAll(result.stores());
             // The same problem (no channel, no permission) would repeat for every section.
             if (result.channelId().isEmpty()) break;

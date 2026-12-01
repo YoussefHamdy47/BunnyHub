@@ -153,15 +153,13 @@ public final class FreebieDeliveryAdmin {
         var guild = client.getGuildById(d.getString("guildId"));
         if (guild == null || client.isUnavailable(guild.getIdLong())) return false;
         var channel = guild.getChannelById(StandardGuildMessageChannel.class, d.getString("channelId"));
-        if (channel == null || !guild.getSelfMember().hasPermission(channel,
-                Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_EMBED_LINKS)) return false;
-        if (FreebieDeliveryStore.uncertain(d) && !guild.getSelfMember().hasPermission(channel, Permission.MESSAGE_HISTORY)) return false;
+        if (channel == null) return false;
         String roleId = d.getString("roleId");
-        if (roleId != null) {
-            var role = guild.getRoleById(roleId);
-            if (role == null || role.isPublicRole() || (!role.isMentionable()
-                    && !guild.getSelfMember().hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE))) return false;
-        }
+        var role = roleId == null ? Optional.<net.dv8tion.jda.api.entities.Role>empty() : Optional.ofNullable(guild.getRoleById(roleId));
+        if (roleId != null && role.isEmpty()) return false;
+        // The same channel and role rules as every settings save (section 7.4).
+        if (org.bunnys.bunnynexus.settings.GuildFreebieSettings.destinationProblem(guild, channel, role).isPresent()) return false;
+        if (FreebieDeliveryStore.uncertain(d) && !guild.getSelfMember().hasPermission(channel, Permission.MESSAGE_HISTORY)) return false;
         return subscriptions.forGuild(d.getString("guildId")).stream().anyMatch(s -> s.store() == offer.store()
                 && s.channelId().equals(d.getString("channelId")) && s.roleId().equals(Optional.ofNullable(d.getString("roleId"))));
     }

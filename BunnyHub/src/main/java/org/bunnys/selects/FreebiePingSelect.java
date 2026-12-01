@@ -18,7 +18,7 @@ public class FreebiePingSelect extends BunnySelect {
 
     @Override
     public void execute(BunnyHub client, StringSelectInteractionEvent event, String[] args) {
-        if (args.length != 2 || event.getValues().isEmpty() || !FreebieDashboard.canManage(event.getGuild(), event.getMember(), args[1])) {
+        if (args.length != 2 || event.getValues().isEmpty() || !org.bunnys.bunnynexus.settings.GuildFreebieSettings.canManage(event.getGuild(), event.getMember(), args[1])) {
             event.reply("You need **Manage Server** in this server to do that.").setEphemeral(true).setAllowedMentions(List.of()).queue();
             return;
         }
