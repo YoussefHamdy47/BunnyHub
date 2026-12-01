@@ -1,6 +1,7 @@
-import { ArrowRight, BellRing, Clock, ExternalLink, Plus, Settings2 } from "lucide-react";
+import { ArrowRight, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { BotUnavailable } from "@/components/games/bot-unavailable";
+import { DiscordPreview } from "@/components/games/discord-preview";
 import { GameArt } from "@/components/games/game-art";
 import { GameCard } from "@/components/games/game-card";
 import { StoreMark } from "@/components/games/store-mark";
@@ -18,159 +19,126 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const now = renderTime();
   const games = free?.data.games ?? [];
   const featured = games.find((g) => !g.horror && isMediaUrl(g.image)) ?? games[0];
-  const strip = games.filter((g) => g !== featured).slice(0, 4);
+  const rest = games.filter((g) => g !== featured).slice(0, 8);
 
   return (
-    <>
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-12 pb-16 sm:px-6 md:pt-20 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
-        <div>
-          <p className="mb-5 inline-flex items-center gap-2 rounded-full border bg-surface px-3 py-1 text-xs font-semibold text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-primary" aria-hidden />
-            A Discord bot for free games and deals
-          </p>
-          <h1 className="font-display-wide text-display text-balance">
-            Never miss a <span className="text-primary-text">free game</span> again.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg text-pretty text-muted-foreground">
-            BunnyNexus posts every free game from Epic, Steam, GOG, PlayStation, Xbox and more to your server the moment it drops, pings the
-            people who want it, and reminds them before it ends.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {env.inviteUrl && (
-              <Button asChild size="lg">
-                <a href={env.inviteUrl} rel="noopener noreferrer">
-                  <Plus /> Add to Discord
-                </a>
-              </Button>
-            )}
-            <Button asChild size="lg" variant="secondary">
-              <Link href="/free-games">
-                See free games <ArrowRight />
-              </Link>
-            </Button>
+    <div className="mx-auto max-w-7xl px-4 sm:px-6">
+      <section className="grid gap-6 pt-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        {featured ? <Billboard game={featured} now={now} /> : <BotUnavailable what="Today's free games" />}
+        <aside className="flex flex-col gap-5 lg:py-1">
+          <div>
+            <h1 className="font-cond text-[2.6rem] leading-[0.95] font-extrabold uppercase">Free games, posted to your Discord.</h1>
+            <p className="mt-3 text-muted-foreground">
+              BunnyNexus watches Epic, Steam, GOG, PlayStation, Xbox, mobile stores and more, and posts each free game in your server the moment it
+              drops.
+            </p>
           </div>
+          {env.inviteUrl && (
+            <div className="flex flex-col gap-2">
+              <Button asChild size="lg">
+                <a href={env.inviteUrl} rel="noopener noreferrer">Add to Discord</a>
+              </Button>
+              {env.supportUrl && (
+                <a href={env.supportUrl} rel="noopener noreferrer" className="label text-center text-muted-foreground hover:text-foreground">
+                  or ask in the support server
+                </a>
+              )}
+            </div>
+          )}
           {numbers && (
-            <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t pt-6">
-              <Stat label="Discord servers" value={compact(numbers.data.servers)} />
-              <Stat label="Free games this month" value={String(numbers.data.month.games)} />
-              <Stat label="Given away this month" value={numbers.data.month.worth} />
+            <dl className="mt-auto divide-y border-y text-sm">
+              <Row label="Servers" value={compact(numbers.data.servers)} />
+              <Row label="Free games this month" value={String(numbers.data.month.games)} />
+              <Row label="Given away this month" value={numbers.data.month.worth} />
             </dl>
           )}
-        </div>
-        {featured ? <Featured game={featured} now={now} /> : !free && <BotUnavailable what="Today's free games" />}
+        </aside>
       </section>
 
-      {strip.length > 0 && (
-        <section className="mx-auto max-w-6xl px-4 sm:px-6" aria-labelledby="free-now">
-          <div className="mb-5 flex items-end justify-between gap-4">
-            <div>
-              <h2 id="free-now" className="font-display text-title">Free right now</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{games.length} games you can keep forever, today.</p>
-            </div>
-            <Link href="/free-games" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary-text hover:underline">
-              See all <ArrowRight className="size-4" />
-            </Link>
-          </div>
-          <div className="scroll-row -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4">
-            {strip.map((g) => (
-              <GameCard key={g.id} game={g} now={now} className="w-[78%] shrink-0 snap-start sm:w-auto" />
+      {rest.length > 0 && (
+        <section className="mt-14" aria-labelledby="free-now">
+          <SectionHead id="free-now" title="Free right now" count={games.length} link={{ href: "/free-games", label: "All free games" }} />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {rest.map((g) => (
+              <GameCard key={g.id} game={g} now={now} />
             ))}
           </div>
         </section>
       )}
 
-      <section className="mx-auto mt-24 max-w-6xl px-4 sm:px-6" aria-labelledby="how">
-        <h2 id="how" className="font-display text-title">Set up in a minute</h2>
-        <ol className="mt-8 grid gap-4 md:grid-cols-3">
-          <Step n="01" icon={<Plus />} title="Add BunnyNexus" text="Invite the bot to your server. It only needs to post and ping in the channels you pick." />
-          <Step n="02" icon={<Settings2 />} title="Pick what you want" text="Run /freegames setup, or press Set Up Everything to get channels, ping roles and a deals board in one go." />
-          <Step n="03" icon={<BellRing />} title="Games arrive" text="Each free game lands with its art, worth and a Claim button, and a reminder before it ends." />
-        </ol>
-      </section>
-
-      {env.inviteUrl && (
-        <section className="mx-auto mt-24 max-w-6xl px-4 sm:px-6">
-          <div className="relative overflow-hidden rounded-xl border bg-surface p-8 shadow-card sm:p-12">
-            <div className="absolute inset-y-0 left-0 w-1.5 bg-primary" aria-hidden />
-            <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-              <div>
-                <h2 className="font-display text-title text-balance">Bring free games to your server.</h2>
-                <p className="mt-2 text-muted-foreground">Free to use. Open source. No paywalls on the alerts.</p>
-              </div>
-              <div className="flex flex-wrap gap-3">
-                <Button asChild size="lg">
-                  <a href={env.inviteUrl} rel="noopener noreferrer">
-                    <Plus /> Add to Discord
-                  </a>
-                </Button>
-                {env.supportUrl && (
-                  <Button asChild size="lg" variant="secondary">
-                    <a href={env.supportUrl} rel="noopener noreferrer">Support server</a>
-                  </Button>
-                )}
-              </div>
-            </div>
+      {featured && (
+        <section className="mt-16 grid items-center gap-10 border-t pt-12 lg:grid-cols-2" aria-labelledby="in-discord">
+          <div>
+            <p className="label text-primary-text">In your server</p>
+            <h2 id="in-discord" className="font-cond mt-2 text-4xl leading-none font-extrabold uppercase">Posted the moment it drops</h2>
+            <ul className="mt-6 space-y-4 text-muted-foreground">
+              <li><b className="text-foreground">Pick the stores.</b> Epic and Steam only, everything on PC, consoles, mobile, or all of it.</li>
+              <li><b className="text-foreground">Ping who wants it.</b> A role per store or section, and a role picker so members choose for themselves.</li>
+              <li><b className="text-foreground">Never miss the end.</b> A reminder before a game stops being free, and ended posts are marked.</li>
+            </ul>
+            <p className="mt-6 text-sm text-muted-foreground">
+              Set it up with <code className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-foreground">/freegames setup</code>, or let Set Up Everything
+              make the channels and roles for you.
+            </p>
           </div>
+          <DiscordPreview game={featured} now={now} />
         </section>
       )}
-    </>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-display mt-1 text-2xl sm:text-3xl">{value}</dd>
     </div>
   );
 }
 
-function Step({ n, icon, title, text }: { n: string; icon: React.ReactNode; title: string; text: string }) {
+function Row({ label, value }: { label: string; value: string }) {
   return (
-    <li className="rounded-lg border bg-surface p-6 shadow-card">
-      <div className="flex items-center justify-between">
-        <span className="font-display-wide text-3xl text-primary-text">{n}</span>
-        <span className="flex size-10 items-center justify-center rounded-md bg-primary-soft text-primary-text [&_svg]:size-5" aria-hidden>
-          {icon}
-        </span>
-      </div>
-      <h3 className="mt-6 text-lg font-bold">{title}</h3>
-      <p className="mt-2 text-sm text-muted-foreground">{text}</p>
-    </li>
+    <div className="flex items-baseline justify-between gap-4 py-2.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-cond text-2xl font-bold">{value}</dd>
+    </div>
   );
 }
 
-/** The hero's big card: the first live free game with art. */
-function Featured({ game, now }: { game: FreeGame; now: number }) {
+function SectionHead({ id, title, count, link }: { id: string; title: string; count?: number; link?: { href: string; label: string } }) {
+  return (
+    <div className="mb-4 flex items-end justify-between gap-4 border-b pb-2">
+      <h2 id={id} className="font-cond text-2xl font-extrabold uppercase">
+        {title}
+        {count !== undefined && <span className="ml-2 text-muted-foreground">{count}</span>}
+      </h2>
+      {link && (
+        <Link href={link.href} className="label inline-flex shrink-0 items-center gap-1 text-primary-text hover:underline">
+          {link.label} <ArrowRight className="size-4" />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** The featured free game, as a store's front-page banner: art first, the facts on it. */
+function Billboard({ game, now }: { game: FreeGame; now: number }) {
   const ends = endsIn(game.endsAt, game.endEstimated, now);
   return (
-    <article className="relative overflow-hidden rounded-xl border bg-surface shadow-lift">
-      <GameArt title={game.title} image={game.image} horror={game.horror} priority sizes="(min-width: 1024px) 560px, 100vw" className="aspect-[16/10]" />
-      <div className="p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-3 text-xs font-semibold text-muted-foreground">
-          <StoreMark name={game.store.name} emoji={game.store.emoji} />
-          <span className="rounded-sm bg-primary px-2 py-0.5 text-[0.7rem] font-bold tracking-wider text-primary-foreground uppercase">Free now</span>
+    <article className="group relative overflow-hidden rounded-lg border bg-surface-2 text-white">
+      <GameArt title={game.title} image={game.image} horror={game.horror} priority sizes="(min-width: 1280px) 880px, 100vw" className="aspect-[4/5] sm:aspect-[16/9]" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" aria-hidden />
+      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-7">
+        <div className="min-w-0">
+          <p className="label flex items-center gap-2 text-white/80">
+            <span className="rounded-sm bg-primary px-1.5 py-0.5 text-primary-foreground">Free now</span>
+            <StoreMark name={game.store.name} emoji={game.store.emoji} size={14} />
+          </p>
+          <h2 className="font-cond mt-2 text-4xl leading-[0.95] font-extrabold uppercase text-balance sm:text-5xl lg:text-6xl">{game.title}</h2>
+          <p className="mt-2 text-sm text-white/80">
+            {game.worth && <s className="mr-2">{game.worth}</s>}
+            {ends.text}
+          </p>
         </div>
-        <h2 className="font-display mt-3 text-2xl leading-tight sm:text-3xl">{game.title}</h2>
-        <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="flex items-baseline gap-2">
-              <span className="font-display text-3xl text-primary-text">Free</span>
-              {game.worth && <s className="text-muted-foreground">{game.worth}</s>}
-            </div>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Clock className="size-4" aria-hidden /> {ends.text}
-            </p>
-          </div>
-          {game.claimUrl && (
-            <Button asChild size="lg">
-              <a href={game.claimUrl} rel="noopener noreferrer nofollow" target="_blank" aria-label={`Claim ${game.title} on ${game.store.name} (opens the store)`}>
-                Claim <ExternalLink />
-              </a>
-            </Button>
-          )}
-        </div>
+        {game.claimUrl && (
+          <Button asChild size="lg" className="shrink-0">
+            <a href={game.claimUrl} rel="noopener noreferrer nofollow" target="_blank" aria-label={`Claim ${game.title} on ${game.store.name} (opens the store)`}>
+              Claim free <ExternalLink />
+            </a>
+          </Button>
+        )}
       </div>
     </article>
   );

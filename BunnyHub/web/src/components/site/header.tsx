@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
@@ -8,23 +7,22 @@ const NAV = [{ href: "/free-games", label: "Free games" }];
 
 export function Header({ inviteUrl }: { inviteUrl: string | null }) {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4 sm:px-6">
         <Logo />
-        <nav aria-label="Main" className="ml-2 flex items-center gap-1 sm:ml-6">
+        <nav aria-label="Main" className="flex h-full items-stretch">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="rounded-md px-3 py-2 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground">
+            <Link key={n.href} href={n.href} className="label flex items-center border-b-2 border-transparent px-2 text-muted-foreground transition-colors hover:border-primary hover:text-foreground">
               {n.label}
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1">
           <ThemeToggle />
           {inviteUrl && (
-            <Button asChild size="sm" className="max-sm:size-10 max-sm:px-0">
+            <Button asChild size="sm">
               <a href={inviteUrl} rel="noopener noreferrer">
-                <Plus />
-                <span className="max-sm:sr-only">Add to Discord</span>
+                Add to Discord
               </a>
             </Button>
           )}

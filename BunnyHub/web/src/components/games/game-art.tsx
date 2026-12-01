@@ -18,11 +18,11 @@ export function GameArt({ title, image, horror, sizes, className, priority }: Pr
       sizes={sizes}
       loading={priority ? "eager" : "lazy"}
       fetchPriority={priority ? "high" : "auto"}
-      className="absolute inset-0 h-full w-full object-cover"
+      className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
     />
   ) : (
-    <div className="art-fallback absolute inset-0 flex items-end p-4" role="img" aria-label={title}>
-      <span className="font-display line-clamp-2 text-xl leading-tight text-foreground/70">{title}</span>
+    <div className="absolute inset-0 flex items-end bg-surface-2 p-4" role="img" aria-label={title}>
+      <span className="font-cond line-clamp-2 text-2xl leading-none font-extrabold text-muted-foreground uppercase">{title}</span>
     </div>
   );
   return (

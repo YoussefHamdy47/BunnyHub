@@ -1,5 +1,4 @@
-import { Clock, ExternalLink } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { endsIn } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -8,35 +7,34 @@ import { GameArt } from "./game-art";
 import { StoreMark } from "./store-mark";
 
 /**
- * One free game, mirroring the bot's Discord card: art, title, store, worth, ends-in and Claim as the main button.
- * Price, "free" and the time left are what the eye lands on.
+ * One free game, mirroring the bot's Discord card: art, store, title, worth, time left and Claim.
+ * The store sits on the art like a sticker; price and time left share the bottom rail with Claim.
  */
 export function GameCard({ game, now, priority, className }: { game: FreeGame; now: number; priority?: boolean; className?: string }) {
   const ends = endsIn(game.endsAt, game.endEstimated, now);
+  const showPlatforms = game.platforms && (game.section === "console" || game.section === "mobile");
   return (
-    <article className={cn("group flex flex-col overflow-hidden rounded-lg border bg-surface shadow-card transition-shadow hover:shadow-lift", className)}>
-      <GameArt title={game.title} image={game.image} horror={game.horror} priority={priority} className="aspect-[16/9]" sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw" />
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
-          <StoreMark name={game.store.name} emoji={game.store.emoji} />
-          {game.platforms && (game.section === "console" || game.section === "mobile") && <span className="shrink-0 truncate">{game.platforms}</span>}
-        </div>
-        <h3 className="line-clamp-2 text-base leading-snug font-bold">{game.title}</h3>
-        {game.genres.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {game.genres.map((g) => <Badge key={g}>{g}</Badge>)}
-          </div>
+    <article className={cn("group flex flex-col overflow-hidden rounded-lg border bg-surface transition-colors hover:border-border-strong", className)}>
+      <div className="relative">
+        <GameArt title={game.title} image={game.image} horror={game.horror} priority={priority} className="aspect-[16/9]" sizes="(min-width: 1280px) 400px, (min-width: 640px) 50vw, 100vw" />
+        <StoreMark name={game.store.name} emoji={game.store.emoji} size={14} className="label pointer-events-none absolute top-2 left-2 max-w-[70%] rounded-sm bg-black/75 px-1.5 py-0.5 text-[0.7rem] text-white" />
+        {ends.soon && (
+          <span className="label pointer-events-none absolute top-2 right-2 rounded-sm bg-primary px-1.5 py-0.5 text-[0.7rem] text-primary-foreground">Ending soon</span>
         )}
-        <div className="mt-auto flex items-end justify-between gap-3 pt-1">
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-2">
-              <span className="font-display text-xl text-primary-text">Free</span>
+      </div>
+      <div className="flex flex-1 flex-col px-3 pt-2.5 pb-3">
+        <h3 className="font-cond line-clamp-2 text-xl leading-tight font-bold">{game.title}</h3>
+        {(game.genres.length > 0 || showPlatforms) && (
+          <p className="mt-1 truncate text-sm text-muted-foreground">{[...(showPlatforms ? [game.platforms] : []), ...game.genres].join(" · ")}</p>
+        )}
+        <div className="mt-auto pt-3">
+          <div className="flex items-end justify-between gap-3 border-t pt-2.5">
+          <div className="min-w-0 leading-none">
+            <p className="flex items-baseline gap-2">
+              <span className="font-cond text-2xl font-extrabold text-primary-text uppercase">Free</span>
               {game.worth && <s className="text-sm text-muted-foreground">{game.worth}</s>}
-            </div>
-            <p className={cn("mt-0.5 flex items-center gap-1 text-xs", ends.soon ? "font-semibold text-foreground" : "text-muted-foreground")}>
-              <Clock className="size-3.5" aria-hidden />
-              {ends.text}
             </p>
+            <p className={cn("mt-1 text-xs", ends.soon ? "font-semibold text-foreground" : "text-muted-foreground")}>{ends.text}</p>
           </div>
           {game.claimUrl && (
             <Button asChild size="sm">
@@ -45,6 +43,7 @@ export function GameCard({ game, now, priority, className }: { game: FreeGame; n
               </a>
             </Button>
           )}
+          </div>
         </div>
       </div>
     </article>

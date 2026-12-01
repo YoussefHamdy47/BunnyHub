@@ -32,29 +32,31 @@ export default async function FreeGamesPage({ searchParams }: PageProps<"/free-g
   const updatedAt = free?.data.updatedAt ? Date.parse(free.data.updatedAt) : null;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 md:pt-14">
-      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pt-8 pb-5">
         <div>
-          <h1 className="font-display-wide text-title sm:text-5xl">Free games</h1>
+          <h1 className="font-cond text-5xl leading-none font-extrabold uppercase sm:text-6xl">Free games</h1>
           <p className="mt-2 text-muted-foreground">
-            {games.length > 0 ? `${games.length} games free to keep right now, across ${groups.length} stores.` : "Games free to keep right now."}
+            {games.length > 0 ? `${games.length} games you can claim and keep, from ${groups.length} stores.` : "Games you can claim and keep."}
           </p>
         </div>
-        {updatedAt && <p className="text-xs text-muted-foreground">Checked {ago(updatedAt, now)}</p>}
+        {updatedAt && <p className="label text-muted-foreground">Checked {ago(updatedAt, now)}</p>}
       </header>
 
       {groups.length > 1 && (
-        <nav aria-label="Stores" className="scroll-row -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-          {groups.map((g) => (
-            <a key={g.id} href={`#store-${g.id}`} className="inline-flex shrink-0 items-center gap-2 rounded-full border bg-surface px-3 py-1.5 text-sm font-semibold hover:border-border-strong hover:bg-surface-2">
-              <StoreMark name={g.name} emoji={g.emoji} size={16} />
-              <span className="text-muted-foreground">{g.games.length}</span>
-            </a>
-          ))}
+        <nav aria-label="Stores" className="sticky top-14 z-30 -mx-4 border-y bg-background/95 px-4 backdrop-blur-sm sm:-mx-6 sm:px-6">
+          <div className="scroll-row flex gap-1 overflow-x-auto py-2">
+            {groups.map((g) => (
+              <a key={g.id} href={`#store-${g.id}`} className="label inline-flex shrink-0 items-center gap-2 rounded-sm px-2.5 py-1.5 hover:bg-surface-2">
+                <StoreMark name={g.name} emoji={g.emoji} size={16} />
+                <span className="text-muted-foreground">{g.games.length}</span>
+              </a>
+            ))}
+          </div>
         </nav>
       )}
 
-      <div className="mt-10 space-y-14">
+      <div className="mt-8 space-y-12">
         {!free && <BotUnavailable what="The free games list" />}
         {free && games.length === 0 && (
           <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
@@ -63,13 +65,13 @@ export default async function FreeGamesPage({ searchParams }: PageProps<"/free-g
         )}
         {groups.map((group, i) => (
           <section key={group.id} id={`store-${group.id}`} aria-labelledby={`h-${group.id}`}>
-            <h2 id={`h-${group.id}`} className="mb-5 flex items-center gap-3 text-xl font-bold">
-              <StoreMark name={group.name} emoji={group.emoji} size={24} />
-              <span className="text-sm font-semibold text-muted-foreground">{group.games.length}</span>
+            <h2 id={`h-${group.id}`} className="font-cond mb-4 flex items-center gap-2 border-b pb-2 text-2xl font-extrabold uppercase">
+              <StoreMark name={group.name} emoji={group.emoji} size={22} />
+              <span className="text-muted-foreground">{group.games.length}</span>
             </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {group.games.map((g, j) => (
-                <GameCard key={g.id} game={g} now={now} priority={i === 0 && j < 3} />
+                <GameCard key={g.id} game={g} now={now} priority={i === 0 && j < 4} />
               ))}
             </div>
           </section>
