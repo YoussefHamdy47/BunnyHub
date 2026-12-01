@@ -67,6 +67,12 @@ class ConsoleNewsStoreIT {
         assertEquals(Map.of("111", 1), after.failures());
         store.close("gamepass:1");
         assertEquals(3, store.open().size());
+
+        // The catch-up's candidates: PS Plus and Game Pass posts, closed ones too, never in-game items or older ones.
+        var recent = store.recent(now);
+        assertEquals(List.of(ps.id(), "gamepass:1", weekend.id()), recent.stream().map(ConsoleNews.Post::id).toList());
+        assertEquals(Set.of("111"), recent.get(1).delivered(), "the delivered list comes along, so once per channel holds");
+        assertEquals(List.of(), store.recent(now.plusSeconds(10)));
     }
 
     @Test void existingConsoleChannelsAreTurnedOnOnce() {

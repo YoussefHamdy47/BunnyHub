@@ -118,6 +118,8 @@ final class ConsoleNews {
         void close(String postId);
         /** Deletes closed posts created before {@code before}: they only record who got them. */
         default void forget(Instant before) {}
+        /** PS Plus and Game Pass posts created since {@code since}, open or closed, oldest first (the catch-up's candidates). */
+        default List<Post> recent(Instant since) { return List.of(); }
     }
 
     interface Discord {
@@ -297,5 +299,81 @@ final class ConsoleNews {
             }
             if (sent > 0) BunnyLog.success("[Console] Delivered " + post.id() + " to " + sent + " channel(s)");
         }
+    }
+
+    // ---- Catch-up for a channel new to the Console section ----------------------------------------------------------
+
+    /**
+     * A Game Pass game counts as still current while Microsoft still lists it on the same list: seen in the last check
+     * or the one before (checks run every 3 h), plus an hour of slack.
+     */
+    static final Duration LISTED_WITHIN = Duration.ofHours(7);
+
+    /**
+     * The "Fill new channels with current games" catch-up for console news: {@code channel} holds the PS Plus and Game
+     * Pass settings of one channel that is new to its section. Each post that is still current is sent once per channel
+     * (the same delivered list as {@link #deliver}): the newest PS Plus post of each kind while its claim window lasts,
+     * Game Pass games still on their list, and a Free Play Days weekend within {@link #WEEKEND_MAX_AGE}. Never an older
+     * month's PS Plus, never in-game items. Returns how many posts were sent.
+     */
+    int catchUp(List<Subscription> channel, Instant now) {
+        if (!discord.ready() || paused.getAsBoolean()) return 0;
+        var state = store.state();
+        int sent = 0, tried = 0;
+        for (Post post : ordered(current(store.recent(now.minus(KEEP)), state, now)))
+            for (Subscription s : channel) {
+                if (tried >= CATCH_UP_MAX) return sent;
+                if (s.store() != post.store() || !store.claim(post.id(), s.channelId())) continue;
+                tried++;
+                var error = discord.send(s.guildId(), s.channelId(), post.message(s.roleId()));
+                if (error.isPresent()) {
+                    store.failed(post.id(), s.channelId());
+                    BunnyLog.warning("[Console] Catch-up post to " + s.guildId() + " failed: " + error.get());
+                } else sent++;
+            }
+        return sent;
+    }
+
+    /** At most this many console posts reach one channel in one catch-up. */
+    static final int CATCH_UP_MAX = 5;
+
+    /** The current PS Plus monthly games first (always within the cap), then the rest newest first. */
+    static List<Post> ordered(List<Post> current) {
+        Comparator<Post> monthlyFirst = Comparator.comparing((Post p) -> !p.psPlus().map(ps -> ps.kind() == PsPlusPost.Kind.MONTHLY).orElse(false));
+        return current.stream().sorted(monthlyFirst.thenComparing(Post::createdAt, Comparator.reverseOrder())).toList();
+    }
+
+    /** The posts of {@code recent} that are still current, Game Pass posts trimmed to the games still listed. */
+    static List<Post> current(List<Post> recent, State state, Instant now) {
+        java.time.LocalDate today = java.time.LocalDate.ofInstant(now, java.time.ZoneOffset.UTC);
+        List<Post> out = new ArrayList<>();
+        // PS Plus: only the newest post of each kind (monthly games, Game Catalog), and only while it can be claimed.
+        Map<PsPlusPost.Kind, Post> newest = new EnumMap<>(PsPlusPost.Kind.class);
+        for (Post post : recent)
+            post.psPlus().filter(ps -> post.store() == FreebieStore.PS_PLUS).ifPresent(ps -> newest.merge(ps.kind(), post,
+                    (a, b) -> a.psPlus().get().published().isAfter(b.psPlus().get().published()) ? a : b));
+        for (Post post : newest.values()) {
+            var ps = post.psPlus().get();
+            boolean claimable = ps.until().map(until -> !today.isAfter(until))
+                    .orElse(java.time.YearMonth.from(ps.published().atZone(java.time.ZoneOffset.UTC)).equals(java.time.YearMonth.from(today)));
+            if (claimable) out.add(post);
+        }
+        for (Post post : recent) {
+            if (post.store() != FreebieStore.GAME_PASS) continue;
+            if (post.weekend().isPresent()) {
+                if (now.isBefore(post.weekend().get().published().plus(WEEKEND_MAX_AGE))) out.add(post);
+                continue;
+            }
+            Map<GamePass.Shelf, List<GamePass.Game>> listed = new EnumMap<>(GamePass.Shelf.class);
+            post.gamePass().forEach((shelf, games) -> {
+                var seen = state.seen().getOrDefault(shelf, Map.of());
+                var still = games.stream().filter(g -> Optional.ofNullable(seen.get(g.id()))
+                        .map(at -> !at.isBefore(now.minus(LISTED_WITHIN))).orElse(false)).toList();
+                if (!still.isEmpty()) listed.put(shelf, still);
+            });
+            if (!listed.isEmpty()) out.add(new Post(post.id(), post.store(), post.createdAt(), Optional.empty(), listed, Optional.empty(),
+                    List.of(), post.delivered(), post.failures()));
+        }
+        return out;
     }
 }
