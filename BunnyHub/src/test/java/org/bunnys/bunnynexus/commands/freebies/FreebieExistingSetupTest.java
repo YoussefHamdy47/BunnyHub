@@ -150,6 +150,31 @@ class FreebieExistingSetupTest {
         }
     }
 
+    @Test void aSectionRoleIsLabelledBySectionWithoutItsOptInExtras() {
+        var console = mock(Role.class); when(console.getId()).thenReturn("5");
+        var everything = mock(Role.class); when(everything.getId()).thenReturn("6");
+        // Auto-setup's Console role: every console launcher that is on by default, without in-game items.
+        Map<Role, Set<FreebieStore>> roles = new LinkedHashMap<>();
+        roles.put(console, EnumSet.copyOf(FreebieSection.CONSOLE.stores().stream().filter(FreebieStore::defaultOn).toList()));
+        var card = FreebieServerSetup.rolePanelCard(roles, Optional.empty());
+        var buttons = net.dv8tion.jda.api.components.tree.MessageComponentTree.of(card.components())
+                .findAll(net.dv8tion.jda.api.components.buttons.Button.class);
+        assertEquals("Console", buttons.getFirst().getLabel());
+        assertTrue(card.plainText().contains("**Console**\n"), card.plainText());
+        assertFalse(card.plainText().contains("PlayStation,"), "no launcher list as the title");
+        // With in-game items ticked it is still the whole section.
+        roles.put(console, EnumSet.copyOf(FreebieSection.CONSOLE.stores()));
+        assertTrue(FreebieServerSetup.rolePanelCard(roles, Optional.empty()).plainText().contains("**Console**\n"));
+        // One role for every default launcher is "All free games".
+        Map<Role, Set<FreebieStore>> all = new LinkedHashMap<>();
+        all.put(everything, EnumSet.copyOf(java.util.Arrays.stream(FreebieStore.values()).filter(FreebieStore::defaultOn).toList()));
+        assertTrue(FreebieServerSetup.rolePanelCard(all, Optional.empty()).plainText().contains("**All free games**"));
+        // A role missing a default launcher is still labelled by launcher.
+        Map<Role, Set<FreebieStore>> partial = new LinkedHashMap<>();
+        partial.put(console, EnumSet.of(FreebieStore.PLAYSTATION, FreebieStore.XBOX));
+        assertFalse(FreebieServerSetup.rolePanelCard(partial, Optional.empty()).plainText().contains("**Console**"));
+    }
+
     @Test void rolePickerOffersTheDealsRoleOnceWithItsOwnTitle() {
         var all = mock(Role.class); when(all.getId()).thenReturn("8");
         var deals = mock(Role.class); when(deals.getId()).thenReturn("9");
