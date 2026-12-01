@@ -30,3 +30,26 @@ export function ago(at: number, now: number): string {
 export function compact(n: number): string {
   return new Intl.NumberFormat("en", { notation: n >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(n);
 }
+
+/** "$19.99" → 1999; null for anything that isn't a plain dollar amount. */
+export function dollarsToCents(worth: string | null): number | null {
+  const m = worth ? /^\$(\d{1,6})(?:\.(\d{2}))?$/.exec(worth.trim()) : null;
+  return m ? Number(m[1]) * 100 + Number(m[2] ?? 0) : null;
+}
+
+export function centsToDollars(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+/** Short time left for a chip on the art: "26h left", "3d left", "40m left"; null without an end date. */
+export function timeLeft(endsAt: string | null, now: number): string | null {
+  if (!endsAt) return null;
+  const ms = Date.parse(endsAt) - now;
+  if (Number.isNaN(ms)) return null;
+  if (ms <= 0) return "Ending";
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${Math.max(1, minutes)}m left`;
+  const hours = Math.round(ms / 3_600_000);
+  if (hours < 48) return `${hours}h left`;
+  return `${Math.round(ms / 86_400_000)}d left`;
+}

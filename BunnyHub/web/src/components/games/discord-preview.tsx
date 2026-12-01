@@ -13,7 +13,7 @@ import { GameArt } from "./game-art";
 export function DiscordPreview({ game, now }: { game: FreeGame; now: number }) {
   const ends = endsIn(game.endsAt, game.endEstimated, now);
   return (
-    <figure className="overflow-hidden rounded-lg border border-[#1e1f22] bg-[#313338] text-[#dbdee1] shadow-xl" aria-label={`Example: how ${game.title} was posted in Discord`}>
+    <figure className="overflow-hidden rounded-lg border border-[#1e1f22] bg-[#313338] text-[#dbdee1] shadow-2xl shadow-black/30" aria-label={`Example: how ${game.title} was posted in Discord`}>
       <div className="flex items-center gap-2 border-b border-[#1e1f22] bg-[#2b2d31] px-4 py-2.5 text-sm font-semibold text-[#f2f3f5]">
         <span className="text-lg leading-none text-[#80848e]" aria-hidden>#</span> free-games
       </div>
@@ -24,6 +24,9 @@ export function DiscordPreview({ game, now }: { game: FreeGame; now: number }) {
             <span className="font-semibold text-[#f2f3f5]">BunnyNexus</span>
             <span className="ml-1.5 rounded-[3px] bg-[#5865f2] px-1 py-px align-[1px] text-[0.625rem] font-semibold text-white">APP</span>
             <span className="ml-2 text-xs text-[#949ba4]">Today</span>
+          </p>
+          <p className="mt-0.5 text-[0.95rem]">
+            <span className="rounded-[3px] bg-[#5865f2]/30 px-0.5 font-medium text-[#c9cdfb]">@Free Games</span>
           </p>
           <div className="mt-1.5 max-w-md overflow-hidden rounded-lg border border-[#3f4147] bg-[#2b2d31]">
             <GameArt title={game.title} image={game.image} horror={game.horror} sizes="448px" className="aspect-[16/9]" />

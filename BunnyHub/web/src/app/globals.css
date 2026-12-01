@@ -25,16 +25,20 @@
   --ring: #2a6fd0;
   --danger: #b42318;
   --radius: 6px;
+  --ambient: 0.2;
+  --highlight: rgb(255 255 255 / 0.6);
 }
 
 .dark {
-  --background: #0f0f11;
-  --surface: #17171a;
-  --surface-2: #202024;
+  --background: #0c0c0e;
+  --surface: #151518;
+  --surface-2: #1e1e22;
   --foreground: #ececee;
   --muted-foreground: #9a9aa2;
-  --border: #29292e;
+  --border: #26262b;
   --border-strong: #3a3a41;
+  --ambient: 0.32;
+  --highlight: rgb(255 255 255 / 0.045);
   --primary: #3f8cf0;
   --primary-hover: #5c9ef3;
   --primary-foreground: #04101f;
@@ -112,6 +116,24 @@
   }
   .scroll-row::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* The featured game's art, blurred behind the top of the home page, fading into the page. */
+.ambient {
+  opacity: var(--ambient);
+  mask-image: linear-gradient(to bottom, black 0%, black 35%, transparent 100%);
+}
+/* Cards and panels: a one-pixel light edge on top, the way hardware and launcher panels catch light. */
+.edge {
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+@keyframes progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
   }
 }
 

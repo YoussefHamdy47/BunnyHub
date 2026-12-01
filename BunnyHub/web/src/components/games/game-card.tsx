@@ -1,6 +1,6 @@
-import { ExternalLink } from "lucide-react";
+import { Clock, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { endsIn } from "@/lib/format";
+import { endsIn, timeLeft } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { FreeGame } from "@/server/bot-api/schemas";
 import { GameArt } from "./game-art";
@@ -8,42 +8,54 @@ import { StoreMark } from "./store-mark";
 
 /**
  * One free game, mirroring the bot's Discord card: art, store, title, worth, time left and Claim.
- * The store sits on the art like a sticker; price and time left share the bottom rail with Claim.
+ * The store and the time left sit on the art like stickers; the price and Claim share the bottom row.
+ * Works in server and client components (no server imports).
  */
 export function GameCard({ game, now, priority, className }: { game: FreeGame; now: number; priority?: boolean; className?: string }) {
   const ends = endsIn(game.endsAt, game.endEstimated, now);
-  const showPlatforms = game.platforms && (game.section === "console" || game.section === "mobile");
+  const left = timeLeft(game.endsAt, now);
+  const meta = [...(game.platforms && (game.section === "console" || game.section === "mobile") ? [game.platforms] : []), ...game.genres];
   return (
-    <article className={cn("group flex flex-col overflow-hidden rounded-lg border bg-surface transition-colors hover:border-border-strong", className)}>
+    <article
+      className={cn(
+        "edge group relative flex flex-col overflow-hidden rounded-lg border bg-surface transition duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-xl hover:shadow-black/20",
+        className,
+      )}
+    >
       <div className="relative">
-        <GameArt title={game.title} image={game.image} horror={game.horror} priority={priority} className="aspect-[16/9]" sizes="(min-width: 1280px) 400px, (min-width: 640px) 50vw, 100vw" />
-        <StoreMark name={game.store.name} emoji={game.store.emoji} size={14} className="label pointer-events-none absolute top-2 left-2 max-w-[70%] rounded-sm bg-black/75 px-1.5 py-0.5 text-[0.7rem] text-white" />
-        {ends.soon && (
-          <span className="label pointer-events-none absolute top-2 right-2 rounded-sm bg-primary px-1.5 py-0.5 text-[0.7rem] text-primary-foreground">Ending soon</span>
+        <GameArt title={game.title} image={game.image} horror={game.horror} priority={priority} className="aspect-[16/9]" sizes="(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
+          <StoreMark name={game.store.name} emoji={game.store.emoji} size={14} className="label max-w-[70%] rounded-sm bg-black/75 px-1.5 py-1 text-[0.7rem] leading-none text-white backdrop-blur-sm" />
+        </div>
+        {left && (
+          <span
+            className={cn(
+              "label pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-[0.7rem] leading-none backdrop-blur-sm",
+              ends.soon ? "bg-primary text-primary-foreground" : "bg-black/75 text-white",
+            )}
+            title={ends.text}
+          >
+            <Clock className="size-3" aria-hidden />
+            <span className="sr-only">{ends.text}</span>
+            <span aria-hidden>{left}</span>
+          </span>
         )}
       </div>
-      <div className="flex flex-1 flex-col px-3 pt-2.5 pb-3">
-        <h3 className="font-cond line-clamp-2 text-xl leading-tight font-bold">{game.title}</h3>
-        {(game.genres.length > 0 || showPlatforms) && (
-          <p className="mt-1 truncate text-sm text-muted-foreground">{[...(showPlatforms ? [game.platforms] : []), ...game.genres].join(" · ")}</p>
-        )}
-        <div className="mt-auto pt-3">
-          <div className="flex items-end justify-between gap-3 border-t pt-2.5">
-          <div className="min-w-0 leading-none">
-            <p className="flex items-baseline gap-2">
-              <span className="font-cond text-2xl font-extrabold text-primary-text uppercase">Free</span>
-              {game.worth && <s className="text-sm text-muted-foreground">{game.worth}</s>}
-            </p>
-            <p className={cn("mt-1 text-xs", ends.soon ? "font-semibold text-foreground" : "text-muted-foreground")}>{ends.text}</p>
+      <div className="flex flex-1 flex-col p-4">
+        <h3 className="font-cond line-clamp-2 text-[1.35rem] leading-[1.1] font-bold">{game.title}</h3>
+        {meta.length > 0 && <p className="mt-1.5 truncate text-sm text-muted-foreground">{meta.join(" · ")}</p>}
+        <div className="mt-auto flex items-center justify-between gap-3 pt-4">
+          <div className="leading-none">
+            <span className="font-cond text-[1.75rem] font-extrabold text-primary-text uppercase">Free</span>
+            {game.worth ? <s className="ml-2 text-sm text-muted-foreground">{game.worth}</s> : !left && <span className="ml-2 text-xs text-muted-foreground">{ends.text}</span>}
           </div>
           {game.claimUrl && (
-            <Button asChild size="sm">
+            <Button asChild>
               <a href={game.claimUrl} rel="noopener noreferrer nofollow" target="_blank" aria-label={`Claim ${game.title} on ${game.store.name} (opens the store)`}>
                 Claim <ExternalLink />
               </a>
             </Button>
           )}
-          </div>
         </div>
       </div>
     </article>
