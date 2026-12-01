@@ -17,6 +17,9 @@ public final class BotApiService implements BunnyService {
 
     @Override public String name() { return "bot-api"; }
 
+    /** Running website changes are drained before the systems they use stop (audit finding 3). */
+    @Override public boolean stopsFirst() { return true; }
+
     @Override public synchronized void start(BunnyHub client) {
         BotApiConfig config;
         try {

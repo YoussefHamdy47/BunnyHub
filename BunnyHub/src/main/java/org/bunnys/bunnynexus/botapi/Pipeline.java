@@ -61,6 +61,10 @@ public final class Pipeline {
     private final java.util.function.Function<String, Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session>> sessions;
     private final WriteNonces writeNonces;
     private final java.util.function.BooleanSupplier writesOn;
+    /** Shutdown: no new changes (audit finding 3). */
+    private volatile boolean draining;
+    /** Changes whose handler is still running, timed out or not; also the monitor {@link #drain} waits on. */
+    private final java.util.concurrent.atomic.AtomicInteger writesRunning = new java.util.concurrent.atomic.AtomicInteger();
 
     /** Stores a write's nonce durably (section 5.2, rule 7); false when it was already stored, a replay. */
     @FunctionalInterface public interface WriteNonces { boolean claim(String nonce); }
@@ -190,12 +194,69 @@ public final class Pipeline {
         Optional<String> session = ((Signatures.Verified) verified).session();
         String nonce = ((Signatures.Verified) verified).nonce();
 
-        // In flight from here (section 2.3): the rest get 503 at once.
+        // Route.
+        Router.Result result = router.match(raw.method(), path);
+        if (result instanceof Router.MethodNotAllowed(String allow)) return ApiErrors.methodNotAllowed(allow);
+        if (!(result instanceof Router.Match(Router.Route route, Map<String, String> params))) return ApiErrors.notFound();
+        ctx.kind = route.kind();
+
+        // The writes kill switch (section 11.2), before any session lookup or rate-limit token; and no new changes while
+        // the bot shuts down (running ones are drained, see drain).
+        if (route.pausable() && !writesOn.getAsBoolean()) return ApiErrors.writesOff();
+        if (route.change() && draining) return ApiErrors.restarting();
+
+        // Session (section 7.2), outside the in-flight permits (audit finding 2): a MongoDB outage costs each lookup at
+        // most 1.5 s and then fails fast, and never takes the slots the public reads need.
+        Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session> user = Optional.empty();
+        if (route.session()) {
+            if (session.isEmpty() || !org.bunnys.bunnynexus.accounts.WebSessions.wellFormed(session.get())) return ApiErrors.noSession();
+            try {
+                user = sessions.apply(session.get());
+            } catch (org.bunnys.bunnynexus.accounts.StoreUnavailable down) {
+                return ApiErrors.unavailable();
+            }
+            if (user.isEmpty()) return ApiErrors.noSession();
+        }
+
+        // In flight from here (section 2.3): the rest get 503 at once. A write that runs past its budget keeps its
+        // permit until it really ends (ctx.permitHandedOff).
         if (!permits.tryAcquire()) return ApiErrors.busy("The bot is busy. Try again in a few seconds.");
         try {
-            return signed(raw, ctx, path, query.get(), body, session, nonce);
+            return signed(raw, ctx, route, params, path, query.get(), body, session, nonce, user);
         } finally {
-            permits.release();
+            if (!ctx.permitHandedOff) permits.release();
+        }
+    }
+
+    /**
+     * Shutdown (audit finding 3): refuses new changes, then waits up to {@code max} for running ones to finish, so a
+     * restart never cuts a write halfway. Returns how many were still running when the wait ended.
+     */
+    public int drain(Duration max) {
+        draining = true;
+        long deadline = System.nanoTime() + max.toNanos();
+        synchronized (writesRunning) {
+            while (writesRunning.get() > 0) {
+                long left = deadline - System.nanoTime();
+                if (left <= 0) break;
+                try {
+                    writesRunning.wait(Math.max(1, left / 1_000_000));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            return writesRunning.get();
+        }
+    }
+
+    /** Changes running right now (tests). */
+    int writesRunning() { return writesRunning.get(); }
+
+    private void writeEnded() {
+        synchronized (writesRunning) {
+            writesRunning.decrementAndGet();
+            writesRunning.notifyAll();
         }
     }
 
@@ -216,25 +277,9 @@ public final class Pipeline {
         return ++logged <= ApiMetrics.UNSIGNED_BURST;
     }
 
-    private ApiResponse signed(RawRequest raw, Context ctx, String path, Map<String, List<String>> query, byte[] body, Optional<String> session,
-                               String nonce) {
-        // Route.
-        Router.Result result = router.match(raw.method(), path);
-        if (result instanceof Router.MethodNotAllowed(String allow)) return ApiErrors.methodNotAllowed(allow);
-        if (!(result instanceof Router.Match(Router.Route route, Map<String, String> params))) return ApiErrors.notFound();
-        ctx.kind = route.kind();
-
-        // The writes kill switch (section 11.2), before any session lookup or rate-limit token.
-        if (route.change() && !writesOn.getAsBoolean()) return ApiErrors.writesOff();
-
-        // Session (section 7.2): the token's shape is checked before any lookup.
-        Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session> user = Optional.empty();
-        if (route.session()) {
-            if (session.isEmpty() || !org.bunnys.bunnynexus.accounts.WebSessions.wellFormed(session.get())) return ApiErrors.noSession();
-            user = sessions.apply(session.get());
-            if (user.isEmpty()) return ApiErrors.noSession();
-        }
-
+    private ApiResponse signed(RawRequest raw, Context ctx, Router.Route route, Map<String, String> params, String path,
+                               Map<String, List<String>> query, byte[] body, Optional<String> session, String nonce,
+                               Optional<org.bunnys.bunnynexus.accounts.WebSessions.Session> user) {
         // Rate limit (section 10.2): per user on session routes, global otherwise. A user who keeps tripping the write
         // limits is blocked from writes for an hour.
         String userId = user.map(u -> u.userId()).orElse("");
@@ -250,12 +295,17 @@ public final class Pipeline {
         }
 
         // Writes are never replayable (section 5.2, rule 7): the nonce is stored durably before anything runs.
-        if (!raw.method().equals("GET") && !writeNonces.claim(nonce)) return unsigned(raw, ctx, Signatures.Failure.REPLAYED_WRITE);
+        try {
+            if (!raw.method().equals("GET") && !writeNonces.claim(nonce)) return unsigned(raw, ctx, Signatures.Failure.REPLAYED_WRITE);
+        } catch (org.bunnys.bunnynexus.accounts.StoreUnavailable down) {
+            return ApiErrors.unavailable();
+        }
 
         // Handler under its time budget.
         ApiRequest request = new ApiRequest(raw.method(), path, params, query, body, session, ctx.requestId, clock.instant(), user);
-        Future<ApiResponse> future = handlers.submit(() -> route.handler().handle(request));
         Duration budget = route.budget() == null ? this.budget : route.budget();
+        if (route.change()) return change(ctx, route, request, budget);
+        Future<ApiResponse> future = handlers.submit(() -> route.handler().handle(request));
         try {
             ApiResponse response = future.get(budget.toNanos(), TimeUnit.NANOSECONDS);
             if (response == null) throw new IllegalStateException("Handler returned no response");
@@ -265,13 +315,65 @@ public final class Pipeline {
             BunnyLog.warning("[BotApi] " + route.pattern() + " ran past its " + budget.toMillis() + " ms budget | request " + ctx.requestId);
             return ApiErrors.busy("This took too long. Try again in a few seconds.");
         } catch (ExecutionException e) {
-            fail(ctx, e.getCause() == null ? e : e.getCause());
-            return ApiErrors.serverError();
+            return failed(ctx, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             future.cancel(true);
             return ApiErrors.busy("The bot is shutting down.");
         }
+    }
+
+    /**
+     * A change (audit finding 3): never interrupted. Past its budget the caller hears 503 {@code still_saving} while the
+     * change finishes on its own (and is audited), and the permit is released only when it really ends.
+     */
+    private ApiResponse change(Context ctx, Router.Route route, ApiRequest request, Duration budget) {
+        writesRunning.incrementAndGet();
+        CompletableFuture<ApiResponse> future;
+        try {
+            future = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return route.handler().handle(request);
+                } catch (RuntimeException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw new CompletionException(e);
+                }
+            }, handlers);
+        } catch (RuntimeException rejected) {
+            writeEnded();
+            return ApiErrors.restarting();
+        }
+        future.whenComplete((r, e) -> writeEnded());
+        try {
+            ApiResponse response = future.get(budget.toNanos(), TimeUnit.NANOSECONDS);
+            if (response == null) throw new IllegalStateException("Handler returned no response");
+            return response;
+        } catch (TimeoutException e) {
+            ctx.permitHandedOff = true;
+            String id = ctx.requestId;
+            future.whenComplete((r, failure) -> {
+                permits.release();
+                BunnyLog.warning("[BotApi] " + route.pattern() + " finished after its " + budget.toMillis() + " ms budget with "
+                        + (failure == null && r != null ? String.valueOf(r.status()) : "an error") + " | request " + id);
+            });
+            return ApiErrors.stillSaving();
+        } catch (ExecutionException e) {
+            return failed(ctx, e);
+        } catch (InterruptedException e) {
+            // Only this thread was interrupted; the change itself carries on.
+            Thread.currentThread().interrupt();
+            ctx.permitHandedOff = true;
+            future.whenComplete((r, failure) -> permits.release());
+            return ApiErrors.stillSaving();
+        }
+    }
+
+    private ApiResponse failed(Context ctx, ExecutionException e) {
+        Throwable cause = e.getCause() instanceof CompletionException c && c.getCause() != null ? c.getCause() : e.getCause();
+        if (cause instanceof org.bunnys.bunnynexus.accounts.StoreUnavailable) return ApiErrors.unavailable();
+        fail(ctx, cause == null ? e : cause);
+        return ApiErrors.serverError();
     }
 
     /** Records a tripped write limit; the block itself is logged once, by user ID (section 10.2). */
@@ -381,6 +483,8 @@ public final class Pipeline {
         String path;
         Router.Kind kind;
         Signatures.Failure refused;
+        /** A change ran past its budget and releases the permit itself when it ends. */
+        boolean permitHandedOff;
 
         Context(String method, Headers headers, String requestId) { this.method = method; this.headers = headers; this.requestId = requestId; }
 

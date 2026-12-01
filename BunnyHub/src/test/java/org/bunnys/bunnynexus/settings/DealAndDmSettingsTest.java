@@ -31,6 +31,16 @@ class DealAndDmSettingsTest {
     final TextChannel channel = mock(TextChannel.class);
     final DealSystem deals = mock(DealSystem.class);
     final DealRepository repository = mock(DealRepository.class);
+    /** The admin, who can see, send and mention everywhere (the member checks have their own tests). */
+    final Member admin = admin("42");
+
+    static Member admin(String id) {
+        Member m = mock(Member.class);
+        when(m.getId()).thenReturn(id);
+        when(m.hasPermission(any(GuildChannel.class), any(Permission.class))).thenReturn(true);
+        when(m.hasPermission(any(Permission.class))).thenReturn(true);
+        return m;
+    }
 
     DealAndDmSettingsTest() {
         when(guild.getId()).thenReturn(GUILD);
@@ -50,18 +60,18 @@ class DealAndDmSettingsTest {
 
     @Test void theBoardUsesTheSameDestinationCheck() {
         canPost(false);
-        var refused = DealBoardSettings.save(guild, channel, Optional.empty(), Set.of(), 24, DealRepository.Style.POSTS, "42", deals);
+        var refused = DealBoardSettings.save(guild, channel, Optional.empty(), Set.of(), 24, DealRepository.Style.POSTS, admin, deals);
         assertEquals("⚠️ I need **View Channel**, **Send Messages** and **Embed Links** in <#" + CHANNEL + ">.", refused.notice());
         verify(repository, never()).setBoard(any(), any(), any(), any(), any(), any());
         var everyone = mock(Role.class);
         when(everyone.isPublicRole()).thenReturn(true);
         canPost(true);
-        assertInstanceOf(SettingResult.Refused.class, DealBoardSettings.save(guild, channel, Optional.of(everyone), Set.of(), 24, DealRepository.Style.POSTS, "42", deals));
+        assertInstanceOf(SettingResult.Refused.class, DealBoardSettings.save(guild, channel, Optional.of(everyone), Set.of(), 24, DealRepository.Style.POSTS, admin, deals));
     }
 
     @Test void theBoardSavesEveryLauncherAsNoneAndPostsAtOnce() {
         canPost(true);
-        var saved = DealBoardSettings.save(guild, channel, Optional.empty(), EnumSet.allOf(DealStore.class), 12, DealRepository.Style.BOARD, "42", deals);
+        var saved = DealBoardSettings.save(guild, channel, Optional.empty(), EnumSet.allOf(DealStore.class), 12, DealRepository.Style.BOARD, admin, deals);
         assertEquals(new SettingResult.Saved("Deals Board on in <#" + CHANNEL + ">. It appears there in a moment.", true), saved);
         verify(repository).setBoard(eq(GUILD), eq(CHANNEL), eq(new DealRepository.Ping(Optional.empty(), Set.of(), 12)), eq(DealRepository.Style.BOARD), eq("42"), any());
         verify(deals).boardChanged(GUILD);

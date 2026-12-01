@@ -53,11 +53,43 @@ public final class GuildFreebieSettings {
      * submitting it.
      */
     public static Optional<String> destinationProblem(Guild guild, StandardGuildMessageChannel channel, Optional<Role> role) {
+        return destinationProblem(guild, null, channel, role);
+    }
+
+    /**
+     * As {@link #destinationProblem(Guild, StandardGuildMessageChannel, Optional)}, and the person making the change
+     * ({@code actor}; null for the bot's own checks) must be able to do it themselves: see the channel (a hidden channel
+     * gets the same answer as one that doesn't exist, so its name never leaks), send messages in it, and mention the role.
+     * Without this a Manage Server moderator could aim alerts and pings at channels and roles they can't use.
+     */
+    public static Optional<String> destinationProblem(Guild guild, Member actor, StandardGuildMessageChannel channel, Optional<Role> role) {
         if (channel == null) return Optional.of(NO_SUCH_CHANNEL);
+        if (actor != null && !actor.hasPermission(channel, Permission.VIEW_CHANNEL)) return Optional.of(NO_SUCH_CHANNEL);
         var self = guild.getSelfMember();
         if (!self.hasPermission(channel, Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_EMBED_LINKS))
             return Optional.of("I need **View Channel**, **Send Messages** and **Embed Links** in " + channel.getAsMention() + ".");
-        return role.flatMap(r -> roleProblem(guild, r, channel));
+        if (actor != null && !actor.hasPermission(channel, Permission.MESSAGE_SEND))
+            return Optional.of(YOU_NEED_SEND.formatted(channel.getAsMention()));
+        return role.flatMap(r -> roleProblem(guild, r, channel).or(() -> actorRoleProblem(actor, r, channel)));
+    }
+
+    static final String YOU_NEED_SEND = "You need **Send Messages** in %s yourself to choose it.";
+    static final String YOU_CANT_PING = "You can't ping %s yourself, so you can't make it a ping role. Pick a role you can mention.";
+
+    /** Why {@code actor} couldn't mention {@code role} in {@code where} themselves; empty when they could, or for the bot's checks. */
+    public static Optional<String> actorRoleProblem(Member actor, Role role, net.dv8tion.jda.api.entities.channel.middleman.GuildChannel where) {
+        if (actor == null || role.isMentionable()) return Optional.empty();
+        boolean everyone = where == null ? actor.hasPermission(Permission.MESSAGE_MENTION_EVERYONE)
+                : actor.hasPermission(where, Permission.MESSAGE_MENTION_EVERYONE);
+        return everyone ? Optional.empty() : Optional.of(YOU_CANT_PING.formatted(role.getAsMention()));
+    }
+
+    /** {@code actor} may see {@code channel} and send in it (the role picker, posted where the admin chose). */
+    public static Optional<String> actorChannelProblem(Member actor, net.dv8tion.jda.api.entities.channel.middleman.GuildChannel channel) {
+        if (actor == null) return Optional.empty();
+        if (!actor.hasPermission(channel, Permission.VIEW_CHANNEL)) return Optional.of(NO_SUCH_CHANNEL);
+        if (!actor.hasPermission(channel, Permission.MESSAGE_SEND)) return Optional.of(YOU_NEED_SEND.formatted(channel.getAsMention()));
+        return Optional.empty();
     }
 
     /**
@@ -89,7 +121,20 @@ public final class GuildFreebieSettings {
      */
     public static SectionResult saveSection(Guild guild, FreebieSection section, StandardGuildMessageChannel channel, Optional<Role> role,
                                             Set<FreebieStore> stores, boolean keepLauncherPings, Integer reminderHours, Boolean reminderPing,
-                                            String actorId, FreebieSubscriptions subscriptions) {
+                                            Member actor, FreebieSubscriptions subscriptions) {
+        return saveSection(guild, section, channel, role, stores, keepLauncherPings, reminderHours, reminderPing, Objects.requireNonNull(actor, "actor"),
+                actor.getId(), subscriptions);
+    }
+
+    /** As above for the owner's cross-server tool, which acts as the bot (no member to check). */
+    public static SectionResult saveSectionAsOwner(Guild guild, FreebieSection section, StandardGuildMessageChannel channel, Optional<Role> role,
+                                                   Set<FreebieStore> stores, String ownerId, FreebieSubscriptions subscriptions) {
+        return saveSection(guild, section, channel, role, stores, false, null, null, null, ownerId, subscriptions);
+    }
+
+    private static SectionResult saveSection(Guild guild, FreebieSection section, StandardGuildMessageChannel channel, Optional<Role> role,
+                                             Set<FreebieStore> stores, boolean keepLauncherPings, Integer reminderHours, Boolean reminderPing,
+                                             Member actor, String actorId, FreebieSubscriptions subscriptions) {
         Set<FreebieStore> picked = EnumSet.noneOf(FreebieStore.class);
         stores.stream().filter(s -> s.section() == section).forEach(picked::add);
         if (picked.isEmpty()) {
@@ -98,7 +143,7 @@ public final class GuildFreebieSettings {
                     : new SettingResult.Saved("**" + section.label() + "** is now off. Anything already being sent may still arrive.", true));
         }
         if (channel == null) return none(new SettingResult.Refused("Pick a channel for **" + section.label() + "**, or untick every launcher to turn it off."));
-        var problem = destinationProblem(guild, channel, role);
+        var problem = destinationProblem(guild, actor, channel, role);
         if (problem.isPresent()) return none(new SettingResult.Refused(problem.get()));
         var result = subscriptions.setSection(guild.getId(), section, channel.getId(), picked, role.map(Role::getId),
                 keepLauncherPings, reminderHours, reminderPing, actorId, Instant.now());
@@ -120,15 +165,15 @@ public final class GuildFreebieSettings {
     // ------------------------------------------------------------------ launcher pings
 
     /** One launcher's ping role in every channel that posts that launcher; the role is checked against each of them. */
-    public static SettingResult setLauncherPing(Guild guild, FreebieStore store, Optional<Role> role, String actorId, FreebieSubscriptions subscriptions) {
+    public static SettingResult setLauncherPing(Guild guild, FreebieStore store, Optional<Role> role, Member actor, FreebieSubscriptions subscriptions) {
         for (var s : subscriptions.forGuild(guild.getId())) {
             if (s.store() != store) continue;
             var channel = guild.getChannelById(StandardGuildMessageChannel.class, s.channelId());
             if (channel == null) continue;
-            var problem = destinationProblem(guild, channel, role);
+            var problem = destinationProblem(guild, channel, role).or(() -> role.flatMap(r -> actorRoleProblem(actor, r, channel)));
             if (problem.isPresent()) return new SettingResult.Refused(problem.get());
         }
-        long changed = subscriptions.setStoreRole(guild.getId(), store, role.map(Role::getId), actorId, Instant.now());
+        long changed = subscriptions.setStoreRole(guild.getId(), store, role.map(Role::getId), actor.getId(), Instant.now());
         return changed == 0 ? new SettingResult.Saved("**" + store.label() + "** isn't on any more, so there was nothing to change.", false)
                 : new SettingResult.Saved("**" + store.label() + "** now " + role.map(r -> "pings " + r.getAsMention()).orElse("posts without a ping") + ".", true);
     }
@@ -141,6 +186,8 @@ public final class GuildFreebieSettings {
      */
     public static SettingResult postRolePicker(Guild guild, Member actor, GuildMessageChannel channel, FreebieSubscriptions subscriptions) {
         if (!actor.hasPermission(Permission.MANAGE_ROLES)) return new SettingResult.Refused("Posting a role picker needs **Manage Roles**.");
+        var yours = actorChannelProblem(actor, channel);
+        if (yours.isPresent()) return new SettingResult.Refused(yours.get());
         var roles = FreebieServerSetup.pickableRoles(guild, subscriptions.forGuild(guild.getId()));
         roles.keySet().removeIf(role -> !actor.canInteract(role));
         var dealRole = DealBoardSetup.pickableRole(guild).filter(actor::canInteract);

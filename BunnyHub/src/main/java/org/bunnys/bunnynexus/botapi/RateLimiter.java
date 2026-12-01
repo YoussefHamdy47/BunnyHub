@@ -33,6 +33,8 @@ public class RateLimiter {
         SETUP_EVERYTHING(1, Duration.ofMinutes(10), 1),
         TEST_DM(3, Duration.ofHours(1), 3),
         DISCORD_REST(5, Duration.ofSeconds(1), 10),
+        /** Member lookups per user (audit finding 6), so a few accounts cycling through servers can't starve {@code discord-rest}. */
+        MEMBER_LOOKUP(1, Duration.ofSeconds(1), 3),
         /** {@code POST /stats}: the website reports once a minute; this leaves room for a retry or a second copy. */
         STATS(6, Duration.ofMinutes(1), 3);
 

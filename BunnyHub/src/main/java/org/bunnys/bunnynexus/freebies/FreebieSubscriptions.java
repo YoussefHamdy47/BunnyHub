@@ -56,10 +56,16 @@ public final class FreebieSubscriptions {
 
     private final MongoCollection<Document> subscriptions;
     private final FreebieRolePickers rolePickers;
+    /** For {@link #setSection}: one transaction, so a section is never left in both its old and new channel. */
+    private final java.util.function.Supplier<com.mongodb.client.ClientSession> sessions;
 
-    public FreebieSubscriptions(MongoDatabase db) {
+    public FreebieSubscriptions(MongoDatabase db) { this(db, null); }
+
+    /** @param sessions when given, a section save is one transaction (audit finding 3); without them (tests) it is not */
+    public FreebieSubscriptions(MongoDatabase db, java.util.function.Supplier<com.mongodb.client.ClientSession> sessions) {
         subscriptions = db.getCollection(COLLECTION);
         rolePickers = new FreebieRolePickers(db);
+        this.sessions = sessions;
     }
 
     /** Where this server's public role picker was last posted. */
@@ -164,8 +170,28 @@ public final class FreebieSubscriptions {
             throw new IllegalArgumentException("Unsupported reminder setting.");
         List<String> wanted = section.stores().stream().filter(stores::contains).map(FreebieStore::id).toList();
         if (wanted.isEmpty()) throw new IllegalArgumentException("Pick at least one launcher; use clearSection to turn it off.");
+        if (sessions == null) return setSection(null, guildId, section, channelId, wanted, roleId, keepLauncherPings, reminderHours, reminderPing, actorId, now);
+        try (var session = sessions.get()) {
+            return session.withTransaction(() -> setSection(session, guildId, section, channelId, wanted, roleId, keepLauncherPings,
+                    reminderHours, reminderPing, actorId, now));
+        } catch (OverLimit full) {
+            return SaveResult.LIMIT_REACHED;
+        }
+    }
+
+    /** Rolls a section save back: another admin filled the last channel slot meanwhile. */
+    private static final class OverLimit extends RuntimeException {
+        OverLimit() { super(null, null, false, false); }
+    }
+
+    /** The section save itself; every read and write in {@code session} when there is one, so it commits or not at all. */
+    private SaveResult setSection(com.mongodb.client.ClientSession session, String guildId, FreebieSection section, String channelId,
+                                  List<String> wanted, Optional<String> roleId, boolean keepLauncherPings, Integer reminderHours,
+                                  Boolean reminderPing, String actorId, Instant now) {
         List<String> sectionIds = section.stores().stream().map(FreebieStore::id).toList();
-        List<Subscription> current = forGuild(guildId);
+        List<Subscription> current = session == null ? forGuild(guildId)
+                : subscriptions.find(session, eq("guildId", guildId)).sort(Sorts.ascending("_id")).limit(MAX_PER_GUILD * 2)
+                        .map(FreebieSubscriptions::read).into(new ArrayList<>());
         Set<String> after = new HashSet<>(Set.of(channelId));
         for (Subscription s : current) if (s.store().section() != section) after.add(s.channelId());
         if (after.size() > MAX_CHANNELS_PER_GUILD) return SaveResult.LIMIT_REACHED;
@@ -175,12 +201,17 @@ public final class FreebieSubscriptions {
         if (keepLauncherPings) for (Subscription s : current) if (s.store().section() == section) kept.putIfAbsent(s.store(), s.roleId());
         for (String id : wanted) {
             FreebieStore store = FreebieStore.byId(id).orElseThrow();
-            upsert(new Subscription(guildId, channelId, store, kept.getOrDefault(store, roleId)), reminderHours, reminderPing, actorId, now);
+            upsert(session, new Subscription(guildId, channelId, store, kept.getOrDefault(store, roleId)), reminderHours, reminderPing, actorId, now);
         }
-        subscriptions.deleteMany(and(eq("guildId", guildId), in("store", sectionIds),
-                or(ne("channelId", channelId), nin("store", wanted))));
+        var stale = and(eq("guildId", guildId), in("store", sectionIds), or(ne("channelId", channelId), nin("store", wanted)));
+        if (session == null) subscriptions.deleteMany(stale);
+        else subscriptions.deleteMany(session, stale);
         // Same race rule as save(): if another admin filled the last slot meanwhile, the newcomer backs out.
-        if (newChannel && !keepWithinLimit(guildId, channelId)) return SaveResult.LIMIT_REACHED;
+        if (newChannel && session == null && !keepWithinLimit(guildId, channelId)) return SaveResult.LIMIT_REACHED;
+        if (newChannel && session != null) {
+            Set<String> channels = subscriptions.distinct(session, "channelId", eq("guildId", guildId), String.class).into(new HashSet<>());
+            if (channels.size() > MAX_CHANNELS_PER_GUILD) throw new OverLimit();
+        }
         return newChannel ? SaveResult.CREATED : SaveResult.UPDATED;
     }
 
@@ -250,13 +281,19 @@ public final class FreebieSubscriptions {
 
     /** Sets the saved fields and keeps any other (such as the section's reminder) unless a reminder value is given. */
     private void upsert(Subscription s, Integer reminderHours, Boolean reminderPing, String actorId, Instant now) {
+        upsert(null, s, reminderHours, reminderPing, actorId, now);
+    }
+
+    private void upsert(com.mongodb.client.ClientSession session, Subscription s, Integer reminderHours, Boolean reminderPing, String actorId,
+                        Instant now) {
         String id = id(s.guildId(), s.channelId(), s.store());
         var fields = new Document("schemaVersion", 1).append("guildId", s.guildId())
                 .append("channelId", s.channelId()).append("store", s.store().id()).append("roleId", s.roleId().orElse(null))
                 .append("updatedBy", actorId).append("updatedAt", Date.from(now));
         if (reminderHours != null) fields.append("reminderHours", reminderHours);
         if (reminderPing != null) fields.append("reminderPing", reminderPing);
-        subscriptions.updateOne(eq("_id", id), new Document("$set", fields), new UpdateOptions().upsert(true));
+        if (session == null) subscriptions.updateOne(eq("_id", id), new Document("$set", fields), new UpdateOptions().upsert(true));
+        else subscriptions.updateOne(session, eq("_id", id), new Document("$set", fields), new UpdateOptions().upsert(true));
     }
 
     /** One subscription by its key; empty when the channel no longer posts that launcher. */

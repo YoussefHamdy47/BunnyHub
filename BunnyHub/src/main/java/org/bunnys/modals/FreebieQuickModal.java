@@ -50,7 +50,7 @@ public class FreebieQuickModal extends BunnyModal {
         for (FreebieSection section : sections) {
             var result = org.bunnys.bunnynexus.settings.GuildFreebieSettings.saveSection(guild, section, channel, role,
                     EnumSet.copyOf(section.stores().stream().filter(FreebieStore::defaultOn).toList()), false, null, null,
-                    event.getUser().getId(), subscriptions);
+                    event.getMember(), subscriptions);
             notices.add(result.result().notice());
             saved.addAll(result.stores());
             // The same problem (no channel, no permission) would repeat for every section.

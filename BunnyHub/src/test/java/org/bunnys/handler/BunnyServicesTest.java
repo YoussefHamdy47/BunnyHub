@@ -36,6 +36,21 @@ class BunnyServicesTest {
         assertEquals(4, log.size(), "services are stopped once");
     }
 
+    /** Audit finding 3: the Bot API drains its running writes before the systems they use stop. */
+    @Test void aServiceThatStopsFirstStopsBeforeEveryOther() {
+        List<String> log = new ArrayList<>();
+        record First(String name, List<String> log) implements BunnyService {
+            @Override public void start(BunnyHub client) { log.add("start " + name); }
+            @Override public void shutdown() { log.add("stop " + name); }
+            @Override public boolean stopsFirst() { return true; }
+        }
+        var services = new BunnyServices();
+        services.start(null, List.of(new First("api", log), new Probe("alerts", log, false), new Probe("deals", log, false)));
+        services.stopAll();
+        assertEquals(List.of("start api", "start alerts", "start deals", "stop api", "stop deals", "stop alerts"), log);
+        assertTrue(new org.bunnys.services.BotApiService().stopsFirst());
+    }
+
     @Test void basePackageSetsEveryDiscoveryRoot() {
         var config = BunnyHub.create().setBasePackage("org.bunnys").snapshot();
         assertEquals("org.bunnys.commands", config.getCommandPackage());

@@ -49,7 +49,7 @@ public class DealBoardModal extends BunnyModal {
         if (channel == null) notice = DealBoardSettings.turnOff(guild, event.getUser().getId(), deals).text();
         else {
             // Same checks as free-game channels: the bot can post there, and the role is a real, pingable one.
-            var result = DealBoardSettings.save(guild, channel, role, stores, hours, style, event.getUser().getId(), deals);
+            var result = DealBoardSettings.save(guild, channel, role, stores, hours, style, event.getMember(), deals);
             notice = result instanceof SettingResult.Refused ? result.notice() : result.text();
         }
         event.getHook().editOriginal(FreebieDashboard.asEdit(FreebieDashboard.dashboard(guild,

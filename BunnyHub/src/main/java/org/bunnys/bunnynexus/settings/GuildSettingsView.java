@@ -1,6 +1,8 @@
 package org.bunnys.bunnynexus.settings;
 
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel;
 import org.bunnys.bunnynexus.commands.freebies.FreebieServerSetup;
@@ -51,21 +53,25 @@ public final class GuildSettingsView {
     public record Snapshot(String guildId, List<Section> sections, Optional<Picker> picker, Optional<DealsBoard> deals,
                            List<Channel> channels, List<PingRole> roles, String version) {}
 
-    public static Snapshot read(Guild guild, List<Subscription> saved, Optional<FreebieRolePickers.Picker> picker,
+    /**
+     * @param viewer the person the page is for: only channels they can see are listed, and channels they can't send in
+     *               or roles they can't mention carry the reason (audit finding 1); null for the bot's own view
+     */
+    public static Snapshot read(Guild guild, Member viewer, List<Subscription> saved, Optional<FreebieRolePickers.Picker> picker,
                                 Optional<DealRepository.Board> board) {
         Optional<DealsBoard> deals = board.filter(DealRepository.Board::on).map(b -> new DealsBoard(true, b.channelId(), b.style(),
                 b.ping().roleId(), b.ping().stores(), b.ping().everyHours()));
         Optional<Picker> shownPicker = picker.map(p -> new Picker(p.channelId(), p.messageId()));
-        return of(guild.getId(), saved, shownPicker, deals, channels(guild), roles(guild));
+        return of(guild.getId(), saved, shownPicker, deals, channels(guild, viewer), roles(guild, viewer));
     }
 
-    /** The server's settings now, from the running systems; empty while free-game alerts are starting. */
-    public static Optional<Snapshot> current(Guild guild) {
+    /** The server's settings now as {@code viewer} may see them, from the running systems; empty while free-game alerts are starting. */
+    public static Optional<Snapshot> current(Guild guild, Member viewer) {
         var freebies = org.bunnys.bunnynexus.freebies.FreebieSystem.current();
         if (guild == null || freebies.isEmpty()) return Optional.empty();
         var subscriptions = freebies.get().subscriptions();
         var board = org.bunnys.bunnynexus.deals.DealSystem.current().flatMap(d -> d.repository().board(guild.getId()));
-        return Optional.of(read(guild, subscriptions.forGuild(guild.getId()), subscriptions.rolePickers().find(guild.getId()), board));
+        return Optional.of(read(guild, viewer, subscriptions.forGuild(guild.getId()), subscriptions.rolePickers().find(guild.getId()), board));
     }
 
     /** A snapshot from parts already read (the Bot API's tests build one without Discord). */
@@ -93,23 +99,25 @@ public final class GuildSettingsView {
         return List.copyOf(out);
     }
 
-    static List<Channel> channels(Guild guild) {
+    static List<Channel> channels(Guild guild, Member viewer) {
         List<Channel> out = new ArrayList<>();
         for (var channel : guild.getChannels()) {
             if (!(channel instanceof StandardGuildMessageChannel c)) continue;
+            if (viewer != null && !viewer.hasPermission(c, Permission.VIEW_CHANNEL)) continue;
             out.add(new Channel(c.getId(), c.getName(), c.getType() == net.dv8tion.jda.api.entities.channel.ChannelType.NEWS,
-                    GuildFreebieSettings.destinationProblem(guild, c, Optional.empty()).map(p -> plain(guild, p))));
+                    GuildFreebieSettings.destinationProblem(guild, viewer, c, Optional.empty()).map(p -> plain(guild, p))));
         }
         return List.copyOf(out);
     }
 
-    static List<PingRole> roles(Guild guild) {
+    static List<PingRole> roles(Guild guild, Member viewer) {
         List<PingRole> out = new ArrayList<>();
         var self = guild.getSelfMember();
         for (Role role : guild.getRoles()) {
             if (role.isPublicRole() || role.isManaged()) continue;
             out.add(new PingRole(role.getId(), role.getName(), role.getColorRaw(), FreebieServerSetup.selfAssignable(role, self),
-                    GuildFreebieSettings.roleProblem(guild, role, null).map(p -> plain(guild, p))));
+                    GuildFreebieSettings.roleProblem(guild, role, null).or(() -> GuildFreebieSettings.actorRoleProblem(viewer, role, null))
+                            .map(p -> plain(guild, p))));
         }
         return List.copyOf(out);
     }

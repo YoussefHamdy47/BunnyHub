@@ -25,7 +25,14 @@ final class ApiNonces implements Pipeline.WriteNonces {
     private final MongoCollection<Document> nonces;
     private final Clock clock;
 
-    ApiNonces(MongoCollection<Document> nonces, Clock clock) { this.nonces = nonces; this.clock = clock; }
+    /** Audit finding 2: a nonce insert waits at most this long; then the write is refused with 503 {@code unavailable}. */
+    static final Duration STORE_TIMEOUT = org.bunnys.bunnynexus.accounts.WebSessions.STORE_TIMEOUT;
+
+    ApiNonces(MongoCollection<Document> nonces, Clock clock) {
+        var timed = nonces.withTimeout(STORE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        this.nonces = timed == null ? nonces : timed; // null only from a test double
+        this.clock = clock;
+    }
 
     static void ensureIndexes(MongoCollection<Document> nonces) {
         nonces.createIndex(Indexes.ascending("at"), new IndexOptions().name("ttl_at").expireAfter(KEEP.toSeconds(), TimeUnit.SECONDS));
@@ -37,7 +44,9 @@ final class ApiNonces implements Pipeline.WriteNonces {
             return true;
         } catch (MongoWriteException e) {
             if (e.getError().getCategory() == ErrorCategory.DUPLICATE_KEY) return false;
-            throw e;
+            throw new org.bunnys.bunnynexus.accounts.StoreUnavailable(e);
+        } catch (com.mongodb.MongoException e) {
+            throw new org.bunnys.bunnynexus.accounts.StoreUnavailable(e);
         }
     }
 }

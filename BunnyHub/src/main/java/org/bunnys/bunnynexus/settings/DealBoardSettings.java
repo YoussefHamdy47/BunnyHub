@@ -26,11 +26,11 @@ public final class DealBoardSettings {
      * isn't one of {@link DealRepository.Ping#CHOICES} becomes the default.
      */
     public static SettingResult save(Guild guild, StandardGuildMessageChannel channel, Optional<Role> role, Set<DealStore> stores, int hours,
-                                     DealRepository.Style style, String actorId, DealSystem deals) {
-        var problem = GuildFreebieSettings.destinationProblem(guild, channel, role);
+                                     DealRepository.Style style, Member actor, DealSystem deals) {
+        var problem = GuildFreebieSettings.destinationProblem(guild, java.util.Objects.requireNonNull(actor, "actor"), channel, role);
         if (problem.isPresent()) return new SettingResult.Refused(problem.get());
         Set<DealStore> pinging = stores.size() == DealStore.values().length ? EnumSet.noneOf(DealStore.class) : stores;
-        DealBoardSetup.save(guild, channel, role.map(Role::getId), pinging, hours, style, actorId, deals);
+        DealBoardSetup.save(guild, channel, role.map(Role::getId), pinging, hours, style, actor.getId(), deals);
         return new SettingResult.Saved("Deals Board on in " + channel.getAsMention() + ". It appears there in a moment.", true);
     }
 

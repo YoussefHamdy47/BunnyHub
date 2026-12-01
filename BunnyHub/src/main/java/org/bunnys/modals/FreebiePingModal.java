@@ -40,7 +40,7 @@ public class FreebiePingModal extends BunnyModal {
         Optional<Role> role = (mapping == null ? List.<String>of() : mapping.getAsStringList()).stream()
                 .map(guild::getRoleById).filter(Objects::nonNull).findFirst();
         var subscriptions = system.subscriptions();
-        String notice = org.bunnys.bunnynexus.settings.GuildFreebieSettings.setLauncherPing(guild, store, role, event.getUser().getId(), subscriptions).text();
+        String notice = org.bunnys.bunnynexus.settings.GuildFreebieSettings.setLauncherPing(guild, store, role, event.getMember(), subscriptions).text();
         var saved = subscriptions.forGuild(guild.getId());
         event.getHook().editOriginal(FreebieDashboard.asEdit(FreebieLauncherPings.view(guild, saved, notice))).queue();
     }

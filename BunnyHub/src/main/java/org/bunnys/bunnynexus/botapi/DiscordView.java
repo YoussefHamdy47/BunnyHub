@@ -19,8 +19,11 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The Bot API's only door to JDA (docs/WEBSITE_DESIGN.md section 7.3): read-only answers, never the {@code JDA} object.
- * Channels and roles come from JDA's cache; the one REST call, a member lookup, goes through the {@code discord-rest}
- * bucket (5/s, burst 10, at most 4 in flight) and is cached 60 s per server and user, "not a member" included.
+ * Channels and roles come from JDA's cache; the one REST call, a member lookup, goes through the user's own
+ * {@code member-lookup} bucket (1/s, burst 3), then the shared {@code discord-rest} bucket (5/s, burst 10, at most 4 in
+ * flight), times out after 3 s, and is cached 60 s per server and user, "not a member" included. The member it found
+ * is kept with the answer, so the server page and the writes check that member's own permissions (audit finding 1)
+ * without asking Discord again.
  */
 public interface DiscordView {
     /** JDA is connected to Discord. */
@@ -40,7 +43,7 @@ public interface DiscordView {
         MANAGER,
         NOT_MANAGER,
         NOT_MEMBER,
-        /** The REST bucket or the in-flight cap said no: try again in a moment. Not cached. */
+        /** The REST buckets or the in-flight cap said no: try again in a moment. Not cached. */
         BUSY,
         /** Discord didn't answer. Not cached. */
         UNAVAILABLE
@@ -48,18 +51,26 @@ public interface DiscordView {
 
     default MemberCheck member(String guildId, String userId) { return MemberCheck.UNAVAILABLE; }
 
-    /** Everything the server page shows, from the shared settings code. */
-    default Optional<GuildSettingsView.Snapshot> settings(String guildId) { return Optional.empty(); }
+    /** The member a check in the last 60 s found (for the settings services); empty when there was none. */
+    default Optional<Member> checkedMember(String guildId, String userId) { return Optional.empty(); }
+
+    /** Everything the server page shows to this user: only channels they can see, from the shared settings code. */
+    default Optional<GuildSettingsView.Snapshot> settings(String guildId, String userId) { return Optional.empty(); }
 
     /** Section 6.5. */
     int MEMBER_CACHE = 5_000;
     Duration MEMBER_FOR = Duration.ofSeconds(60);
+    /** Audit finding 3: a member lookup gives up after this, well inside the 12 s write budget. */
+    Duration MEMBER_TIMEOUT = Duration.ofSeconds(3);
     /** Section 10.2: the {@code discord-rest} bucket allows at most this many calls at once. */
     int REST_IN_FLIGHT = 4;
 
+    /** What the cache keeps: the answer and, for a member, who they were. */
+    record Found(MemberCheck check, Member member) {}
+
     /** Over the running bot. */
     static DiscordView of(BunnyHub client, RateLimiter limiter, Clock clock) {
-        Cache<String, MemberCheck> members = Caffeine.newBuilder().maximumSize(MEMBER_CACHE)
+        Cache<String, Found> members = Caffeine.newBuilder().maximumSize(MEMBER_CACHE)
                 .expireAfterWrite(MEMBER_FOR.toNanos(), TimeUnit.NANOSECONDS).build();
         Semaphore inFlight = new Semaphore(REST_IN_FLIGHT);
         return new DiscordView() {
@@ -84,30 +95,38 @@ public interface DiscordView {
 
             @Override public MemberCheck member(String guildId, String userId) {
                 String key = guildId + '|' + userId;
-                MemberCheck cached = members.getIfPresent(key);
-                if (cached != null) return cached;
+                Found cached = members.getIfPresent(key);
+                if (cached != null) return cached.check();
                 Guild guild = g(guildId);
                 if (guild == null) return MemberCheck.UNAVAILABLE;
+                if (!limiter.take(RateLimiter.Limit.MEMBER_LOOKUP, userId).allowed()) return MemberCheck.BUSY;
                 if (!limiter.take(RateLimiter.Limit.DISCORD_REST, "").allowed() || !inFlight.tryAcquire()) return MemberCheck.BUSY;
-                MemberCheck check;
+                Found found;
                 try {
-                    Member member = guild.retrieveMemberById(userId).useCache(false).timeout(10, TimeUnit.SECONDS).complete();
-                    check = GuildFreebieSettings.canManage(guild, member, guildId) ? MemberCheck.MANAGER : MemberCheck.NOT_MANAGER;
+                    Member member = guild.retrieveMemberById(userId).useCache(false).timeout(MEMBER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).complete();
+                    found = new Found(GuildFreebieSettings.canManage(guild, member, guildId) ? MemberCheck.MANAGER : MemberCheck.NOT_MANAGER, member);
                 } catch (ErrorResponseException e) {
                     if (e.getErrorResponse() != ErrorResponse.UNKNOWN_MEMBER && e.getErrorResponse() != ErrorResponse.UNKNOWN_USER)
                         return MemberCheck.UNAVAILABLE;
-                    check = MemberCheck.NOT_MEMBER;
+                    found = new Found(MemberCheck.NOT_MEMBER, null);
                 } catch (RuntimeException e) {
                     return MemberCheck.UNAVAILABLE;
                 } finally {
                     inFlight.release();
                 }
-                members.put(key, check);
-                return check;
+                members.put(key, found);
+                return found.check();
             }
 
-            @Override public Optional<GuildSettingsView.Snapshot> settings(String guildId) {
-                return GuildSettingsView.current(g(guildId));
+            @Override public Optional<Member> checkedMember(String guildId, String userId) {
+                return Optional.ofNullable(members.getIfPresent(guildId + '|' + userId)).map(Found::member);
+            }
+
+            @Override public Optional<GuildSettingsView.Snapshot> settings(String guildId, String userId) {
+                var member = checkedMember(guildId, userId);
+                if (member.isEmpty()) { member(guildId, userId); member = checkedMember(guildId, userId); }
+                // Without the member, show nothing rather than everything.
+                return member.isEmpty() ? Optional.empty() : GuildSettingsView.current(g(guildId), member.get());
             }
         };
     }

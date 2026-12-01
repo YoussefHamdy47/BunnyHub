@@ -51,10 +51,18 @@ class WriteRoutesTest {
     final AccountRoutesTest reads = new AccountRoutesTest();
 
     WriteRoutesTest() {
-        when(sessions.find(TOKEN)).thenReturn(Optional.of(session(USER, WebSessions.hash(TOKEN))));
-        when(sessions.find(OTHER_TOKEN)).thenReturn(Optional.of(session(OTHER_USER, WebSessions.hash(OTHER_TOKEN))));
+        when(sessions.find(TOKEN)).thenAnswer(a -> Optional.of(loggedIn(session(USER, WebSessions.hash(TOKEN)))));
+        when(sessions.find(OTHER_TOKEN)).thenAnswer(a -> Optional.of(loggedIn(session(OTHER_USER, WebSessions.hash(OTHER_TOKEN)))));
         when(data.view(USER)).thenReturn(Optional.of(new UserData.View(Optional.of(EnumSet.of(FreebieSection.MAJOR_PC)), true, 2, false, 1)));
         when(data.delete(USER)).thenReturn(Optional.of(new UserData.Deleted(true, true, 2, false, 1)));
+    }
+
+    /** How long ago the session's Discord login was (audit finding 5). */
+    Duration loginAge = Duration.ofMinutes(1);
+
+    WebSessions.Session loggedIn(WebSessions.Session s) {
+        return new WebSessions.Session(s.hash(), s.userId(), s.name(), s.avatar(), s.guilds(), s.createdAt(), s.seenAt(), s.expiresAt(),
+                clock.instant().minus(loginAge));
     }
 
     /** Records every call; answers {@link #next}. */
@@ -93,11 +101,13 @@ class WriteRoutesTest {
         }
     }
 
+    RateLimiter limiter;
+
     Pipeline pipeline() {
         Router router = BotApi.routes(FakePublicData.standard(), List.of(), () -> new Health.Status(true, true));
         var discord = reads.discord;
         var access = new GuildAccess(discord, clock);
-        RateLimiter limiter = new RateLimiter(clock);
+        RateLimiter limiter = this.limiter = new RateLimiter(clock);
         new AccountRoutes(mock(Logins.class), sessions, discord, access, personal::status, settings::recent).register(router);
         new WriteRoutes(settings, personal, data, stats, discord, access, limiter, clock).register(router);
         var p = new Pipeline(router, new Signatures(TestRequests.KEYS, clock, clock.instant().minusSeconds(60)), limiter, o -> {},
@@ -199,13 +209,74 @@ class WriteRoutesTest {
         assertEquals(1, rows.size());
         assertEquals(3, rows.getFirst().views());
         for (String bad : List.of("{\"rows\":[]}", "{\"rows\":[" + row.replace("/free-games", "https://evil") + "]}",
-                "{\"rows\":[" + row.replace("\"views\":3", "\"views\":-1") + "]}", "{\"rows\":[" + row.replace("2026-12-01T12", "2026-11-01T12") + "]}",
+                "{\"rows\":[" + row.replace("\"views\":3", "\"views\":-1") + "]}", "{\"rows\":[" + row.replace("2026-12-01T12", "2026-12-02T12") + "]}",
                 "{\"rows\":[" + row.replace("\"clicks\":1", "\"clicks\":1,\"ip\":\"1.2.3.4\"") + "]}"))
         {
             clock.advance(Duration.ofSeconds(10));
             assertEquals(400, p.handle(TestRequests.signed(clock).method("POST").target("/internal/v1/stats").body(bad).build()).status(), bad);
         }
         assertTrue(stats.drain().isEmpty(), "a refused batch adds nothing");
+    }
+
+    @Test void oldPageCountRowsAreDroppedTheRestKeptAndCountsCapped() {
+        var p = pipeline();
+        String now = "{\"hour\":\"2026-12-01T12:00:00Z\",\"path\":\"/free-games\",\"views\":9223372036854775807,\"refs\":{\"discord\":9223372036854775807},\"clicks\":1}";
+        String old = "{\"hour\":\"2026-12-01T08:00:00Z\",\"path\":\"/deals\",\"views\":3,\"refs\":{},\"clicks\":1}";
+        assertEquals(204, p.handle(TestRequests.signed(clock).method("POST").target("/internal/v1/stats").body("{\"rows\":[" + now + "," + old + "]}").build()).status(),
+                "audit finding 11: a 3-hour-old row doesn't sink the batch");
+        clock.advance(Duration.ofSeconds(10));
+        assertEquals(204, p.handle(TestRequests.signed(clock).method("POST").target("/internal/v1/stats").body("{\"rows\":[" + now + "]}").build()).status());
+        var rows = stats.drain();
+        assertEquals(1, rows.size(), "the old row was dropped");
+        assertEquals(2 * WebStats.MAX_COUNT, rows.getFirst().views(), "audit finding 10: each count capped, so totals can't overflow");
+        assertEquals(2 * WebStats.MAX_COUNT, rows.getFirst().refs().get("discord"));
+    }
+
+    // ---- audit findings 4, 5 and 8 ----
+
+    @Test void setUpEverythingAndDeletingYourDataNeedARecentLogin() throws IOException {
+        loginAge = Duration.ofMinutes(11);
+        var p = pipeline();
+        ApiResponse setup = send(p, "POST", GUILD + "/setup-everything", "{\"v\":\"" + V + "\",\"reuseExisting\":true}");
+        assertEquals(403, setup.status());
+        assertEquals("reauth", json(setup).get("error").asText());
+        assertEquals("reauth", json(send(p, "DELETE", "/internal/v1/me/data", null)).get("error").asText());
+        assertTrue(settings.calls.isEmpty());
+        verify(data, never()).delete(any());
+        assertEquals(200, send(p, "PUT", GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}").status(),
+                "everyday changes don't ask for a new login");
+        loginAge = Duration.ofMinutes(9);
+        assertEquals(200, send(p, "POST", GUILD + "/setup-everything", "{\"v\":\"" + V + "\",\"reuseExisting\":true}").status());
+        assertEquals(200, send(p, "DELETE", "/internal/v1/me/data", null).status());
+    }
+
+    @Test void anotherAdminUsingUpTheServerBucketIsNoStrikeAgainstYou() {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        for (int i = 0; i < RateLimiter.Limit.GUILD_WRITE.burst; i++) limiter.take(RateLimiter.Limit.GUILD_WRITE, OWNED);
+        for (int i = 0; i < RateLimiter.STRIKES + 5; i++) {
+            clock.advance(Duration.ofSeconds(3));        // the user's own bucket never runs out
+            while (limiter.take(RateLimiter.Limit.GUILD_WRITE, OWNED).allowed()) { }   // someone else keeps the server's empty
+            assertEquals(429, send(p, "PUT", GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}").status());
+        }
+        assertEquals(0, limiter.writeBlocked(USER), "no hour-long block for the shared bucket");
+    }
+
+    @Test void discordFailingPartwayIs503WithWhatWasMadeAndGivesTheSetupTokenBack() throws IOException {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        settings.next = new WebSettings.DiscordFailed("Discord stopped answering partway. Created so far: #free-games; no settings were changed.",
+                Optional.of(snapshot()));
+        String body = "{\"v\":\"" + V + "\",\"reuseExisting\":true}";
+        ApiResponse failed = send(p, "POST", GUILD + "/setup-everything", body);
+        assertEquals(503, failed.status());
+        var j = json(failed);
+        assertEquals("discord_unavailable", j.get("error").asText());
+        assertTrue(j.get("message").asText().contains("#free-games"));
+        assertEquals(V, j.get("guild").get("v").asText(), "the settings now come back");
+        assertNotNull(failed.headerValue("Retry-After"));
+        settings.next = new WebSettings.Done("Set up.", snapshot());
+        assertEquals(200, send(p, "POST", GUILD + "/setup-everything", body).status(), "the 10-minute token came back");
     }
 
     // ---- strict bodies ----
@@ -288,10 +359,10 @@ class WriteRoutesTest {
         }
         assertEquals(503, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status());
         assertEquals(503, send(p, "POST", "/internal/v1/me/alerts/test", null).status());
-        assertEquals(503, send(p, "DELETE", "/internal/v1/me/data", null).status());
         assertTrue(settings.calls.isEmpty());
         assertTrue(personal.calls.isEmpty());
         assertTrue(claimedNonces.isEmpty(), "a refused write stores no nonce");
+        assertEquals(200, send(p, "DELETE", "/internal/v1/me/data", null).status(), "deleting your own data is never paused");
         assertEquals(200, send(p, "GET", GUILD, null).status(), "reads still work");
         assertEquals(204, send(p, "DELETE", "/internal/v1/session", null).status(), "logging out still works");
     }
@@ -423,7 +494,15 @@ class WriteRoutesTest {
         reads.check("me-alerts-test.json", send(p, "POST", "/internal/v1/me/alerts/test", null), 200);
         reads.check("me-data.json", send(p, "GET", "/internal/v1/me/data", null), 200);
         reads.check("me-data-deleted.json", send(p, "DELETE", "/internal/v1/me/data", null), 200);
+        settings.next = new WebSettings.DiscordFailed("Discord stopped answering partway. Created so far: #free-games, @Free Games: Major PC; "
+                + "no settings were changed. Try again in a moment: what exists now is reused.", Optional.of(snapshot()));
+        reads.check("error-discord-partial.json", send(p, "POST", GUILD + "/deals-board/auto-setup", "{\"v\":\"" + V + "\"}"), 503);
+        loginAge = Duration.ofMinutes(30);
+        reads.check("error-reauth.json", send(p, "DELETE", "/internal/v1/me/data", null), 403);
         writesOn.set(false);
         reads.check("error-writes-off.json", send(p, "DELETE", GUILD + "/deals-board", "{\"v\":\"" + V + "\"}"), 503);
+        // Answered by the pipeline itself (audit findings 2 and 3); their shapes are fixed here.
+        reads.check("error-unavailable.json", ApiErrors.unavailable(), 503);
+        reads.check("error-still-saving.json", ApiErrors.stillSaving(), 503);
     }
 }

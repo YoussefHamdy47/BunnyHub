@@ -39,6 +39,14 @@ final class WebStats {
     /** A site path as the website reports it: our own routes, lower case. */
     /** The oldest hour a report may count for: the website reports every minute, so anything older is a stale retry. */
     static final Duration MAX_AGE = Duration.ofHours(2);
+    /** Audit finding 10: one row's count is capped here (a page sees far fewer per hour from one website instance). */
+    static final long MAX_COUNT = 10_000;
+
+    /** {@code n} capped to 0..{@link #MAX_COUNT}. */
+    static long capped(Long n) { return n == null ? 0 : Math.max(0, Math.min(MAX_COUNT, n)); }
+
+    /** Adds without overflowing. */
+    static long plus(long a, long b) { long r = a + b; return ((a ^ r) & (b ^ r)) < 0 ? Long.MAX_VALUE : r; }
     static final Pattern PATH = Pattern.compile("/[a-z0-9/_:.-]{0,100}");
 
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH").withZone(ZoneOffset.UTC);
@@ -72,11 +80,11 @@ final class WebStats {
                 counters.put(id, c = new Counter(hour));
             }
             Counter counter = c;
-            counter.views += views;
-            counter.clicks += clicks;
+            counter.views = plus(counter.views, capped(views));
+            counter.clicks = plus(counter.clicks, capped(clicks));
             refs.forEach((ref, n) -> {
                 String name = ref == null ? "" : ref.toLowerCase(Locale.ROOT);
-                if (REFS.contains(name) && n != null && n > 0) counter.refs.merge(name, n, Long::sum);
+                if (REFS.contains(name) && n != null && n > 0) counter.refs.merge(name, capped(n), WebStats::plus);
             });
             return true;
         }
@@ -106,9 +114,9 @@ final class WebStats {
                     if (existing == null && counters.size() < MAX_KEYS) counters.put(r.id(), existing = new Counter(r.hour()));
                     if (existing == null) continue;
                     Counter c = existing;
-                    c.views += r.views();
-                    c.clicks += r.clicks();
-                    r.refs().forEach((k, v) -> c.refs.merge(k, v, Long::sum));
+                    c.views = plus(c.views, r.views());
+                    c.clicks = plus(c.clicks, r.clicks());
+                    r.refs().forEach((k, v) -> c.refs.merge(k, v, WebStats::plus));
                 }
             }
             throw failure;

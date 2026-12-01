@@ -55,6 +55,31 @@ public final class ApiErrors {
         return of(503, "writes_off", "Changes are paused for maintenance. Your settings are safe; try again later.");
     }
 
+    /** Section 5.3: the database didn't answer in time (audit finding 2); sessions and writes wait, public reads don't. */
+    public static ApiResponse unavailable() {
+        return of(503, "unavailable", "We can't reach our database right now. Try again in a few seconds.")
+                .header("Retry-After", String.valueOf(BUSY_RETRY_SECONDS));
+    }
+
+    /**
+     * Audit finding 3: a write ran past its budget. It is never interrupted, so it still finishes (and is audited); the
+     * website re-reads the page instead of sending it again.
+     */
+    public static ApiResponse stillSaving() {
+        return of(503, "still_saving", "This change is still being saved. Reload in a few seconds to see the result; don't send it again.")
+                .header("Retry-After", String.valueOf(BUSY_RETRY_SECONDS));
+    }
+
+    /** The bot is restarting: no new changes are taken while running ones finish. */
+    public static ApiResponse restarting() {
+        return of(503, "busy", "The bot is restarting. Try again in a few seconds.").header("Retry-After", String.valueOf(BUSY_RETRY_SECONDS));
+    }
+
+    /** Audit finding 5: a sensitive action needs a login from the last 10 minutes. */
+    public static ApiResponse reauth() {
+        return of(403, "reauth", "For this, log in again first (it's been more than 10 minutes since you did).");
+    }
+
     /** Section 5.3: a Discord rule said no; {@code reason} is the shared settings service's text. */
     public static ApiResponse refused(String reason) { return of(422, "refused", reason); }
 

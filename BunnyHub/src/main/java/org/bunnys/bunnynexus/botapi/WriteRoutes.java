@@ -9,6 +9,7 @@ import org.bunnys.bunnynexus.freebies.FreebieStore;
 import org.bunnys.bunnynexus.freebies.FreebieSubscriptions;
 import org.bunnys.bunnynexus.settings.PersonalSettings;
 import org.bunnys.bunnynexus.settings.SettingResult;
+import org.bunnys.bunnynexus.settings.SettingsForms;
 import org.bunnys.bunnynexus.settings.WebSettings;
 
 import java.time.Clock;
@@ -31,17 +32,17 @@ import java.util.regex.Pattern;
  * Discord controls can't.
  */
 final class WriteRoutes {
-    /** One shared-service save and its Mongo reads; a member lookup of up to 10 s for the role picker (section 5.1). */
+    /** One shared-service save and its Mongo reads: a 2 s lock wait and a 3 s member lookup fit well inside (section 5.1). */
     static final Duration WRITE_BUDGET = AccountRoutes.SESSION_BUDGET;
     /**
-     * Actions that create channels and roles, or send a DM (up to three Discord calls of 10 s): 25 s, the
+     * Actions that create channels and roles, or send a DM (several Discord calls): 25 s, the
      * {@code /auth/exchange} budget, under the JDK's 30 s response limit.
      */
     static final Duration LONG_BUDGET = AccountRoutes.EXCHANGE_BUDGET;
     static final Pattern SNOWFLAKE = Pattern.compile("[0-9]{17,20}"), VERSION = Pattern.compile("[0-9a-f]{32}");
     static final String CONFLICT = "These settings changed in Discord since you opened this page. Here they are now.";
-    /** {@code postCurrent}: the Discord section form's "Post current games now" choices. */
-    static final Map<String, FreebieCatchUp> POST = Map.of("auto", FreebieCatchUp.AUTO, "yes", FreebieCatchUp.ON, "no", FreebieCatchUp.OFF);
+    /** Audit finding 5: Set Up Everything and deleting your data need a Discord login this recent. */
+    static final Duration FRESH_LOGIN = Duration.ofMinutes(10);
 
     // ---- bodies (unknown fields are a 400 in Json) ----
 
@@ -60,6 +61,8 @@ final class WriteRoutes {
 
     record WriteDto(String message, AccountRoutes.GuildDto guild) {}
     record ConflictDto(String error, String message, AccountRoutes.GuildDto guild) {}
+    /** Discord failed partway (audit finding 4): what was made, and the settings now. */
+    record PartialDto(String error, String message, AccountRoutes.GuildDto guild) {}
     record AlertsWriteDto(String message, AccountRoutes.AlertsDto alerts) {}
     record MessageDto(String message) {}
     record DataDto(AccountRoutes.UserDto user, AccountRoutes.AlertsDto dmAlerts, boolean studyTimer, long pastSemesters, boolean promoPrefs,
@@ -96,7 +99,7 @@ final class WriteRoutes {
         var write = RateLimiter.Limit.USER_WRITE;
         router.change("PUT", guild + "/free-games/{section}", write, WRITE_BUDGET, this::saveSection);
         router.change("DELETE", guild + "/free-games/{section}", write, WRITE_BUDGET, this::turnOffSection);
-        router.change("PUT", guild + "/role-picker", write, WRITE_BUDGET, this::postRolePicker);
+        router.change("PUT", guild + "/role-picker", write, LONG_BUDGET, this::postRolePicker);
         router.change("PUT", guild + "/channel-pings", write, WRITE_BUDGET, this::launcherPing);
         router.change("PUT", guild + "/deals-board", write, WRITE_BUDGET, this::saveDealsBoard);
         router.change("DELETE", guild + "/deals-board", write, WRITE_BUDGET, this::turnOffDealsBoard);
@@ -105,7 +108,8 @@ final class WriteRoutes {
         router.change("PUT", "/internal/v1/me/alerts", write, LONG_BUDGET, this::setAlerts);
         router.change("POST", "/internal/v1/me/alerts/test", write, LONG_BUDGET, this::testDm);
         router.session("GET", "/internal/v1/me/data", Router.Kind.SESSION, RateLimiter.Limit.USER_READ, WRITE_BUDGET, this::myData);
-        router.change("DELETE", "/internal/v1/me/data", write, WRITE_BUDGET, this::deleteMyData);
+        // Deleting your own data works during maintenance too (the kill switch pauses settings changes only).
+        router.unpausableChange("DELETE", "/internal/v1/me/data", write, WRITE_BUDGET, this::deleteMyData);
         router.add("POST", "/internal/v1/stats", Router.Kind.WRITE, RateLimiter.Limit.STATS, false, null, this::stats);
     }
 
@@ -158,32 +162,29 @@ final class WriteRoutes {
     static WebSettings.SectionChange section(FreebieSection section, SectionBody b) throws Invalid {
         String channel = snowflake("channelId", b.channelId());
         Optional<String> role = optionalSnowflake("roleId", b.roleId());
-        Set<FreebieStore> launchers = distinct("launchers", b.launchers(), FreebieStore::byId, section.stores().size());
-        if (launchers.isEmpty()) throw new Invalid("Bad value: launchers needs at least one launcher; DELETE turns the section off");
-        for (FreebieStore store : launchers)
-            if (store.section() != section) throw new Invalid("Bad value: launchers: " + store.id() + " is not a " + section.label() + " launcher");
+        Set<FreebieStore> launchers = distinct("launchers", b.launchers(), FreebieStore::byId, FreebieStore.values().length);
         int hours = required("reminderHours", b.reminderHours());
-        if (!FreebieSubscriptions.REMINDER_CHOICES.contains(hours)) throw new Invalid("Bad value: reminderHours must be one of " + FreebieSubscriptions.REMINDER_CHOICES);
         boolean ping = required("reminderPing", b.reminderPing());
-        if (ping && hours == 0) throw new Invalid("Bad value: reminderPing needs a reminder");
         boolean keep = required("keepLauncherPings", b.keepLauncherPings());
-        if (keep && role.isPresent()) throw new Invalid("Bad value: keepLauncherPings needs no roleId");
-        FreebieCatchUp post = POST.get(required("postCurrent", b.postCurrent()));
+        FreebieCatchUp post = SettingsForms.POST_CURRENT.get(required("postCurrent", b.postCurrent()));
         if (post == null) throw new Invalid("Bad value: postCurrent must be auto, yes or no");
+        // The form's own rules are the shared settings code's.
+        var problem = SettingsForms.sectionProblem(section, launchers, role, hours, ping, keep);
+        if (problem.isPresent()) throw new Invalid("Bad value: " + problem.get());
         return new WebSettings.SectionChange(section, channel, role, launchers, keep, hours, ping, post);
     }
 
     static WebSettings.DealsChange deals(DealsBody b) throws Invalid {
         String channel = snowflake("channelId", b.channelId());
-        String style = required("style", b.style());
-        if (Arrays.stream(DealRepository.Style.values()).noneMatch(s -> s.id.equals(style))) throw new Invalid("Bad value: style must be posts or board");
+        var style = SettingsForms.dealsStyle(required("style", b.style())).orElseThrow(() -> new Invalid("Bad value: style must be posts or board"));
         Optional<String> role = optionalSnowflake("roleId", b.roleId());
         Set<DealStore> stores = distinct("pingStores", b.pingStores(), DealStore::byChoice, DealStore.values().length);
         for (String choice : b.pingStores())
             if (!DealStore.byChoice(choice).map(s -> s.choice.equals(choice)).orElse(false)) throw new Invalid("Bad value: pingStores has an unknown value");
         int hours = required("pingEveryHours", b.pingEveryHours());
-        if (!DealRepository.Ping.CHOICES.contains(hours)) throw new Invalid("Bad value: pingEveryHours must be one of " + DealRepository.Ping.CHOICES);
-        return new WebSettings.DealsChange(channel, DealRepository.Style.byId(style), role, stores, hours);
+        var problem = SettingsForms.dealsPingProblem(hours);
+        if (problem.isPresent()) throw new Invalid("Bad value: " + problem.get());
+        return new WebSettings.DealsChange(channel, style, role, stores, hours);
     }
 
     /** A launcher that has a ping of its own (one of a section's launchers). */
@@ -212,20 +213,18 @@ final class WriteRoutes {
         var checked = access.check(user, guildId);
         if (checked instanceof GuildAccess.Denied(ApiResponse refused)) return refused;
         var info = ((GuildAccess.Allowed) checked).guild();
+        // Set Up Everything creates channels and roles: it wants a recent Discord login (audit finding 5).
+        if (extra == RateLimiter.Limit.SETUP_EVERYTHING && !freshLogin(request)) return ApiErrors.reauth();
+        // Shared per-server buckets: a refusal here is no strike against this user (audit finding 8), since another
+        // admin may have used them up.
         RateLimiter.Decision guildWrite = limiter.take(RateLimiter.Limit.GUILD_WRITE, guildId);
-        if (!guildWrite.allowed()) {
-            Pipeline.strike(limiter, user.userId());
-            return ApiErrors.limited(guildWrite.retryAfter());
-        }
+        if (!guildWrite.allowed()) return ApiErrors.limited(guildWrite.retryAfter());
         if (extra != null) {
             RateLimiter.Decision once = limiter.take(extra, guildId);
-            if (!once.allowed()) {
-                Pipeline.strike(limiter, user.userId());
-                return ApiErrors.limited(once.retryAfter());
-            }
+            if (!once.allowed()) return ApiErrors.limited(once.retryAfter());
         }
         var outcome = write.apply(new WebSettings.Actor(user.userId(), user.name()));
-        // Nothing ran: "Set Up Everything" may be tried again at once (for example after fixing a permission).
+        // Not done: "Set Up Everything" may be tried again at once (after fixing a permission, or after Discord failed partway).
         if (extra != null && !(outcome instanceof WebSettings.Done)) limiter.refund(extra, guildId);
         return switch (outcome) {
             case WebSettings.Done done -> ok(new WriteDto(done.summary(), guild(info, done.after(), guildId)));
@@ -233,6 +232,9 @@ final class WriteRoutes {
             case WebSettings.Conflict conflict ->
                     ApiResponse.json(409, Json.bytes(new ConflictDto("conflict", CONFLICT, guild(info, conflict.current(), guildId))));
             case WebSettings.Unavailable unavailable -> ApiErrors.busy(unavailable.message());
+            case WebSettings.DiscordFailed failed -> ApiResponse.json(503, Json.bytes(new PartialDto("discord_unavailable", failed.message(),
+                    failed.current().map(c -> guild(info, c, guildId)).orElse(null))))
+                    .header("Retry-After", String.valueOf(ApiErrors.BUSY_RETRY_SECONDS));
         };
     }
 
@@ -298,6 +300,9 @@ final class WriteRoutes {
         }, RateLimiter.Limit.SETUP_EVERYTHING, (p, actor) -> settings.setUpEverything(guildId, p.getKey(), actor, p.getValue()));
     }
 
+    /** Audit finding 5: the session's Discord login was in the last 10 minutes (the website runs login again first). */
+    private boolean freshLogin(ApiRequest request) { return request.sessionUser().freshLogin(clock.instant(), FRESH_LOGIN); }
+
     // ---- your own things ----
 
     ApiResponse setAlerts(ApiRequest request) {
@@ -347,6 +352,7 @@ final class WriteRoutes {
         if (request.body().length > 0) return ApiErrors.badRequest("This request takes no body.");
         var bad = request.unexpectedQuery(Set.of());
         if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
+        if (!freshLogin(request)) return ApiErrors.reauth();
         var deleted = data.delete(request.sessionUser().userId());
         if (deleted.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
         var d = deleted.get();
@@ -384,8 +390,7 @@ final class WriteRoutes {
                 } catch (DateTimeParseException e) {
                     throw new Invalid("Bad value: " + at + "hour");
                 }
-                if (hour.isAfter(now.plus(Signatures.MAX_SKEW)) || hour.isBefore(now.minus(WebStats.MAX_AGE)))
-                    throw new Invalid("Bad value: " + at + "hour is too old or in the future");
+                if (hour.isAfter(now.plus(Signatures.MAX_SKEW))) throw new Invalid("Bad value: " + at + "hour is in the future");
                 long views = required(at + "views", r.views()), clicks = required(at + "clicks", r.clicks());
                 Map<String, Long> refs = required(at + "refs", r.refs());
                 if (views < 0 || clicks < 0 || refs.values().stream().anyMatch(n -> n == null || n < 0))
@@ -395,7 +400,12 @@ final class WriteRoutes {
         } catch (Invalid e) {
             return ApiErrors.badRequest(e.getMessage());
         }
-        for (StatsRow r : b.rows()) stats.add(Instant.parse(r.hour()), r.path(), r.views(), r.refs(), r.clicks());
+        // Audit finding 11: rows older than 2 hours are dropped and the rest kept (a late batch after an outage).
+        // Counts are capped at WebStats.MAX_COUNT each (finding 10).
+        for (StatsRow r : b.rows()) {
+            Instant hour = Instant.parse(r.hour());
+            if (!hour.isBefore(now.minus(WebStats.MAX_AGE))) stats.add(hour, r.path(), r.views(), r.refs(), r.clicks());
+        }
         return ApiResponse.empty(204);
     }
 }

@@ -157,7 +157,7 @@ public final class FreebieSystem {
         FreebieSubscriptions subscriptions;
         try {
             repository = new FreebieRepository(DB.getDatabase());
-            subscriptions = new FreebieSubscriptions(DB.getDatabase());
+            subscriptions = new FreebieSubscriptions(DB.getDatabase(), DB::startSession);
             repository.installIndexes();
             subscriptions.installIndexes();
         } catch (RuntimeException failure) {

@@ -146,8 +146,10 @@ public final class FreebieAutoSetup {
             if (remaining.isEmpty()) subscriptions.clearSection(guild.getId(), section);
             else {
                 var channel = shared != null ? shared : channel(guild, category(guild, category), section.channelName());
+                // A channel the admin picked to reuse must be one they can see and post in; ones made here are new.
+                Member checkAs = shared != null && reuse.shared().isPresent() ? actor : null;
                 // A reused channel or role may have been changed since an earlier run; check it like a manual setup.
-                var problem = org.bunnys.bunnynexus.settings.GuildFreebieSettings.destinationProblem(guild, channel, Optional.ofNullable(sectionRole));
+                var problem = org.bunnys.bunnynexus.settings.GuildFreebieSettings.destinationProblem(guild, checkAs, channel, Optional.ofNullable(sectionRole));
                 if (problem.isPresent()) { problems.add(section.label() + ": " + problem.get()); continue; }
                 if (subscriptions.setSection(guild.getId(), section, channel.getId(), EnumSet.copyOf(remaining),
                         Optional.ofNullable(sectionRole).map(Role::getId), actor.getId(), now) == SaveResult.LIMIT_REACHED) {
@@ -158,7 +160,7 @@ public final class FreebieAutoSetup {
                 placed.computeIfAbsent(channel.getId(), k -> EnumSet.noneOf(FreebieStore.class)).addAll(remaining);
                 for (FreebieStore store : remaining) {
                     Role ping = reuse.roles().getOrDefault(store, sectionRole);
-                    if (ping != sectionRole) launcher(guild, actor, subscriptions, channel, store, ping, problems, now);
+                    if (ping != sectionRole) launcher(guild, actor, checkAs, subscriptions, channel, store, ping, problems, now);
                     if (ping != null) pings.computeIfAbsent(ping, r -> EnumSet.noneOf(FreebieStore.class)).add(store);
                 }
             }
@@ -166,7 +168,7 @@ public final class FreebieAutoSetup {
                 var existing = reuse.channels().get(store);
                 if (existing == null) continue;
                 Role ping = reuse.roles().getOrDefault(store, sectionRole);
-                if (launcher(guild, actor, subscriptions, existing, store, ping, problems, now)) {
+                if (launcher(guild, actor, actor, subscriptions, existing, store, ping, problems, now)) {
                     used.add(existing);
                     placed.computeIfAbsent(existing.getId(), k -> EnumSet.noneOf(FreebieStore.class)).add(store);
                     if (ping != null) pings.computeIfAbsent(ping, r -> EnumSet.noneOf(FreebieStore.class)).add(store);
@@ -193,9 +195,9 @@ public final class FreebieAutoSetup {
     }
 
     /** One launcher in one channel with its own ping; reports why when it cannot be saved. */
-    private static boolean launcher(Guild guild, Member actor, FreebieSubscriptions subscriptions, StandardGuildMessageChannel channel,
+    private static boolean launcher(Guild guild, Member actor, Member checkAs, FreebieSubscriptions subscriptions, StandardGuildMessageChannel channel,
                                     FreebieStore store, Role ping, List<String> problems, Instant now) {
-        var problem = org.bunnys.bunnynexus.settings.GuildFreebieSettings.destinationProblem(guild, channel, Optional.ofNullable(ping));
+        var problem = org.bunnys.bunnynexus.settings.GuildFreebieSettings.destinationProblem(guild, checkAs, channel, Optional.ofNullable(ping));
         if (problem.isPresent()) { problems.add(store.label() + ": " + problem.get()); return false; }
         var result = subscriptions.save(new Subscription(guild.getId(), channel.getId(), store,
                 Optional.ofNullable(ping).map(Role::getId)), actor.getId(), now);

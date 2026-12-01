@@ -20,6 +20,9 @@ final class Health implements Supplier<Health.Status> {
         boolean healthy() { return discord && mongo; }
     }
 
+    /** The MongoDB ping's own limit, well inside the 2 s budget of {@code /health}. */
+    static final java.time.Duration PING_TIMEOUT = java.time.Duration.ofSeconds(1);
+
     private final BooleanSupplier discord, mongo;
     private final Clock clock;
     private volatile Status last = new Status(false, false);
@@ -31,7 +34,9 @@ final class Health implements Supplier<Health.Status> {
         return new Health(discord::connected, () -> {
             var manager = client.getMongoManager();
             if (manager == null || !manager.isConnected()) return false;
-            Document reply = manager.getDatabase().runCommand(new Document("ping", 1));
+            // 1 s, inside the 2 s read budget: an outage reads as "mongo": false, not as a slow 503 busy.
+            Document reply = manager.getDatabase().withTimeout(PING_TIMEOUT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+                    .runCommand(new Document("ping", 1));
             return reply.get("ok") instanceof Number n && n.doubleValue() == 1.0;
         }, clock);
     }

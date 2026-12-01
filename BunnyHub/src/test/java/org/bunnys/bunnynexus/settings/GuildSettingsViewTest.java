@@ -2,6 +2,7 @@ package org.bunnys.bunnynexus.settings;
 
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.SelfMember;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
@@ -69,7 +70,7 @@ class GuildSettingsViewTest {
         when(guild.getGuildChannelById("200000000000000002")).thenReturn(closed);
         when(self.hasPermission(eq(open), eq(Permission.VIEW_CHANNEL), eq(Permission.MESSAGE_SEND), eq(Permission.MESSAGE_EMBED_LINKS))).thenReturn(true);
         doReturn(List.of(open, closed)).when(guild).getChannels();
-        var channels = GuildSettingsView.channels(guild);
+        var channels = GuildSettingsView.channels(guild, null);
         assertEquals(Optional.empty(), channels.get(0).problem());
         assertEquals(Optional.of("I need View Channel, Send Messages and Embed Links in #staff."), channels.get(1).problem());
 
@@ -81,11 +82,49 @@ class GuildSettingsViewTest {
         when(guild.getRoleById(ROLE)).thenReturn(quiet);
         when(guild.getRoles()).thenReturn(List.of(everyone, managed, quiet));
         when(guild.getPublicRole()).thenReturn(everyone);
-        var roles = GuildSettingsView.roles(guild);
+        var roles = GuildSettingsView.roles(guild, null);
         assertEquals(1, roles.size(), "@everyone and managed roles are left out");
         assertEquals(Optional.of("@Quiet can't be pinged by me. Make it mentionable in Server Settings → Roles."), roles.getFirst().problem());
         when(self.hasPermission(Permission.MESSAGE_MENTION_EVERYONE)).thenReturn(true);
-        assertEquals(Optional.empty(), GuildSettingsView.roles(guild).getFirst().problem(), "the bot may mention everyone");
+        assertEquals(Optional.empty(), GuildSettingsView.roles(guild, null).getFirst().problem(), "the bot may mention everyone");
         verify(self, never()).hasPermission(any(GuildChannel.class), eq(Permission.MESSAGE_MENTION_EVERYONE));
+    }
+    /** Audit finding 1: the page lists only channels the person can see, and says why they can't use one or a role. */
+    @Test void thePageShowsOnlyWhatThePersonCanSeeAndUse() {
+        Guild guild = mock(Guild.class);
+        SelfMember self = mock(SelfMember.class);
+        when(guild.getId()).thenReturn(GUILD);
+        when(guild.getSelfMember()).thenReturn(self);
+        TextChannel open = mock(TextChannel.class), readOnly = mock(TextChannel.class), hidden = mock(TextChannel.class);
+        String[] ids = {CH, "200000000000000002", "200000000000000003"};
+        String[] names = {"free-games", "announcements", "mods-only"};
+        var all = List.of(open, readOnly, hidden);
+        for (int i = 0; i < 3; i++) {
+            var c = all.get(i);
+            when(c.getType()).thenReturn(ChannelType.TEXT); when(c.getId()).thenReturn(ids[i]); when(c.getName()).thenReturn(names[i]);
+            when(c.getAsMention()).thenReturn("<#" + ids[i] + ">");
+            when(guild.getGuildChannelById(ids[i])).thenReturn(c);
+            when(self.hasPermission(eq(c), eq(Permission.VIEW_CHANNEL), eq(Permission.MESSAGE_SEND), eq(Permission.MESSAGE_EMBED_LINKS))).thenReturn(true);
+        }
+        doReturn(all).when(guild).getChannels();
+        Member viewer = mock(Member.class);
+        when(viewer.hasPermission(open, Permission.VIEW_CHANNEL)).thenReturn(true);
+        when(viewer.hasPermission(open, Permission.MESSAGE_SEND)).thenReturn(true);
+        when(viewer.hasPermission(readOnly, Permission.VIEW_CHANNEL)).thenReturn(true);
+        var channels = GuildSettingsView.channels(guild, viewer);
+        assertEquals(List.of("free-games", "announcements"), channels.stream().map(GuildSettingsView.Channel::name).toList(), "#mods-only is not listed");
+        assertEquals(Optional.empty(), channels.get(0).problem());
+        assertEquals(Optional.of("You need Send Messages in #announcements yourself to choose it."), channels.get(1).problem());
+
+        Role quiet = mock(Role.class);
+        when(quiet.getId()).thenReturn(ROLE); when(quiet.getName()).thenReturn("Quiet"); when(quiet.getGuild()).thenReturn(guild);
+        when(quiet.getAsMention()).thenReturn("<@&" + ROLE + ">");
+        when(guild.getRoleById(ROLE)).thenReturn(quiet);
+        when(guild.getRoles()).thenReturn(List.of(quiet));
+        when(self.hasPermission(Permission.MESSAGE_MENTION_EVERYONE)).thenReturn(true);
+        assertEquals(Optional.of("You can't ping @Quiet yourself, so you can't make it a ping role. Pick a role you can mention."),
+                GuildSettingsView.roles(guild, viewer).getFirst().problem(), "the bot could ping it; the person couldn't");
+        when(viewer.hasPermission(Permission.MESSAGE_MENTION_EVERYONE)).thenReturn(true);
+        assertEquals(Optional.empty(), GuildSettingsView.roles(guild, viewer).getFirst().problem());
     }
 }

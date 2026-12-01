@@ -145,7 +145,7 @@ final class AccountRoutes {
         var checked = access.check(request.sessionUser(), guildId);
         if (checked instanceof GuildAccess.Denied(ApiResponse refused)) return refused;
         var info = ((GuildAccess.Allowed) checked).guild();
-        var settings = discord.settings(guildId);
+        var settings = discord.settings(guildId, request.sessionUser().userId());
         if (settings.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
         return ok(guild(info, settings.get(), changes.apply(guildId)));
     }

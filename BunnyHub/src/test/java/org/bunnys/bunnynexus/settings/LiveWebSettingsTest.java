@@ -44,6 +44,8 @@ class LiveWebSettingsTest {
     final FreebieSystem freebies = mock(FreebieSystem.class);
     final FreebieSubscriptions subscriptions = mock(FreebieSubscriptions.class);
     final DealSystem deals = mock(DealSystem.class);
+    /** The admin making the change; sees, sends and mentions everywhere unless a test says otherwise. */
+    final net.dv8tion.jda.api.entities.Member admin = DealAndDmSettingsTest.admin(ADMIN.userId());
     final List<WebAudit.Change> audited = Collections.synchronizedList(new ArrayList<>());
     final WebAudit.Log audit = new WebAudit.Log() {
         @Override public void record(String guildId, WebAudit.Change change) { audited.add(change); }
@@ -53,8 +55,8 @@ class LiveWebSettingsTest {
     final AtomicInteger version = new AtomicInteger();
 
     LiveWebSettings settings() {
-        return new LiveWebSettings(id -> id.equals(GUILD) ? guild : null, g -> Optional.of(snapshot()), () -> Optional.of(freebies),
-                () -> Optional.of(deals), audit, Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC));
+        return new LiveWebSettings(id -> id.equals(GUILD) ? guild : null, (g, user) -> Optional.of(admin), (g, m) -> Optional.of(snapshot()),
+                () -> Optional.of(freebies), () -> Optional.of(deals), audit, Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC));
     }
 
     GuildSettingsView.Snapshot snapshot() {
@@ -163,11 +165,77 @@ class LiveWebSettingsTest {
     }
 
     @Test void startingSystemsOrAnUnknownServerAreUnavailable() {
-        var starting = new LiveWebSettings(id -> guild, g -> Optional.empty(), Optional::empty, Optional::empty, audit, Clock.systemUTC());
+        var starting = new LiveWebSettings(id -> guild, (g, u) -> Optional.of(admin), (g, m) -> Optional.empty(), Optional::empty, Optional::empty, audit, Clock.systemUTC());
         assertInstanceOf(WebSettings.Unavailable.class, starting.saveSection(GUILD, v(0), ADMIN, change(CHANNEL, ROLE)));
         assertInstanceOf(WebSettings.Unavailable.class, settings().saveSection("100000000000000002", v(0), ADMIN, change(CHANNEL, ROLE)));
-        var noDeals = new LiveWebSettings(id -> guild, g -> Optional.of(snapshot()), () -> Optional.of(freebies), Optional::empty, audit, Clock.systemUTC());
+        var noDeals = new LiveWebSettings(id -> guild, (g, u) -> Optional.of(admin), (g, m) -> Optional.of(snapshot()), () -> Optional.of(freebies), Optional::empty, audit, Clock.systemUTC());
+        var noMember = new LiveWebSettings(id -> guild, (g, u) -> Optional.empty(), (g, m) -> Optional.of(snapshot()), () -> Optional.of(freebies), Optional::empty, audit, Clock.systemUTC());
+        assertEquals(LiveWebSettings.NO_ANSWER, assertInstanceOf(WebSettings.Unavailable.class, noMember.saveSection(GUILD, v(0), ADMIN, change(CHANNEL, ROLE))).message());
         assertInstanceOf(WebSettings.Unavailable.class, noDeals.turnOffDealsBoard(GUILD, v(0), ADMIN));
         assertTrue(audited.isEmpty());
+    }
+    // ---- audit findings 1, 4 and 12 ----
+
+    @Test void aChannelOrRoleTheAdminCantUseIsRefusedAsInDiscord() {
+        var s = settings();
+        when(admin.hasPermission(channel, Permission.VIEW_CHANNEL)).thenReturn(false);
+        assertEquals(GuildFreebieSettings.NO_SUCH_CHANNEL, refusal(s.saveSection(GUILD, v(0), ADMIN, change(CHANNEL, null))),
+                "a channel hidden from the admin: the same answer as one that doesn't exist");
+        assertEquals(GuildFreebieSettings.NO_SUCH_CHANNEL, refusal(s.postRolePicker(GUILD, v(0), ADMIN, CHANNEL)));
+        when(admin.hasPermission(channel, Permission.VIEW_CHANNEL)).thenReturn(true);
+        when(admin.hasPermission(channel, Permission.MESSAGE_SEND)).thenReturn(false);
+        assertEquals("You need Send Messages in #staff yourself to choose it.", refusal(s.saveSection(GUILD, v(0), ADMIN, change(CHANNEL, null))));
+        when(admin.hasPermission(channel, Permission.MESSAGE_SEND)).thenReturn(true);
+        when(role.isMentionable()).thenReturn(false);
+        when(role.getAsMention()).thenReturn("<@&" + ROLE + ">");
+        when(role.getName()).thenReturn("Quiet");
+        when(guild.getRoleById(ROLE)).thenReturn(role);
+        when(self.hasPermission(any(GuildChannel.class), eq(Permission.MESSAGE_MENTION_EVERYONE))).thenReturn(true);
+        when(admin.hasPermission(any(GuildChannel.class), eq(Permission.MESSAGE_MENTION_EVERYONE))).thenReturn(false);
+        assertEquals("You can't ping @Quiet yourself, so you can't make it a ping role. Pick a role you can mention.",
+                refusal(s.saveSection(GUILD, v(0), ADMIN, change(CHANNEL, ROLE))), "the bot could ping it, the admin couldn't");
+        verify(subscriptions, never()).setSection(anyString(), any(), anyString(), any(), any(), anyBoolean(), any(), any(), anyString(), any());
+        assertTrue(audited.isEmpty());
+    }
+
+    @Test void aNoOpIsDoneButNotAudited() {
+        when(subscriptions.clearSection(GUILD, FreebieSection.MAJOR_PC)).thenReturn(0L);
+        var done = assertInstanceOf(WebSettings.Done.class, settings().turnOffSection(GUILD, v(0), ADMIN, FreebieSection.MAJOR_PC));
+        assertEquals("Major PC launchers was already off.", done.summary());
+        assertTrue(audited.isEmpty(), "nothing changed, so nothing pushes real changes out of the last 10");
+        when(subscriptions.clearSection(GUILD, FreebieSection.MAJOR_PC)).thenReturn(2L);
+        settings().turnOffSection(GUILD, v(0), ADMIN, FreebieSection.MAJOR_PC);
+        assertEquals(1, audited.size());
+    }
+
+    @Test void discordFailingPartwayReportsWhatWasMadeAndAuditsIt() {
+        var made = mock(TextChannel.class);
+        when(made.getId()).thenReturn("200000000000000077");
+        when(made.getName()).thenReturn("free-games");
+        List<GuildChannel> channels = new ArrayList<>();
+        when(guild.getChannels()).thenAnswer(a -> List.copyOf(channels));
+        when(guild.getRoles()).thenReturn(List.of());
+        doAnswer(a -> {
+            channels.add(made);                       // Discord made the channel, then stopped answering
+            throw new net.dv8tion.jda.api.exceptions.HttpException("Discord stopped answering");
+        }).when(subscriptions).setSection(anyString(), any(), anyString(), any(), any(), anyBoolean(), any(), any(), anyString(), any());
+        var failed = assertInstanceOf(WebSettings.DiscordFailed.class, settings().saveSection(GUILD, v(0), ADMIN, change(CHANNEL, ROLE)));
+        assertTrue(failed.message().contains("Created so far: #free-games"), failed.message());
+        assertTrue(failed.current().isPresent(), "the settings now come back");
+        assertEquals(1, audited.size());
+        assertEquals("free-games.save.partial", audited.getFirst().action());
+
+        audited.clear();
+        channels.clear();
+        doThrow(new net.dv8tion.jda.api.exceptions.HttpException("down"))
+                .when(subscriptions).setSection(anyString(), any(), anyString(), any(), any(), anyBoolean(), any(), any(), anyString(), any());
+        var nothing = assertInstanceOf(WebSettings.DiscordFailed.class, settings().saveSection(GUILD, v(0), ADMIN, change(CHANNEL, ROLE)));
+        assertTrue(nothing.message().contains("Nothing new was created"), nothing.message());
+        assertTrue(audited.isEmpty(), "nothing made, nothing saved: nothing to audit");
+
+        doThrow(new IllegalStateException("a bug of ours"))
+                .when(subscriptions).setSection(anyString(), any(), anyString(), any(), any(), anyBoolean(), any(), any(), anyString(), any());
+        assertThrows(IllegalStateException.class, () -> settings().saveSection(GUILD, v(0), ADMIN, change(CHANNEL, ROLE)),
+                "our own bugs stay 500s, not \"Discord stopped answering\"");
     }
 }

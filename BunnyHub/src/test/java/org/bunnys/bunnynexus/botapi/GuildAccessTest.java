@@ -27,7 +27,7 @@ class GuildAccessTest {
     static WebSessions.Session session(String... guilds) {
         return new WebSessions.Session("h".repeat(64), USER, "Bunny", Optional.empty(),
                 Arrays.stream(guilds).map(g -> new WebSessions.GuildRef(g, "S", Optional.empty(), false)).toList(),
-                Instant.EPOCH, Instant.EPOCH, Instant.MAX);
+                Instant.EPOCH, Instant.EPOCH, Instant.MAX, Instant.EPOCH);
     }
 
     static final class Fake implements DiscordView {

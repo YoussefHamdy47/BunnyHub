@@ -206,6 +206,9 @@ class FreebieExistingSetupTest {
         when(guild.getPublicRole()).thenReturn(everyone);
         when(guild.getChannels(true)).thenReturn(List.of());
         when(actor.getId()).thenReturn("42");
+        // The admin can see and post in the channels picked for reuse (audit finding 1 checks this per channel).
+        when(actor.hasPermission(org.mockito.ArgumentMatchers.any(net.dv8tion.jda.api.entities.channel.middleman.GuildChannel.class),
+                org.mockito.ArgumentMatchers.any(net.dv8tion.jda.api.Permission[].class))).thenReturn(true);
         when(actor.hasPermission(org.mockito.ArgumentMatchers.any(net.dv8tion.jda.api.Permission[].class))).thenReturn(true);
         when(self.hasPermission(org.mockito.ArgumentMatchers.any(net.dv8tion.jda.api.Permission[].class))).thenReturn(true);
         when(self.hasPermission(org.mockito.ArgumentMatchers.<Collection<net.dv8tion.jda.api.Permission>>any())).thenReturn(true);
@@ -243,8 +246,7 @@ class FreebieExistingSetupTest {
 
         var sections = EnumSet.of(FreebieSection.MAJOR_PC);
         var found = FreebieExistingSetup.scan(guild, sections, false);
-        String notice = FreebieAutoSetup.run(guild, actor, sections, false, subscriptions, found);
-        verify(pickers).posted(eq(GUILD), any(), eq("900"), any());
+        String notice = FreebieAutoSetup.run(guild, actor, sections, false, subscriptions, found);        verify(pickers).posted(eq(GUILD), any(), eq("900"), any());
 
         assertTrue(notice.startsWith("✅"), notice);
         var remaining = EnumSet.copyOf(FreebieSection.MAJOR_PC.stores());

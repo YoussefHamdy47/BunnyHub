@@ -1,0 +1,195 @@
+{
+  "error" : "discord_unavailable",
+  "message" : "Discord stopped answering partway. Created so far: #free-games, @Free Games: Major PC; no settings were changed. Try again in a moment: what exists now is reused.",
+  "guild" : {
+    "id" : "100000000000000001",
+    "name" : "Test Server",
+    "icon" : "https://cdn.discordapp.com/icons/100000000000000001/fedcba9876543210fedcba9876543210.png",
+    "v" : "3b485c7675c58139e1d5e1cc8641c7ab",
+    "sections" : [ {
+      "id" : "major-pc",
+      "name" : "Major PC launchers",
+      "on" : true,
+      "channelId" : "200000000000000001",
+      "roleId" : "400000000000000001",
+      "reminderHours" : 6,
+      "reminderPing" : true,
+      "launchers" : [ {
+        "id" : "epic",
+        "name" : "Epic Games Store",
+        "on" : true,
+        "channelId" : "200000000000000001",
+        "roleId" : "400000000000000001"
+      }, {
+        "id" : "steam",
+        "name" : "Steam",
+        "on" : true,
+        "channelId" : "200000000000000001",
+        "roleId" : "400000000000000001"
+      }, {
+        "id" : "gog",
+        "name" : "GOG",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "ubisoft",
+        "name" : "Ubisoft Connect",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "ea",
+        "name" : "EA app",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "battlenet",
+        "name" : "Battle.net",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      } ]
+    }, {
+      "id" : "other-pc",
+      "name" : "Indie & other PC",
+      "on" : true,
+      "channelId" : "200000000000000001",
+      "roleId" : null,
+      "reminderHours" : 0,
+      "reminderPing" : false,
+      "launchers" : [ {
+        "id" : "itchio",
+        "name" : "itch.io",
+        "on" : true,
+        "channelId" : "200000000000000001",
+        "roleId" : null
+      }, {
+        "id" : "drm-free",
+        "name" : "DRM-Free / other PC",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "other",
+        "name" : "Other",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      } ]
+    }, {
+      "id" : "console",
+      "name" : "Console",
+      "on" : false,
+      "channelId" : null,
+      "roleId" : null,
+      "reminderHours" : 0,
+      "reminderPing" : false,
+      "launchers" : [ {
+        "id" : "playstation",
+        "name" : "PlayStation",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "xbox",
+        "name" : "Xbox",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "switch",
+        "name" : "Nintendo Switch",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "psplus",
+        "name" : "PS Plus monthly games",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "gamepass",
+        "name" : "Xbox Game Pass & Free Play Days",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "console-items",
+        "name" : "Console in-game items",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      } ]
+    }, {
+      "id" : "mobile",
+      "name" : "Mobile",
+      "on" : false,
+      "channelId" : null,
+      "roleId" : null,
+      "reminderHours" : 0,
+      "reminderPing" : false,
+      "launchers" : [ {
+        "id" : "android",
+        "name" : "Android",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      }, {
+        "id" : "ios",
+        "name" : "iOS",
+        "on" : false,
+        "channelId" : null,
+        "roleId" : null
+      } ]
+    } ],
+    "rolePicker" : {
+      "channelId" : "200000000000000001"
+    },
+    "dealsBoard" : {
+      "on" : true,
+      "channelId" : "200000000000000003",
+      "style" : "posts",
+      "roleId" : null,
+      "pingStores" : [ "steam" ],
+      "pingEveryHours" : 24
+    },
+    "channels" : [ {
+      "id" : "200000000000000001",
+      "name" : "free-games",
+      "announcement" : false,
+      "canPost" : true,
+      "reason" : null
+    }, {
+      "id" : "200000000000000002",
+      "name" : "announcements",
+      "announcement" : true,
+      "canPost" : false,
+      "reason" : "I need View Channel, Send Messages and Embed Links in #announcements."
+    } ],
+    "roles" : [ {
+      "id" : "400000000000000001",
+      "name" : "Free Games",
+      "color" : 5793266,
+      "pickable" : true,
+      "canPing" : true,
+      "reason" : null
+    }, {
+      "id" : "400000000000000002",
+      "name" : "Quiet",
+      "color" : 0,
+      "pickable" : false,
+      "canPing" : false,
+      "reason" : "@Quiet can't be pinged by me. Make it mentionable in Server Settings → Roles."
+    } ],
+    "changes" : [ {
+      "at" : "2026-12-01T10:00:00Z",
+      "userId" : "300000000000000001",
+      "name" : "Bunny Owner",
+      "action" : "free-games.save",
+      "summary" : "Major PC now posts Epic Games Store, Steam in #free-games, pinging @Free Games."
+    } ]
+  }
+}

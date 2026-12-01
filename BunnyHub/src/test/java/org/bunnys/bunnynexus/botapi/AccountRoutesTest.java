@@ -55,7 +55,7 @@ class AccountRoutesTest {
                 List.of(new WebSessions.GuildRef(OWNED, "Test Server", Optional.of("fedcba9876543210fedcba9876543210"), true),
                         new WebSessions.GuildRef(NO_MANAGE, "No Manage Server", Optional.empty(), false),
                         new WebSessions.GuildRef(NOT_ADDED, "Bot Not Added", Optional.empty(), false)),
-                NOW.minus(Duration.ofHours(1)), NOW.minus(Duration.ofMinutes(5)), NOW.plus(Duration.ofDays(3)));
+                NOW.minus(Duration.ofHours(1)), NOW.minus(Duration.ofMinutes(5)), NOW.plus(Duration.ofDays(3)), NOW.minus(Duration.ofMinutes(5)));
     }
 
     AccountRoutesTest() {
@@ -94,7 +94,7 @@ class AccountRoutesTest {
             memberCalls.incrementAndGet();
             return members.getOrDefault(guildId + "|" + userId, MemberCheck.NOT_MEMBER);
         }
-        @Override public Optional<GuildSettingsView.Snapshot> settings(String guildId) { return guildId.equals(OWNED) ? Optional.of(snapshot()) : Optional.empty(); }
+        @Override public Optional<GuildSettingsView.Snapshot> settings(String guildId, String userId) { return guildId.equals(OWNED) ? Optional.of(snapshot()) : Optional.empty(); }
     }
 
     Pipeline pipeline() {

@@ -30,6 +30,7 @@ class GuildFreebieSettingsTest {
 
     final Guild guild = mock(Guild.class);
     final net.dv8tion.jda.api.entities.SelfMember self = mock(net.dv8tion.jda.api.entities.SelfMember.class);
+    final Member admin = DealAndDmSettingsTest.admin(ACTOR);
     final TextChannel channel = mock(TextChannel.class);
     final Role role = mock(Role.class);
     final FreebieSubscriptions subscriptions = mock(FreebieSubscriptions.class);
@@ -94,7 +95,7 @@ class GuildFreebieSettingsTest {
     // ---- a section ----
 
     GuildFreebieSettings.SectionResult save(Set<FreebieStore> stores, StandardGuildMessageChannel where, Optional<Role> ping, Integer reminder, Boolean reminderPing) {
-        return GuildFreebieSettings.saveSection(guild, FreebieSection.MAJOR_PC, where, ping, stores, false, reminder, reminderPing, ACTOR, subscriptions);
+        return GuildFreebieSettings.saveSection(guild, FreebieSection.MAJOR_PC, where, ping, stores, false, reminder, reminderPing, admin, subscriptions);
     }
 
     @Test void aSectionSavesWithTheDashboardsWording() {
@@ -144,14 +145,14 @@ class GuildFreebieSettingsTest {
         when(guild.getChannelById(StandardGuildMessageChannel.class, CHANNEL)).thenReturn(channel);
         when(subscriptions.setStoreRole(eq(GUILD), eq(FreebieStore.EPIC), any(), eq(ACTOR), any())).thenReturn(1L);
         assertEquals("**Epic Games Store** now pings <@&" + ROLE + ">.",
-                GuildFreebieSettings.setLauncherPing(guild, FreebieStore.EPIC, Optional.of(role), ACTOR, subscriptions).text());
+                GuildFreebieSettings.setLauncherPing(guild, FreebieStore.EPIC, Optional.of(role), admin, subscriptions).text());
         when(role.isPublicRole()).thenReturn(true);
-        var refused = GuildFreebieSettings.setLauncherPing(guild, FreebieStore.EPIC, Optional.of(role), ACTOR, subscriptions);
+        var refused = GuildFreebieSettings.setLauncherPing(guild, FreebieStore.EPIC, Optional.of(role), admin, subscriptions);
         assertEquals(new SettingResult.Refused("Pick a specific role; @everyone pings are not allowed."), refused);
         verify(subscriptions, times(1)).setStoreRole(any(), any(), any(), any(), any());
         when(subscriptions.setStoreRole(any(), any(), any(), any(), any())).thenReturn(0L);
         assertEquals(new SettingResult.Saved("**Epic Games Store** isn't on any more, so there was nothing to change.", false),
-                GuildFreebieSettings.setLauncherPing(guild, FreebieStore.EPIC, Optional.empty(), ACTOR, subscriptions));
+                GuildFreebieSettings.setLauncherPing(guild, FreebieStore.EPIC, Optional.empty(), admin, subscriptions));
     }
 
     // ---- role picker ----
@@ -161,6 +162,11 @@ class GuildFreebieSettingsTest {
         assertEquals("⚠️ Posting a role picker needs **Manage Roles**.",
                 GuildFreebieSettings.postRolePicker(guild, actor, channel, subscriptions).notice());
         when(actor.hasPermission(Permission.MANAGE_ROLES)).thenReturn(true);
+        assertEquals("⚠️ Pick a text or announcement channel in this server.", GuildFreebieSettings.postRolePicker(guild, actor, channel, subscriptions).notice(),
+                "a channel the admin can't see is refused as if it didn't exist");
+        when(actor.hasPermission(any(net.dv8tion.jda.api.entities.channel.middleman.GuildChannel.class), eq(Permission.VIEW_CHANNEL))).thenReturn(true);
+        assertTrue(GuildFreebieSettings.postRolePicker(guild, actor, channel, subscriptions).notice().startsWith("⚠️ You need **Send Messages** in "));
+        when(actor.hasPermission(any(net.dv8tion.jda.api.entities.channel.middleman.GuildChannel.class), eq(Permission.MESSAGE_SEND))).thenReturn(true);
         when(subscriptions.forGuild(GUILD)).thenReturn(List.of());
         assertTrue(GuildFreebieSettings.postRolePicker(guild, actor, channel, subscriptions).notice()
                 .startsWith("⚠️ No section pings a role members can safely pick."));

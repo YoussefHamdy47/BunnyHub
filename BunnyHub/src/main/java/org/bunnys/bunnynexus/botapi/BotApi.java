@@ -80,7 +80,13 @@ public final class BotApi {
         // Phase 3c: the writes (sections 4.1, 5.4, 7.5 and 7.6), page counts (6.4) and the data page (12.2).
         var auditDocs = db.getCollection(WebAudit.COLLECTION);
         WebAudit.ensureIndexes(auditDocs);
-        var webSettings = LiveWebSettings.of(client::getJDA, WebAudit.mongo(auditDocs), clock);
+        // Writes act as the member the live access check found (audit finding 1); a miss asks Discord once more.
+        var webSettings = LiveWebSettings.of(client::getJDA, (guildId, userId) -> {
+            var found = discord.checkedMember(guildId, userId);
+            if (found.isPresent()) return found;
+            discord.member(guildId, userId);
+            return discord.checkedMember(guildId, userId);
+        }, WebAudit.mongo(auditDocs), clock);
         var personal = PersonalSettings.live(client::getJDA);
         var access = new GuildAccess(discord, clock);
         new AccountRoutes(logins, sessions, discord, access, personal::status, webSettings::recent).register(router);
@@ -120,7 +126,13 @@ public final class BotApi {
         return new BotApi(server, pipeline, scheduler, details, () -> flushStats(stats, statsSink));
     }
 
+    /** Audit finding 3: how long shutdown waits for running changes. */
+    static final Duration DRAIN_FOR = Duration.ofSeconds(10);
+
     public void stop() {
+        // No new changes, and the running ones finish before the server and handler threads go away.
+        int left = pipeline.drain(DRAIN_FOR);
+        if (left > 0) BunnyLog.warning("[BotApi] Shutting down with " + left + " change(s) still running after " + DRAIN_FOR.toSeconds() + " s.");
         server.stop();
         pipeline.close();
         scheduler.shutdownNow();

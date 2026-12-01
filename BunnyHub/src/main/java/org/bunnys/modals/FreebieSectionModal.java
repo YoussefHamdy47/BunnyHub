@@ -54,7 +54,7 @@ public class FreebieSectionModal extends BunnyModal {
                 .noneMatch(s -> s.channelId().equals(channel.getId()) && s.store().section() == section);
         boolean keepPings = args.length == 4 && role.isEmpty();
         var result = org.bunnys.bunnynexus.settings.GuildFreebieSettings.saveSection(guild, section, channel, role, stores, keepPings,
-                reminder, reminderPing, event.getUser().getId(), subscriptions);
+                reminder, reminderPing, event.getMember(), subscriptions);
         String notice = result.result().notice();
         boolean posted = result.channelId().isPresent() && post.resolve(fresh);
         // Only queued here; the sends run on the freebie sender at catch-up priority.
