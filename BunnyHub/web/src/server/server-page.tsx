@@ -96,7 +96,7 @@ export async function serverPage(params: Promise<{ guildId: string }>, tab: Tab,
             </ul>
           </nav>
         </div>
-        <div className="min-w-0">
+        <div id="server-body" className="min-w-0">
           <h1 className="heading mb-6 text-5xl">{TABS.find((t) => t.path === tab)?.label}</h1>
           <SettingsProvider initial={guild} csrf={csrfToken(key, w.token)} userId={w.session.user.id} paused={writeState().paused()} path={path}>
             {body(guild)}
@@ -125,7 +125,7 @@ function Later() {
           My Servers
         </LinkButton>
       </div>
-      <Restarting />
+      <Restarting again />
     </DashPage>
   );
 }

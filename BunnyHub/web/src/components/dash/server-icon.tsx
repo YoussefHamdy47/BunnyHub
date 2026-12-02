@@ -39,7 +39,8 @@ export function ServerIcon({ name, icon, className }: { name: string; icon: stri
     <span ref={box} className={cn("server-icon relative grid shrink-0 place-items-center", className)} aria-hidden>
       <span className="server-glow absolute -inset-5 rounded-full" />
       <span className="server-face relative grid size-full place-items-center overflow-hidden rounded-[28%] bg-surface-2 font-cond text-4xl font-bold">
-        {icon ? <Img src={sizedIcon(icon, 256)} alt="" width={96} height={96} className="size-full object-cover" /> : (Array.from(name.trim())[0] ?? "?").toUpperCase()}
+        {icon && <Img src={sizedIcon(icon, 256)} alt="" width={96} height={96} className="size-full object-cover" />}
+        <span className={icon ? "icon-failed" : undefined}>{(Array.from(name.trim())[0] ?? "?").toUpperCase()}</span>
       </span>
     </span>
   );

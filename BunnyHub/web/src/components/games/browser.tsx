@@ -63,7 +63,7 @@ function Browser<T>({ items, store, sorts, id, card, noun }: { items: T[]; store
     <>
       <div className="sticky top-16 z-30 -mx-4 mb-6 bg-background/80 px-4 backdrop-blur-xl sm:-mx-6 sm:px-6">
         <div className="flex items-center gap-3 border-b py-3">
-          <div className="scroll-row flex flex-1 gap-2 overflow-x-auto py-1 pb-2" role="group" aria-label="Filter by store">
+          <div className="scroll-row -mt-2.5 flex flex-1 gap-2 overflow-x-auto pt-3.5 pb-2" role="group" aria-label="Filter by store">
             <Chip on={chosen === null} onClick={() => setChosen(null)}>
               All <span className="opacity-60">{items.length}</span>
             </Chip>

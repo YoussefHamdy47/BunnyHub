@@ -15,7 +15,7 @@ export default async function MyAlerts() {
   return (
     <DashPage title="My Alerts" note="Free games BunnyNexus sends you in a DM.">
       {!r || !r.ok ? (
-        <Restarting />
+        <Restarting again />
       ) : (
         <DashPanel>
           <dl className="text-lg">

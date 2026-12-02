@@ -49,6 +49,15 @@ const ART = {
   ),
 } as const;
 
+/** The rabbit on its own, for a list with nothing in it. */
+export function Rabbit({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {ART.rabbit}
+    </svg>
+  );
+}
+
 /** Where each sits (edges first, a few between the cards), its tilt and size. Phones keep the ones without `wide`. */
 const SPOTS: { art: keyof typeof ART; at: string; wide?: boolean }[] = [
   { art: "controller", at: "top-24 left-[3%] size-20 -rotate-12 max-md:top-17 max-md:size-10" },

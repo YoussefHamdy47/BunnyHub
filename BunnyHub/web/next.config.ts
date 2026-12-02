@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 import { DISCORD_EMOJI, DISCORD_IMAGES, MEDIA_HOSTS } from "./src/lib/media";
-import { STATIC_SECURITY_HEADERS } from "./src/lib/security-headers";
+import { OFFLINE_CSP, STATIC_SECURITY_HEADERS } from "./src/lib/security-headers";
+
+/** A browser must always ask for the newest service worker and offline page. HSTS comes from the proxy. */
+const OFFLINE_FILES = [{ key: "Cache-Control", value: "no-cache" }];
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -26,7 +29,11 @@ const nextConfig: NextConfig = {
   },
   // Headers that every response gets, static files included. The CSP is per request (src/proxy.ts).
   async headers() {
-    return [{ source: "/:path*", headers: STATIC_SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: STATIC_SECURITY_HEADERS },
+      ...["/sw.js", "/offline.html", "/offline.css", "/offline.js"].map((source) => ({ source, headers: OFFLINE_FILES })),
+      { source: "/offline.html", headers: [{ key: "Content-Security-Policy", value: OFFLINE_CSP }] },
+    ];
   },
   turbopack: {
     rules: {

@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Barlow, Barlow_Condensed } from "next/font/google";
 import { headers } from "next/headers";
 import { Footer } from "@/components/site/footer";
+import { Images } from "@/components/site/images";
+import { Offline } from "@/components/site/offline";
 import { HeaderShell } from "@/components/site/header-shell";
+import { PageLoading } from "@/components/site/page-loading";
 import { hostConfig } from "@/lib/hosts";
 import { NAV, SITE } from "@/lib/site";
 import { serverEnv } from "@/server/env";
@@ -61,6 +64,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <main id="main" className="flex-1">
           {children}
         </main>
+        <PageLoading hosts={[publicUrl.origin, dashboardUrl.origin]} />
+        <Images />
+        <Offline />
         <Footer home={to("/")} aboutUrl={to("/about")} inviteUrl={env.inviteUrl} supportUrl={env.supportUrl} voteUrl={env.voteUrl} />
       </body>
     </html>

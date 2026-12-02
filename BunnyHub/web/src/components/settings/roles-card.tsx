@@ -22,7 +22,7 @@ export function RolesCard() {
           </p>
         )}
         <div className="mt-6 grid gap-6 sm:grid-cols-2">
-          <Roles title="Roles it offers" roles={offered} none="None yet. Give a free-games section a ping role first." />
+          <Roles title="Roles it offers" roles={offered} none="No ping roles are set. Give a free-games section a ping role, and it shows here." />
           {left.length > 0 && <Roles title="Left out" roles={left} note="These roles give permissions, or are above BunnyNexus’s own role." />}
         </div>
         <fieldset disabled={off} className="mt-6 max-w-md min-w-0">

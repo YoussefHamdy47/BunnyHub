@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { save } from "@/app/dashboard/[guildId]/actions";
 import { Restarting } from "@/components/site/restarting";
+import { isOffline } from "@/lib/online";
 import { partsOf, same, savedForm, withoutPost, type Form } from "@/lib/settings";
 import type { Change, Outcome } from "@/lib/write-input";
 import type { Guild } from "@/server/bot-api/schemas";
@@ -12,7 +13,7 @@ import type { Guild } from "@/server/bot-api/schemas";
  * is shown as saved until the bot's answer says so, one change runs at a time, and nothing is ever sent twice.
  */
 export type Parts = ReturnType<typeof partsOf>;
-export type Notice = { tone: "good" | "bad" | "info"; text: string; action?: "login" | "check" | "continue"; parts?: Parts };
+export type Notice = { tone: "good" | "bad" | "info"; text: string; action?: "login" | "check" | "continue" | "reload"; parts?: Parts };
 type Entry = { draft: Form; base: Form };
 
 type Ctx = {
@@ -28,12 +29,17 @@ type Ctx = {
   tell: (key: string, notice: Notice | null) => void;
   login: () => void;
   check: (key: string) => Promise<void>;
+  reload: () => void;
 };
 
 const Settings = createContext<Ctx | null>(null);
 
 const POLL_MS = 4_000;
 const POLLS = 3;
+/** Longer than the bot's own limit for a change, so this only ends a wait for a lost answer. */
+const SAVE_MS = 45_000;
+const READ_MS = 12_000;
+const OFFLINE = "You’re offline. Nothing was sent, and what you typed is kept. Save again once you’re back online.";
 const KEPT_MS = 15 * 60_000;
 /** Cards whose typed values are lost by leaving. */
 const TYPED = /^(section|ping|deals)(:|$)/;
@@ -48,16 +54,16 @@ function tryAgainAt(seconds: number): string {
 }
 
 /** What was typed before logging in again, when it is this person's, recent and still fits the forms. */
-function kept(store: string, userId: string, guild: Guild): { key: string | null; drafts: Record<string, Entry> } | null {
+function kept(store: string, userId: string, guild: Guild): { key: string | null; login: boolean; drafts: Record<string, Entry> } | null {
   try {
-    const k = JSON.parse(sessionStorage.getItem(store) ?? "null") as { userId?: unknown; at?: unknown; key?: unknown; drafts?: Record<string, Entry> } | null;
+    const k = JSON.parse(sessionStorage.getItem(store) ?? "null") as { userId?: unknown; at?: unknown; key?: unknown; login?: unknown; drafts?: Record<string, Entry> } | null;
     sessionStorage.removeItem(store);
     if (!k || k.userId !== userId || typeof k.at !== "number" || Date.now() - k.at > KEPT_MS || !k.drafts) return null;
     const fits = Object.entries(k.drafts).filter(([key, e]) => {
       const want = shape(savedForm(guild, key));
       return shape(e?.draft) === want && shape(e?.base) === want;
     });
-    return { key: typeof k.key === "string" ? k.key : null, drafts: Object.fromEntries(fits) };
+    return { key: typeof k.key === "string" ? k.key : null, login: k.login !== false, drafts: Object.fromEntries(fits) };
   } catch {
     return null;
   }
@@ -81,11 +87,16 @@ export function SettingsProvider({ initial, csrf, userId, paused, path, children
   const dirty = Object.entries(drafts).some(([k, e]) => TYPED.test(k) && !same(e.draft, savedForm(guild, k)));
   useEffect(() => {
     if (!dirty) return;
+    const root = document.documentElement;
+    root.dataset.unsaved = "";
     const warn = (e: BeforeUnloadEvent) => {
       if (!leaving.current) e.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      delete root.dataset.unsaved;
+      window.removeEventListener("beforeunload", warn);
+    };
   }, [dirty]);
 
   useEffect(() => {
@@ -110,7 +121,7 @@ export function SettingsProvider({ initial, csrf, userId, paused, path, children
       const k = kept(store, userId, initial);
       if (!k) return;
       setDrafts(k.drafts);
-      if (k.key) setNotices({ [k.key]: { tone: "info", text: "You’re logged in again. Nothing was sent: check it and confirm." } });
+      if (k.key) setNotices({ [k.key]: { tone: "info", text: k.login ? "You’re logged in again. Nothing was sent: check it and confirm." : "What you typed is back. Check the settings before you save." } });
     }, 0);
     return () => clearTimeout(t);
   }, [store, userId, initial]);
@@ -132,20 +143,32 @@ export function SettingsProvider({ initial, csrf, userId, paused, path, children
     [tell],
   );
 
+  const keep = useCallback(
+    (login: boolean) => {
+      try {
+        sessionStorage.setItem(store, JSON.stringify({ userId, at: Date.now(), key: lastAsked.current, login, drafts }));
+      } catch {
+        // Storage blocked: the form can't be kept, the rest still works.
+      }
+      leaving.current = true;
+    },
+    [drafts, store, userId],
+  );
+
+  const reload = useCallback(() => {
+    keep(false);
+    window.location.reload();
+  }, [keep]);
+
   const login = useCallback(() => {
-    try {
-      sessionStorage.setItem(store, JSON.stringify({ userId, at: Date.now(), key: lastAsked.current, drafts }));
-    } catch {
-      // Storage blocked: the form can't be kept, logging in still works.
-    }
-    leaving.current = true;
+    keep(true);
     window.location.assign(new URL(`/auth/login?quiet=1&next=${encodeURIComponent(path)}`, window.location.origin));
-  }, [drafts, path, store, userId]);
+  }, [keep, path]);
 
   /** The real settings, read again. Null when they couldn't be read. */
   const read = useCallback(async (): Promise<Guild | null> => {
     try {
-      const r = await fetch(`/dashboard/${initial.id}/state`, { cache: "no-store", redirect: "error" });
+      const r = await fetch(`/dashboard/${initial.id}/state`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(READ_MS) });
       if (!r.ok) return null;
       const g = (await r.json()) as Guild;
       return g.id === initial.id ? g : null;
@@ -166,7 +189,7 @@ export function SettingsProvider({ initial, csrf, userId, paused, path, children
         setGuild(now);
         if (now.v !== before.v) break;
       }
-      if (!seen) return tell(key, { tone: "bad", text: "The settings couldn’t be read. Nothing was sent again.", action: "check" });
+      if (!seen) return tell(key, { tone: "bad", text: "The settings couldn’t be read; the connection may be bad. Nothing was sent again.", action: "check" });
       if (draft !== undefined && TYPED.test(key) && same(withoutPost(draft), withoutPost(savedForm(seen, key)))) {
         setDrafts((d) => without(d, key));
         return tell(key, { tone: "good", text: "Your change is saved." });
@@ -195,6 +218,7 @@ export function SettingsProvider({ initial, csrf, userId, paused, path, children
   const run = useCallback(
     async (key: string, change: Change) => {
       if (lock.current || locked) return;
+      if (isOffline()) return tell(key, { tone: "bad", text: OFFLINE });
       lock.current = true;
       lastAsked.current = key;
       setBusy(key);
@@ -202,13 +226,18 @@ export function SettingsProvider({ initial, csrf, userId, paused, path, children
       setRestarting(false);
       const mine = drafts[key];
       try {
-        let out: Outcome;
+        let out: Outcome | null;
         try {
-          out = await save({ guildId: guild.id, v: guild.v, csrf, submit: crypto.randomUUID(), change });
+          out = await Promise.race([save({ guildId: guild.id, v: guild.v, csrf, submit: crypto.randomUUID(), change }), wait(SAVE_MS).then(() => null)]);
         } catch {
           out = { kind: "unknown" };
         }
-        switch (out?.kind) {
+        if (!out) {
+          // The request may still be on its way, and a later save would wait behind it: only a reload is safe.
+          setLocked("A save got no answer. Reload the page to see the settings as they are.");
+          return tell(key, { tone: "bad", text: "The connection is too slow or was lost, so this may or may not have been saved. What you typed is kept when you reload.", action: "reload" });
+        }
+        switch (out.kind) {
           case "saved":
             setGuild(out.guild);
             setDrafts((d) => without(d, key));
@@ -251,7 +280,7 @@ export function SettingsProvider({ initial, csrf, userId, paused, path, children
           default:
             tell(key, {
               tone: "info",
-              text: out?.kind === "still_saving" ? "Still saving. The settings will be read again in a few seconds." : "No answer came back, so it may or may not have been saved. Reading the settings again…",
+              text: out.kind === "still_saving" ? "Still saving. The settings will be read again in a few seconds." : "No answer came back, so it may or may not have been saved. Reading the settings again…",
             });
             return await settle(key, guild, mine?.draft, POLLS);
         }
@@ -263,7 +292,7 @@ export function SettingsProvider({ initial, csrf, userId, paused, path, children
     [csrf, drafts, guild, locked, settle, tell],
   );
 
-  const value = useMemo<Ctx>(() => ({ guild, locked, busy, drafts, notices, set, discard, run, tell, login, check }), [guild, locked, busy, drafts, notices, set, discard, run, tell, login, check]);
+  const value = useMemo<Ctx>(() => ({ guild, locked, busy, drafts, notices, set, discard, run, tell, login, check, reload }), [guild, locked, busy, drafts, notices, set, discard, run, tell, login, check, reload]);
   return (
     <Settings.Provider value={value}>
       {locked && (

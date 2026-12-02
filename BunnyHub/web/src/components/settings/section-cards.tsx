@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StoreMark } from "@/components/games/store-mark";
+import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import {
   alertChannels,
@@ -70,6 +71,15 @@ function SectionCard({ section }: { section: Section }) {
   const key = `section:${section.id}`;
   const { guild, saved, value: f, dirty, moved, off, set, run, tell } = useCard<SectionForm>(key);
   const launchers = useRef<HTMLDivElement>(null);
+  // A section that's off is one line until it's opened, here or from a link to it.
+  const [opened, setOpened] = useState(false);
+  const closed = !section.on && !dirty && !opened;
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (window.location.hash === `#${section.id}`) setOpened(true);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [section.id]);
   const name = cleanName(section.name);
   const change = (part: Partial<SectionForm>) => set(key, { ...f, ...part });
   const channels = alertChannels(guild, { section: section.id, channelId: f.channelId });
@@ -86,8 +96,9 @@ function SectionCard({ section }: { section: Section }) {
       id={section.id}
       title={name}
       on={section.on}
+      closed={closed}
       aside={
-        section.on && (
+        section.on ? (
           <TurnOff
             name={name}
             stops="These games and their ending-soon reminders stop posting in this server."
@@ -95,12 +106,19 @@ function SectionCard({ section }: { section: Section }) {
             disabled={off}
             pingsOff={pings && !scattered(section) ? () => void run(key, toChange(section, { ...saved, ping: "none", reminderPing: false, postCurrent: "no" })) : undefined}
             fewer={on.length > 1 ? () => launchers.current?.querySelector("input")?.focus() : undefined}
-            turnOff={() => void run(key, { kind: "section.off", section: section.id as Save["section"] })}
+            turnOff={() => {
+              setOpened(false);
+              void run(key, { kind: "section.off", section: section.id as Save["section"] });
+            }}
           />
+        ) : (
+          <Button variant={closed ? "primary" : "secondary"} size="sm" aria-expanded={!closed} aria-label={`${closed ? "Set up" : "Close"} ${name}`} disabled={dirty} onClick={() => setOpened(closed)}>
+            {closed ? "Set up" : "Close"}
+          </Button>
         )
       }
     >
-      <fieldset disabled={off} className="min-w-0">
+      <fieldset disabled={off} hidden={closed} className="min-w-0">
         <legend className="sr-only">{name} settings</legend>
         <div ref={launchers} className="mb-6" role="group" aria-label={`${name} launchers`}>
           <p className="mb-2 font-semibold">Launchers</p>
@@ -172,7 +190,7 @@ function SectionCard({ section }: { section: Section }) {
           </Field>
         </div>
       </fieldset>
-      {!section.on && !dirty && f.channelId === "" && <p className="mt-5 text-muted-foreground">Pick a channel to turn this on.</p>}
+      {!section.on && !closed && !dirty && f.channelId === "" && <p className="mt-5 text-muted-foreground">Pick a channel to turn this on.</p>}
       <SaveBar cardKey={key} dirty={dirty} moved={moved} differences={differences(sectionFacts(guild, section, f), sectionFacts(guild, section, saved))} saveLabel={section.on ? "Save" : "Turn on"} onSave={save} />
       <Answer cardKey={key} onContinue={save} />
       {section.on && (

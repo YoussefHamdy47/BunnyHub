@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { clientKey } from "./lib/client-ip";
-import { decideHost, hostConfig, type HostConfig } from "./lib/hosts";
+import { decideHost, hostConfig, isOwnFile, methodAllowed, type HostConfig } from "./lib/hosts";
 import { RateLimiter, type LimitClass } from "./lib/rate-limit";
 import { contentSecurityPolicy, HSTS } from "./lib/security-headers";
 import { SESSION_COOKIE, SESSION_TOKEN } from "./lib/session-cookie";
@@ -53,6 +53,15 @@ export function proxy(request: NextRequest) {
   if (decision.kind === "not-found") return notFound();
   if (decision.kind === "redirect") return NextResponse.redirect(decision.location, decision.status);
 
+  if (!methodAllowed(request.method, decision.area, pathname)) {
+    return new NextResponse("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  if (isOwnFile(pathname)) {
+    const file = NextResponse.next();
+    if (process.env.NODE_ENV === "production") file.headers.set("Strict-Transport-Security", HSTS);
+    return file;
+  }
+
   const key = clientKey(request.headers, process.env.TRUST_CLOUDFLARE === "true");
   for (const cls of limitClass(pathname)) {
     const d = limiter.take(cls, cls === "auth-global" ? "all" : cls.startsWith("dash") ? sessionKey(request, key) : key);
@@ -74,5 +83,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|flags/|theme.js).*)"],
+  // Skips Next's own files only. Ours pass too, so nothing that looks like one of them gets around the checks above.
+  matcher: ["/((?!_next/static/|_next/image$).*)"],
 };

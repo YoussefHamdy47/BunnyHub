@@ -18,10 +18,10 @@ type Guild = GuildListT["guilds"][number];
 
 export default async function MyServers() {
   const w = await requireLogin("/dashboard");
-  if (w.kind === "restarting") return <Page>{<Restarting />}</Page>;
+  if (w.kind === "restarting") return <Page>{<Restarting again />}</Page>;
   const r = await botApi().call({ path: "/guilds", session: w.token, schema: GuildList });
   if (!r.ok && r.failure.kind === "api" && r.failure.error.error === "no_session") redirect("/auth/login");
-  if (!r.ok) return <Page>{<Restarting />}</Page>;
+  if (!r.ok) return <Page>{<Restarting again />}</Page>;
   const servers = sortServers(r.data.guilds);
   return (
     <Page>

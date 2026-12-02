@@ -17,18 +17,30 @@ export function GameArt({ title, art, horror = false, sizes, className, priority
   const url = art && isMediaUrl(art.url) ? art.url : null;
   const load = { loading: priority ? ("eager" as const) : ("lazy" as const), fetchPriority: priority ? ("high" as const) : ("auto" as const) };
   const picture = !url ? (
-    <div className="absolute inset-0 flex items-end bg-surface-2 p-4" role="img" aria-label={title}>
-      <span className="font-cond line-clamp-2 text-2xl leading-none font-bold text-muted-foreground">{title}</span>
-    </div>
+    <Plain title={title} />
   ) : art!.sharp ? (
     <Img src={url} alt={title} fill sizes={sizes} quality={large ? 85 : 75} {...load} className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
   ) : (
     <>
-      <Img src={url} alt="" fill sizes="64px" loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover blur-xl brightness-75" />
+      <Img src={url} alt="" data-backdrop="" fill sizes="64px" loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover blur-xl brightness-75" />
       <div className="absolute inset-x-[12%] inset-y-[11%]">
         <Img src={url} alt={title} fill sizes={sizes} {...load} className="h-full w-full object-contain drop-shadow-lg" />
       </div>
     </>
   );
-  return <div className={cn("relative overflow-hidden bg-surface-2", className)}>{horror && url ? <Spoiler label={title}>{picture}</Spoiler> : picture}</div>;
+  return (
+    <div className={cn("relative overflow-hidden bg-surface-2", url && "art", className)}>
+      {horror && url ? <Spoiler label={title}>{picture}</Spoiler> : picture}
+      {url && <Plain title={title} className="art-failed" />}
+    </div>
+  );
+}
+
+/** Instead of a picture: there is none, or it couldn't be loaded. */
+function Plain({ title, className }: { title: string; className?: string }) {
+  return (
+    <div className={cn("absolute inset-0 flex items-end bg-surface-2 p-4", className)} role="img" aria-label={title}>
+      <span className="font-cond line-clamp-2 text-2xl leading-none font-bold text-muted-foreground">{title}</span>
+    </div>
+  );
 }

@@ -15,7 +15,20 @@ const DASHBOARD_PATHS = /^\/(auth|dashboard|account)(\/|$)/;
 /** Served on any host: the health check (Railway calls it on its own hostname). */
 const ANY_HOST_PATHS = new Set(["/healthz"]);
 /** Next's own files: served on both hosts (each host's pages need them). */
-const FRAMEWORK_PATHS = /^\/(_next\/|icon\.png$|favicon\.ico$|brand\/|flags\/|theme\.js$)/;
+const FRAMEWORK_PATHS = /^\/(_next\/|icon\.png$|favicon\.ico$|brand\/|flags\/|(theme|sw|offline)\.js$|offline\.(html|css)$)/;
+/** Our own files: a page loads many of them, so they take no rate limit and keep their own headers. */
+const FILE_PATHS = /^\/(icon\.png|favicon\.ico|(theme|sw|offline)\.js|offline\.(html|css)|(brand|flags)\/[\w./-]+\.(png|webp|svg))$/;
+
+export const isOwnFile = (pathname: string): boolean => FILE_PATHS.test(pathname);
+
+/**
+ * Only dashboard paths take anything but reads. Next runs a Server Action posted to any page it would render, its
+ * not-found page included, so without this a save could be posted to any path on either host.
+ */
+export function methodAllowed(method: string, area: "public" | "dashboard" | "any", pathname: string): boolean {
+  if (method === "GET" || method === "HEAD") return true;
+  return method === "POST" && area === "dashboard" && DASHBOARD_PATHS.test(pathname);
+}
 
 function checkedUrl(name: string, value: string | undefined): URL {
   if (!value) throw new Error(`${name} is not set`);

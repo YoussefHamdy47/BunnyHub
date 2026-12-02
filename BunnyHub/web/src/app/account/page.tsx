@@ -17,7 +17,7 @@ export default async function Account() {
   return (
     <DashPage title="Account" note="What BunnyNexus stores about you.">
       {!r || !r.ok || w.kind !== "in" ? (
-        <Restarting />
+        <Restarting again />
       ) : (
         <>
           <DashPanel>

@@ -185,6 +185,22 @@
       0 0 0 0 var(--edge),
       0 1px 2px rgb(0 0 0 / 0.2);
   }
+  /* A bunny hop: when the pointer arrives, when a press is let go, and when the keyboard lands on it. */
+  .key:is(:hover, :focus-visible):not(:active, :disabled, [aria-busy="true"]),
+  .server-card:is(:hover, :focus-visible):not(:active) .card-key {
+    transform-origin: 50% 100%;
+    animation: hop 560ms cubic-bezier(0.3, 0.6, 0.4, 1);
+  }
+  /* Keeps the pointer over the key only while it's in the air, so it never covers what's under it. */
+  .key:hover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    animation: hop-reach 560ms step-end;
+  }
+  .scroll-row .key:hover::after {
+    content: none;
+  }
   .key[aria-busy="true"] {
     cursor: progress;
   }
@@ -319,6 +335,74 @@
     opacity: var(--doodle);
   }
 
+  /* A part that is still loading. */
+  .skeleton,
+  .art:not([data-ready]) {
+    background-color: var(--surface-2);
+    background-image: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--foreground) 7%, transparent) 50%, transparent 65%);
+    background-size: 220% 100%;
+    /* Not for ever: a list has many pictures that are off screen. */
+    animation: shimmer 1.5s linear 40;
+  }
+  /* A picture that couldn't be loaded. */
+  img[data-failed] {
+    visibility: hidden;
+  }
+  .pop-in {
+    animation: fade 220ms ease-out;
+  }
+  .bunny {
+    position: relative;
+    display: block;
+    aspect-ratio: 1;
+  }
+  .bunny-ring {
+    position: absolute;
+    inset: 0;
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-dasharray: 30 20;
+    animation: bunny-turn 2.4s linear infinite;
+  }
+  .bunny-ring-2 {
+    stroke: var(--border-strong);
+    stroke-dasharray: 22 28;
+    animation-duration: 1.7s;
+    animation-direction: reverse;
+  }
+  /* The logo's own colours, the same in both themes. */
+  .bunny-disc {
+    position: absolute;
+    inset: 10%;
+    width: 80%;
+    height: 80%;
+    overflow: hidden;
+    border: 3px solid #1c5fae;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .bunny-strip {
+    animation: bunny-run 0.72s steps(16) infinite;
+  }
+  .bunny-near {
+    fill: #003a85;
+    fill-rule: evenodd;
+  }
+  .bunny-far {
+    fill: #1c5fae;
+    fill-rule: evenodd;
+  }
+  .bunny-ground {
+    fill: none;
+    stroke: #9db4d3;
+    stroke-width: 6;
+    stroke-linecap: round;
+    stroke-dasharray: 70 40 24 46;
+    animation: bunny-ground 0.36s linear infinite;
+  }
+
   /* The one fade: a page as it opens, and a section as it first scrolls into view. */
   .fade-page {
     animation: fade 420ms ease-out;
@@ -335,6 +419,64 @@
 @keyframes fade {
   from {
     opacity: 0;
+  }
+}
+@keyframes hop {
+  12% {
+    transform: translateY(2px) scale(1.04, 0.92);
+  }
+  38% {
+    transform: translateY(-9px) scale(0.97, 1.05);
+  }
+  58% {
+    transform: translateY(1px) scale(1.04, 0.94);
+  }
+  76% {
+    transform: translateY(-4px) scale(0.99, 1.02);
+  }
+  90% {
+    transform: translateY(0) scale(1.01, 0.98);
+  }
+}
+/* Outside the layers, so a utility class on the same element doesn't win. */
+.art-failed,
+.icon-failed {
+  display: none;
+}
+.art[data-failed] .art-failed {
+  display: flex;
+}
+img[data-failed] + .icon-failed {
+  position: absolute;
+  display: block;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes hop-reach {
+  from {
+    inset: 0 0 -12px;
+  }
+}
+@keyframes bunny-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes bunny-run {
+  to {
+    transform: translateX(-9600px);
+  }
+}
+@keyframes bunny-ground {
+  to {
+    stroke-dashoffset: 180;
   }
 }
 @keyframes progress {

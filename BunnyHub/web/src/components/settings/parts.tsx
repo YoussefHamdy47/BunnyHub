@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Bunny } from "@/components/ui/bunny";
+import { savingText } from "@/lib/skeleton";
 import { Button, Spinner } from "@/components/ui/button";
 import { Select, type Option } from "@/components/ui/select";
 import { channelName, cleanName, roleName, type Difference } from "@/lib/settings";
@@ -9,10 +11,10 @@ import type { Guild } from "@/server/bot-api/schemas";
 import { useSettings, type Parts } from "./provider";
 
 /** A card of settings: its own form, its own Save, its own answer. */
-export function Card({ id, title, on, aside, children }: { id: string; title: string; on?: boolean; aside?: ReactNode; children: ReactNode }) {
+export function Card({ id, title, on, aside, closed, children }: { id: string; title: string; on?: boolean; aside?: ReactNode; closed?: boolean; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} data-tint="" className="dash-panel mb-6 scroll-mt-24 rounded-xl border p-5 sm:p-7">
-      <header className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+    <section id={id} aria-labelledby={`${id}-title`} data-tint="" className={cn("mb-6 scroll-mt-24 rounded-xl border p-5", closed ? "bg-surface sm:px-7" : "dash-panel sm:p-7")}>
+      <header className={cn("flex flex-wrap items-center gap-x-4 gap-y-3", !closed && "mb-5")}>
         <h2 id={`${id}-title`} className="heading text-3xl">
           {title}
         </h2>
@@ -113,7 +115,7 @@ export function Check({ checked, onChange, disabled, children }: { checked: bool
 
 /** The bot's answer for one card, next to it. */
 export function Answer({ cardKey, onContinue, parts }: { cardKey: string; onContinue?: () => void; parts?: (p: Parts) => ReactNode }) {
-  const { notices, login, check, busy, locked } = useSettings();
+  const { notices, login, check, reload, busy, locked } = useSettings();
   const n = notices[cardKey];
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -121,6 +123,8 @@ export function Answer({ cardKey, onContinue, parts }: { cardKey: string; onCont
     if (n && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
   }, [n]);
   return (
+    <>
+      {busy === cardKey && <Working what={savingText(cardKey)} />}
     <div ref={box} tabIndex={-1} role={n?.tone === "bad" ? "alert" : "status"} className={n ? "mt-5" : undefined}>
       {n && (
         <div data-tone={n.tone} className="notice rounded-lg px-4 py-3">
@@ -130,6 +134,11 @@ export function Answer({ cardKey, onContinue, parts }: { cardKey: string; onCont
           {n.action === "login" && (
             <Button size="sm" className="mt-3" onClick={login}>
               Log in again
+            </Button>
+          )}
+          {n.action === "reload" && (
+            <Button size="sm" className="mt-3" onClick={reload}>
+              Reload
             </Button>
           )}
           {n.action === "check" && (
@@ -142,6 +151,29 @@ export function Answer({ cardKey, onContinue, parts }: { cardKey: string; onCont
               Continue
             </Button>
           )}
+        </div>
+      )}
+    </div>
+    </>
+  );
+}
+
+/** A change that takes a while, such as Set Up Everything. */
+function Working({ what }: { what: string }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), 1_200);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div role="status">
+      {shown && (
+        <div className="pop-in mt-5 flex items-center gap-5 rounded-lg border bg-surface px-5 py-3">
+          <Bunny className="w-20 shrink-0" />
+          <div>
+            <p className="font-semibold">{what}</p>
+            <p>Keep this page open.</p>
+          </div>
         </div>
       )}
     </div>

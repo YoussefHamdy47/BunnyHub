@@ -19,7 +19,11 @@ export function LinkButton({ href, icon, children, newTab = false, label, ...loo
     // Coming back with the browser's Back button restores the page as it was: let the key up again.
     const up = () => setBusy(false);
     window.addEventListener("pageshow", up);
-    return () => window.removeEventListener("pageshow", up);
+    window.addEventListener("bn:stay", up);
+    return () => {
+      window.removeEventListener("pageshow", up);
+      window.removeEventListener("bn:stay", up);
+    };
   }, []);
   useEffect(() => {
     if (!busy) return;

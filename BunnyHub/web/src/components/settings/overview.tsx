@@ -1,10 +1,9 @@
-import { AtSign, Bell, CircleAlert, Clock, Hash, LayoutList, type LucideIcon } from "lucide-react";
+import { AtSign, Bell, ChevronRight, CircleAlert, Clock, Hash, LayoutList, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { StoreMark } from "@/components/games/store-mark";
 import { RoleName } from "@/components/ui/role-name";
 import { relative } from "@/lib/discord-text";
 import { channelName, cleanName, DEAL_STORE_NAME, DEAL_STORES, dealsForm, launcherEmoji, problems, REMINDER_LABEL, sectionForm, STYLE_LABEL, type Section } from "@/lib/settings";
-import { cn } from "@/lib/utils";
 import type { Guild } from "@/server/bot-api/schemas";
 import { OnOff } from "./parts";
 
@@ -33,25 +32,33 @@ export function Overview({ guild, now }: { guild: Guild; now: number }) {
           </ul>
         </section>
       )}
-      <Group title="Free Games">
-        {guild.sections.map((s) => (
-          <SectionTile key={s.id} guild={guild} section={s} href={`${at}/free-games#${s.id}`} />
-        ))}
+      <Group title="Free Games" off={guild.sections.filter((s) => !s.on).map((s) => ({ name: cleanName(s.name), href: `${at}/free-games#${s.id}` }))}>
+        {guild.sections
+          .filter((s) => s.on)
+          .map((s) => (
+            <SectionTile key={s.id} guild={guild} section={s} href={`${at}/free-games#${s.id}`} />
+          ))}
       </Group>
-      <Group title="Deals & Roles">
-        <DealsTile guild={guild} href={`${at}/deals`} />
-        <Tile href={`${at}/roles`} name="Role Picker" on={!!guild.rolePicker} words={["Posted", "Not posted"]}>
-          {guild.rolePicker && <Line icon={Hash}>{channel(guild, guild.rolePicker.channelId)}</Line>}
-        </Tile>
+      <Group
+        title="Deals & Roles"
+        off={[
+          ...(guild.dealsBoard.on ? [] : [{ name: "Deals Board", href: `${at}/deals` }]),
+          ...(guild.rolePicker ? [] : [{ name: "Role Picker", href: `${at}/roles`, word: "Not posted" }]),
+        ]}
+      >
+        {guild.dealsBoard.on && <DealsTile guild={guild} href={`${at}/deals`} />}
+        {guild.rolePicker && (
+          <Tile href={`${at}/roles`} name="Role Picker" word="Posted">
+            <Line icon={Hash}>{channel(guild, guild.rolePicker.channelId)}</Line>
+          </Tile>
+        )}
       </Group>
       <section aria-labelledby="changes" className="mb-6">
         <h2 id="changes" className="heading text-3xl">
           Recent Changes
         </h2>
-        <p className="mt-1 mb-4 text-sm text-muted-foreground">Made on the website. Changes made in Discord aren’t recorded here.</p>
-        {guild.changes.length === 0 ? (
-          <p className="rounded-xl border bg-surface p-5">No changes yet.</p>
-        ) : (
+        <p className="mt-1 mb-4 text-sm text-muted-foreground">{guild.changes.length === 0 ? "Nothing has been changed on the website yet." : "Made on the website. Changes made in Discord aren’t recorded here."}</p>
+        {guild.changes.length > 0 && (
           <div className="rounded-xl border bg-surface px-5">
             <Changes list={guild.changes.slice(0, SHOWN)} now={now} />
             {guild.changes.length > SHOWN && (
@@ -85,25 +92,41 @@ function Changes({ list, now }: { list: Guild["changes"]; now: number }) {
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+type Off = { name: string; href: string; word?: string };
+
+/** What's on as tiles, then what's off as one short list. A lone last tile takes the whole row. */
+function Group({ title, off, children }: { title: string; off: Off[]; children: ReactNode }) {
   return (
     <section aria-label={title} className="mb-10">
       <h2 className="heading mb-4 text-3xl">{title}</h2>
-      <ul className="grid gap-4 sm:grid-cols-2">{children}</ul>
+      <ul className="grid gap-4 empty:hidden sm:grid-cols-2 sm:[&>li:last-child:nth-child(odd)]:col-span-2">{children}</ul>
+      {off.length > 0 && (
+        <ul className="mt-4 divide-y overflow-hidden rounded-xl border bg-surface">
+          {off.map((o) => (
+            <li key={o.href}>
+              <a href={o.href} className="group flex min-h-13 items-center gap-3 px-5 py-2.5 transition-colors hover:bg-surface-2">
+                <span className="min-w-0 flex-1 font-semibold wrap-anywhere">{o.name}</span>
+                <span className="text-sm text-muted-foreground">{o.word ?? "Off"}</span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
 /** One thing the bot does here; the whole tile opens its settings. */
-function Tile({ href, name, on, words, children }: { href: string; name: string; on: boolean; words?: [string, string]; children?: ReactNode }) {
+function Tile({ href, name, word = "On", children }: { href: string; name: string; word?: string; children: ReactNode }) {
   return (
     <li className="min-w-0">
-      <a href={href} data-tint="" className={cn("flex h-full min-h-24 flex-col rounded-xl border p-5 transition-colors", on ? "dash-panel tile-on" : "border-dashed border-border-strong bg-surface hover:bg-surface-2")}>
+      <a href={href} data-tint="" className="dash-panel tile-on flex h-full flex-col rounded-xl border p-5 transition-colors">
         <span className="flex items-start justify-between gap-3">
           <span className="heading text-2xl wrap-anywhere">{name}</span>
-          <OnOff on={on} words={words} />
+          <OnOff on words={[word, word]} />
         </span>
-        {children && <span className="mt-4 flex flex-col gap-2">{children}</span>}
+        <span className="mt-4 flex flex-col gap-2">{children}</span>
       </a>
     </li>
   );
@@ -137,10 +160,8 @@ function SectionTile({ guild, section, href }: { guild: Guild; section: Section;
   const f = sectionForm(section);
   const on = section.launchers.filter((l) => l.on);
   return (
-    <Tile href={href} name={cleanName(section.name)} on={section.on}>
-      {section.on && (
-        <>
-          {[...new Set(on.map((l) => l.channelId))].map((c) => (
+    <Tile href={href} name={cleanName(section.name)}>
+      {[...new Set(on.map((l) => l.channelId))].map((c) => (
             <Line key={c} icon={Hash}>
               {channel(guild, c)}
             </Line>
@@ -153,8 +174,6 @@ function SectionTile({ guild, section, href }: { guild: Guild; section: Section;
             </Line>
           )}
           <Stores stores={on.map((l) => ({ id: l.id, name: cleanName(l.name), emoji: launcherEmoji(l.id) }))} />
-        </>
-      )}
     </Tile>
   );
 }
@@ -163,9 +182,7 @@ function DealsTile({ guild, href }: { guild: Guild; href: string }) {
   const d = guild.dealsBoard;
   const f = dealsForm(d);
   return (
-    <Tile href={href} name="Deals Board" on={d.on}>
-      {d.on && (
-        <>
+    <Tile href={href} name="Deals Board">
           <Line icon={Hash}>{channel(guild, d.channelId)}</Line>
           <Line icon={LayoutList}>{STYLE_LABEL[f.style as "posts"]}</Line>
           {d.roleId && (
@@ -177,8 +194,6 @@ function DealsTile({ guild, href }: { guild: Guild; href: string }) {
               <Stores stores={DEAL_STORES.filter((s) => f.pingStores.includes(s)).map((s) => ({ id: s, name: DEAL_STORE_NAME[s], emoji: launcherEmoji(s) }))} />
             </>
           )}
-        </>
-      )}
     </Tile>
   );
 }

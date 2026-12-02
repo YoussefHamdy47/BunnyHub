@@ -9,6 +9,9 @@ export const STATIC_SECURITY_HEADERS: { key: string; value: string }[] = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
 ];
 
+/** The offline page (public/offline.html) is a fixed file, so its policy is fixed too. */
+export const OFFLINE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+
 /** HSTS starts at 5 minutes for the first week (section 9.4); browsers ignore it over plain http. */
 export const HSTS = "max-age=300";
 
@@ -31,6 +34,8 @@ export function contentSecurityPolicy(nonce: string, area: Area, dev: boolean, p
     ["font-src", ["'self'"]],
     ["connect-src", ["'self'"]],
     ["manifest-src", ["'self'"]],
+    // public/sw.js, which only keeps the offline page.
+    ["worker-src", ["'self'"]],
     // Logging out posts to the dashboard host, which then sends the visitor to the public site.
     ["form-action", area === "public" ? ["'none'"] : ["'self'", ...(publicOrigin ? [publicOrigin] : [])]],
     ["frame-ancestors", ["'none'"]],

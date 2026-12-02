@@ -1,3 +1,5 @@
+import { Rabbit } from "@/components/dash/doodles";
+
 /** The top of an inner page: its name and one plain line of facts. */
 export function PageHead({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -9,5 +11,10 @@ export function PageHead({ title, children }: { title: string; children?: React.
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">{children}</p>;
+  return (
+    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+      <Rabbit className="size-20 text-muted-foreground/60" />
+      <p className="max-w-md text-lg">{children}</p>
+    </div>
+  );
 }

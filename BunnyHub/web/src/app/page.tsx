@@ -1,5 +1,4 @@
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
 import { BotUnavailable } from "@/components/games/bot-unavailable";
 import { IncludedCard } from "@/components/games/console-cards";
 import { DiscordPreview } from "@/components/games/discord-preview";
@@ -108,11 +107,11 @@ function SectionHead({ id, title, href, more }: { id: string; title: string; hre
       <h2 id={id} className="heading text-3xl">
         {title}
       </h2>
-      <Link href={href} className="group/more inline-flex shrink-0 items-center gap-1 font-medium text-primary-text">
+      <a href={href} className="group/more inline-flex shrink-0 items-center gap-1 font-medium text-primary-text">
         {more}
         <span className="sr-only"> {title}</span>
         <ArrowRight className="size-4 transition-transform group-hover/more:translate-x-0.5" aria-hidden />
-      </Link>
+      </a>
     </div>
   );
 }
