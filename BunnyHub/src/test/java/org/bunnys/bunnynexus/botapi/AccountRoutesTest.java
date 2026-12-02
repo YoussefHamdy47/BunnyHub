@@ -53,7 +53,7 @@ class AccountRoutesTest {
     static WebSessions.Session session(String userId, String hash) {
         return new WebSessions.Session(hash, userId, "Bunny Owner", Optional.of("0123456789abcdef0123456789abcdef"),
                 List.of(new WebSessions.GuildRef(OWNED, "Test Server", Optional.of("fedcba9876543210fedcba9876543210"), true),
-                        new WebSessions.GuildRef(NO_MANAGE, "No Manage Server", Optional.empty(), false),
+                        new WebSessions.GuildRef(NO_MANAGE, "No Manage Server", Optional.empty(), false, WebSessions.Permission.ADMINISTRATOR),
                         new WebSessions.GuildRef(NOT_ADDED, "Bot Not Added", Optional.empty(), false)),
                 NOW.minus(Duration.ofHours(1)), NOW.minus(Duration.ofMinutes(5)), NOW.plus(Duration.ofDays(3)), NOW.minus(Duration.ofMinutes(5)));
     }
@@ -186,7 +186,9 @@ class AccountRoutesTest {
         JsonNode body = json(get(pipeline(), "/internal/v1/guilds", TOKEN));
         assertEquals(Set.of("guilds"), keys(body));
         assertEquals(3, body.get("guilds").size());
-        for (JsonNode g : body.get("guilds")) assertEquals(Set.of("id", "name", "icon", "owner", "botPresent"), keys(g));
+        for (JsonNode g : body.get("guilds")) assertEquals(Set.of("id", "name", "icon", "owner", "botPresent", "permission"), keys(g));
+        assertEquals(List.of("owner", "administrator", "manage_server"),
+                List.of(0, 1, 2).stream().map(i -> body.get("guilds").get(i).get("permission").asText()).toList());
         assertTrue(body.get("guilds").get(0).get("botPresent").asBoolean());
         assertFalse(body.get("guilds").get(2).get("botPresent").asBoolean());
     }

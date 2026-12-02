@@ -34,6 +34,19 @@ class WebSessionsIT {
 
     static final List<WebSessions.GuildRef> GUILDS = List.of(new WebSessions.GuildRef("100000000000000001", "Test", Optional.empty(), true));
 
+    @Test void permissionIsStoredAndOlderSessionsShowManageServer() {
+        var c = collection();
+        var clock = new Moving();
+        var created = new WebSessions(c, clock).create("1", "Bunny", Optional.empty(), List.of(
+                new WebSessions.GuildRef("100000000000000001", "Owned", Optional.empty(), true, WebSessions.Permission.OWNER),
+                new WebSessions.GuildRef("100000000000000002", "Admin", Optional.empty(), false, WebSessions.Permission.ADMINISTRATOR)));
+        java.util.function.Supplier<List<String>> read = () -> new WebSessions(c, clock).find(created.token()).orElseThrow()
+                .guilds().stream().map(g -> g.permission().id()).toList();
+        assertEquals(List.of("owner", "administrator"), read.get());
+        c.updateMany(new Document(), new Document("$unset", new Document("guilds.$[].permission", "")));
+        assertEquals(List.of("owner", "manage_server"), read.get(), "a session from before v3 stays logged in");
+    }
+
     @Test void indexesAndHashOnlyStorage() {
         var c = collection();
         var clock = new Moving();

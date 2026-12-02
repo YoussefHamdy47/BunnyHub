@@ -89,7 +89,8 @@ public class Logins {
                 permissions = 0;
             }
             if (g.owner() || (permissions & (ADMINISTRATOR | MANAGE_GUILD)) != 0)
-                out.add(new WebSessions.GuildRef(g.id(), g.name(), g.icon(), g.owner()));
+                out.add(new WebSessions.GuildRef(g.id(), g.name(), g.icon(), g.owner(), g.owner() ? WebSessions.Permission.OWNER
+                        : (permissions & ADMINISTRATOR) != 0 ? WebSessions.Permission.ADMINISTRATOR : WebSessions.Permission.MANAGE_SERVER));
         }
         return out;
     }

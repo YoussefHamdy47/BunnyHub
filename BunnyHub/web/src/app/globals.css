@@ -28,6 +28,14 @@
   --ambient: 0.28;
   --highlight: rgb(255 255 255 / 0.6);
   --key-light: rgb(255 255 255 / 0.18);
+  --neon: #1f66c9;
+  --neon-blur: 16px;
+  --neon-power: 42%;
+  --tint-l: 42%;
+  --doodle: 0.09;
+  --perm-owner: #7a4f00;
+  --perm-admin: #5a35b5;
+  --perm-manage: #0a6156;
 }
 
 .dark {
@@ -50,6 +58,14 @@
   --ambient: 0.42;
   --highlight: rgb(255 255 255 / 0.045);
   --key-light: rgb(255 255 255 / 0.14);
+  --neon: #4c98f7;
+  --neon-blur: 22px;
+  --neon-power: 55%;
+  --tint-l: 62%;
+  --doodle: 0.085;
+  --perm-owner: #f2c14e;
+  --perm-admin: #b8a3ff;
+  --perm-manage: #6ed2c2;
 }
 
 @theme inline {
@@ -148,9 +164,17 @@
       0 4px 0 0 var(--edge),
       0 8px 12px -4px rgb(0 0 0 / 0.4);
   }
+  /* Selected: level with its neighbours and the same height, colour only. It sinks only while it is pressed. */
+  .key[aria-pressed="true"]:not(:active) {
+    transform: translateY(0);
+    box-shadow:
+      inset 0 1px 0 var(--key-light),
+      inset 0 0 0 1px rgb(128 128 128 / 0.14),
+      0 3px 0 0 var(--edge),
+      0 5px 8px -3px rgb(0 0 0 / 0.35);
+  }
   .key:active,
   .key[aria-busy="true"],
-  .key[aria-pressed="true"],
   .key:disabled {
     transform: translateY(3px);
     box-shadow:
@@ -181,6 +205,87 @@
   }
   .ticker-fade {
     mask-image: linear-gradient(to right, transparent, black 2.5rem, black calc(100% - 2.5rem), transparent);
+  }
+
+  /*
+   * The dashboard's lit edges. --tint is the accent; a card whose icon has been read takes the icon's hue
+   * (--h, --s set by ServerIcon). Nothing pulses and no text glows.
+   */
+  [data-tint] {
+    --tint: var(--neon);
+  }
+  [data-tint="icon"] {
+    --tint: hsl(var(--h) var(--s) var(--tint-l));
+  }
+  .server-card,
+  .dash-panel {
+    position: relative;
+    background:
+      radial-gradient(90% 60% at 50% 0%, color-mix(in srgb, var(--tint) 16%, transparent), transparent),
+      color-mix(in srgb, var(--tint) 5%, var(--surface));
+    border-color: color-mix(in srgb, var(--tint) 24%, var(--border));
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  }
+  .server-card {
+    transition:
+      transform 180ms ease-out,
+      box-shadow 180ms ease-out,
+      border-color 180ms ease-out;
+  }
+  .server-glow {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 34%, transparent), transparent);
+    opacity: 0.75;
+    transition: opacity 180ms ease-out;
+  }
+  .server-face {
+    transition: transform 180ms ease-out;
+  }
+  .server-card:hover,
+  .server-card:focus-visible,
+  .server-card:has(:focus-visible) {
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--tint) 85%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--tint) 45%, transparent),
+      0 0 var(--neon-blur) -3px color-mix(in srgb, var(--tint) var(--neon-power), transparent),
+      0 14px 24px -14px rgb(0 0 0 / 0.45);
+  }
+  .server-card:is(:hover, :focus-visible, :has(:focus-visible)) .server-face {
+    transform: scale(1.06);
+  }
+  .server-card:is(:hover, :focus-visible, :has(:focus-visible)) .server-glow {
+    opacity: 1;
+  }
+  .server-card:is(:hover, :focus-visible, :has(:focus-visible)) .card-key {
+    --cap: var(--primary);
+    --cap-hover: var(--primary-hover);
+    --edge: var(--primary-edge);
+    color: var(--primary-foreground);
+  }
+  a.server-card:active {
+    transform: translateY(-1px);
+  }
+  a.server-card:active .card-key {
+    transform: translateY(3px);
+    box-shadow:
+      inset 0 2px 3px rgb(0 0 0 / 0.22),
+      0 0 0 0 var(--edge);
+  }
+  .permission {
+    --on: var(--perm-manage);
+    color: var(--on);
+    background: color-mix(in srgb, var(--on) 12%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on) 32%, transparent);
+  }
+  .permission[data-permission="owner"] {
+    --on: var(--perm-owner);
+  }
+  .permission[data-permission="administrator"] {
+    --on: var(--perm-admin);
+  }
+  .doodles {
+    color: var(--foreground);
+    opacity: var(--doodle);
   }
 
   /* The one fade: a page as it opens, and a section as it first scrolls into view. */
@@ -225,7 +330,10 @@ dialog::backdrop {
   }
   .key,
   .key:hover,
-  .key:active {
-    transform: none;
+  .key:active,
+  .server-card,
+  .server-card .server-face,
+  .server-card .card-key {
+    transform: none !important;
   }
 }

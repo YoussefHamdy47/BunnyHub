@@ -123,10 +123,10 @@ export class BotApiClient {
         return res.status === 204 ? { ok: true, status: 204, data: undefined as T } : bad(res.status, "expected no body");
       }
       const parsed = opts.schema.safeParse(json(raw));
-      return parsed.success ? { ok: true, status: res.status, data: parsed.data } : bad(res.status, "not contract v2");
+      return parsed.success ? { ok: true, status: res.status, data: parsed.data } : bad(res.status, "not contract v3");
     }
     const error = ApiError.safeParse(json(raw));
-    return error.success ? { ok: false, failure: { kind: "api", status: res.status, error: error.data } } : bad(res.status, "error not contract v2");
+    return error.success ? { ok: false, failure: { kind: "api", status: res.status, error: error.data } } : bad(res.status, "error not contract v3");
   }
 }
 

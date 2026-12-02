@@ -1,7 +1,7 @@
 {
-  "version" : 2,
+  "version" : 3,
   "frozen" : "2026-12-02",
-  "rule" : "Every fixture below is part of contract v2. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
+  "rule" : "Every fixture below is part of contract v3. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
   "changes" : [ {
     "version" : 1,
     "date" : "2026-12-01",
@@ -10,6 +10,10 @@
     "version" : 2,
     "date" : "2026-12-02",
     "note" : "Additive. Free games: popularity, postTitle, description, regions, checkoutUrl, postedAt, bonus, keyGiveaway, poweredBy, rating, mobile, art; titles cleaned of store and giveaway suffixes, one entry per game and store, sorted by popularity in store groups. Deals: image, popularity. Stats: members. New GET /public/console. media-hosts.json: blog.playstation.com."
+  }, {
+    "version" : 3,
+    "date" : "2026-12-02",
+    "note" : "Additive. GET /guilds: permission (owner, administrator or manage_server), for display only; access checks are unchanged. Sessions from before this show manage_server until the next login."
   } ],
   "fixtures" : {
     "auth-exchange.json" : "1d6b8eb3d1525956f28c74180054e511ebdf6b0ac34279e5ea3d4fe012eb4a69",
@@ -27,7 +31,7 @@
     "error-unavailable.json" : "d587cfc28963b715e658e17746c22b6028f33a79df18eb299324a1b3a95147ac",
     "error-writes-off.json" : "bd92eea8ac6198241e66120e12257f943bfd6262aacd09be96a2dcb9863fdd8a",
     "guild.json" : "35cb7d8f775bba2d3222d0420f5bf872dd3a9597096817381ef95c4b8e5b5b48",
-    "guilds.json" : "89805dfede3a9d4127dafb7509edf3007020a7160a8512ad1bbde5e234965f45",
+    "guilds.json" : "770fc89dffed5b397cd13b4519c41e90f23833049e39a5f1b75d9c5366c14469",
     "health.json" : "774851009ebbb2bf0d33005226cd26f8f37d8313eee40dfeff9568a353acf77c",
     "me-alerts-test.json" : "d97c96455a2ebdccbca46cd199813ed445fbab1909060f409b4bfe0582ca4701",
     "me-alerts-write.json" : "ae12f8cdd681f494c6d130b0fa706eab8a8d3e87f147246fdd32ce396fc6e17f",

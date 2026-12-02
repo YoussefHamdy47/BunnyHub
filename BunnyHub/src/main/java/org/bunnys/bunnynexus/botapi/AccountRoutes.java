@@ -35,7 +35,7 @@ final class AccountRoutes {
         @Override public String toString() { return "ExchangeDto[" + user + "]"; }
     }
     record SessionDto(UserDto user, String expiresAt) {}
-    record GuildItemDto(String id, String name, String icon, boolean owner, boolean botPresent) {}
+    record GuildItemDto(String id, String name, String icon, boolean owner, boolean botPresent, String permission) {}
     record GuildListDto(List<GuildItemDto> guilds) {}
     record LauncherDto(String id, String name, boolean on, String channelId, String roleId) {}
     record SectionDto(String id, String name, boolean on, String channelId, String roleId, int reminderHours, boolean reminderPing,
@@ -134,7 +134,7 @@ final class AccountRoutes {
         if (bad.isPresent()) return bad.get();
         List<GuildItemDto> out = new ArrayList<>();
         for (var g : request.sessionUser().guilds())
-            out.add(new GuildItemDto(g.id(), g.name(), icon(g.id(), g.icon()), g.owner(), discord.guild(g.id()).isPresent()));
+            out.add(new GuildItemDto(g.id(), g.name(), icon(g.id(), g.icon()), g.owner(), discord.guild(g.id()).isPresent(), g.permission().id()));
         return ok(new GuildListDto(out));
     }
 

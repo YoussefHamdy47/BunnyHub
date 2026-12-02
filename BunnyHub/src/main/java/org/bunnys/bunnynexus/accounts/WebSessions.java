@@ -48,8 +48,25 @@ public class WebSessions {
     public static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** The highest of the permissions that put a server in the list; for display only. */
+    public enum Permission {
+        OWNER, ADMINISTRATOR, MANAGE_SERVER;
+
+        public String id() { return name().toLowerCase(Locale.ROOT); }
+
+        /** Sessions made before this was stored show Manage Server (or Owner) until the next login. */
+        static Permission of(String id, boolean owner) {
+            if (owner) return OWNER;
+            return ADMINISTRATOR.id().equals(id) ? ADMINISTRATOR : MANAGE_SERVER;
+        }
+    }
+
     /** A server from the login, for display only (section 7.3 checks access live). */
-    public record GuildRef(String id, String name, Optional<String> icon, boolean owner) {}
+    public record GuildRef(String id, String name, Optional<String> icon, boolean owner, Permission permission) {
+        public GuildRef(String id, String name, Optional<String> icon, boolean owner) {
+            this(id, name, icon, owner, Permission.of(null, owner));
+        }
+    }
 
     /** @param authAt when the user last logged in with Discord (the session's creation; a new login makes a new session) */
     public record Session(String hash, String userId, String name, Optional<String> avatar, List<GuildRef> guilds,
@@ -111,7 +128,8 @@ public class WebSessions {
         Session s = new Session(hash(token), userId, name, avatar, guilds, now, now, expiry(now, now), now);
         List<Document> list = new ArrayList<>();
         for (GuildRef g : s.guilds())
-            list.add(new Document("id", g.id()).append("name", g.name()).append("icon", g.icon().orElse(null)).append("owner", g.owner()));
+            list.add(new Document("id", g.id()).append("name", g.name()).append("icon", g.icon().orElse(null)).append("owner", g.owner())
+                    .append("permission", g.permission().id()));
         sessions.insertOne(new Document("_id", s.hash()).append("userId", userId).append("name", name).append("avatar", avatar.orElse(null))
                 .append("guilds", list).append("createdAt", Date.from(now)).append("seenAt", Date.from(now))
                 .append("expiresAt", Date.from(s.expiresAt())).append("authAt", Date.from(now)));
@@ -193,7 +211,7 @@ public class WebSessions {
         List<GuildRef> guilds = new ArrayList<>();
         for (Document g : d.getList("guilds", Document.class, List.of()))
             guilds.add(new GuildRef(g.getString("id"), Objects.toString(g.getString("name"), ""), Optional.ofNullable(g.getString("icon")),
-                    g.getBoolean("owner", false)));
+                    g.getBoolean("owner", false), Permission.of(g.getString("permission"), g.getBoolean("owner", false))));
         Instant created = d.getDate("createdAt").toInstant();
         Date auth = d.getDate("authAt");
         return new Session(d.getString("_id"), d.getString("userId"), Objects.toString(d.getString("name"), ""),

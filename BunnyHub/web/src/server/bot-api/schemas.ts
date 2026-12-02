@@ -6,7 +6,7 @@ import { z } from "zod";
  * half-parsed page. Every URL must be https (section 9.1: no javascript: links). test/contract.test.ts parses every
  * fixture and some hostile variants.
  */
-export const CONTRACT_VERSION = 2;
+export const CONTRACT_VERSION = 3;
 
 const httpsUrl = z.string().max(2048).refine((v) => {
   try {
@@ -130,7 +130,7 @@ export const Session = z.strictObject({ user: User, expiresAt: instant });
 // ---- servers you manage ----
 
 export const GuildList = z.strictObject({
-  guilds: z.array(z.strictObject({ id: snowflake, name: text, icon: httpsUrl.nullable(), owner: z.boolean(), botPresent: z.boolean() })),
+  guilds: z.array(z.strictObject({ id: snowflake, name: text, icon: httpsUrl.nullable(), owner: z.boolean(), botPresent: z.boolean(), permission: z.enum(["owner", "administrator", "manage_server"]) })),
 });
 
 const Launcher = z.strictObject({ id: slug, name: text, on: z.boolean(), channelId: snowflake.nullable(), roleId: snowflake.nullable() });

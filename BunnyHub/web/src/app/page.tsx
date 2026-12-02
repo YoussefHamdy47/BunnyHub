@@ -28,20 +28,21 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   return (
     <>
       <h1 className="sr-only">BunnyNexus: free games, deals, PS Plus and Game Pass, posted to Discord</h1>
-      {front.length > 0 ? (
-        <Hero items={front} />
-      ) : (
-        <div className="mx-auto max-w-7xl px-4 pt-24 sm:px-6">{!free && <BotUnavailable what="Today's free games" />}</div>
-      )}
+      {/* Under the header, and it stays there: the header never covers it. */}
       {tape.length > 0 && (
-        <div className="mt-10">
+        <div className="sticky top-16 z-30 mt-16">
           <Ticker items={tape} />
         </div>
+      )}
+      {front.length > 0 ? (
+        <Hero items={front} underTicker={tape.length > 0} />
+      ) : (
+        <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">{!free && <BotUnavailable what="Today's free games" />}</div>
       )}
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         {cards.length > 0 && (
-          <FadeIn className="mt-14">
+          <div className="mt-10">
             <section aria-labelledby="free">
               <SectionHead id="free" title="Free games" href="/free-games" more={`All ${games.length}`} />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -50,7 +51,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 ))}
               </div>
             </section>
-          </FadeIn>
+          </div>
         )}
 
         {(ps.length > 0 || gp.length > 0) && (

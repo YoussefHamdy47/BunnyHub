@@ -127,6 +127,8 @@ class LoginsTest {
         assertEquals(List.of("100000000000000001", "100000000000000002", "100000000000000003", "100000000000000005"),
                 result.created().session().guilds().stream().map(WebSessions.GuildRef::id).toList(),
                 "owner, ADMINISTRATOR, MANAGE_GUILD and the full unsigned 64-bit value; a plain member is left out");
+        assertEquals(List.of("owner", "administrator", "manage_server", "administrator"),
+                result.created().session().guilds().stream().map(g -> g.permission().id()).toList(), "the highest permission, for display");
     }
 
     @Test void missingScopesAreRefusedAndTheTokenIsStillRevoked() throws Exception {

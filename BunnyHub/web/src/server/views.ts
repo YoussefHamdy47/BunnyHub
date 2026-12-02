@@ -16,7 +16,7 @@ import { sharpArt } from "./public-data";
 /** Widest a card gets: one column on a large phone or two on a tablet. */
 const CARD_WIDTH = 300;
 /** The hero's art at its widest; only art twice as wide is featured. */
-const HERO_WIDTH = 944;
+const HERO_WIDTH = 872;
 const HERO_MAX = 5;
 const MAJOR = new Set(["epic", "steam", "gog", "ubisoft", "ea", "battlenet"]);
 

@@ -82,13 +82,12 @@ export function Ticker({ items }: { items: Tick[] }) {
   }
 
   return (
-    <section className="relative border-y bg-surface/60" aria-label="Deals">
+    <section className="relative border-y bg-background/80 backdrop-blur-xl" aria-label="Deals">
       <div className="mx-auto flex max-w-[100rem] items-stretch">
         {!reduced && (
           <button
             type="button"
             onClick={() => setStopped((s) => !s)}
-            aria-pressed={stopped}
             aria-label={stopped ? "Play the deals ticker" : "Pause the deals ticker"}
             className="grid w-12 shrink-0 place-items-center border-r text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
           >
