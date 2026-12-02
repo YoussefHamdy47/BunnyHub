@@ -1,49 +1,54 @@
 import "server-only";
-import type { Failure, Result } from "./client";
+import type { Outcome } from "@/lib/write-input";
+import type { Result } from "./client";
+import type { WriteResult } from "./schemas";
+import type { z } from "zod";
 
 /**
- * What the dashboard does after a write (section 17, phase 4.1), decided here so every save follows the same rule:
- * - 503 still_saving: the change is still finishing in the bot. Reload the page after a few seconds to show what
- *   was saved; never send the change again.
- * - 403 reauth: Set Up Everything and deleting your data need a Discord login from the last 10 minutes. Run login
- *   again (prompt=none when Discord allows it) and retry once.
- * - 503 busy, writes_off, unavailable, or the bot unreachable: the restarting banner (section 2.4).
+ * What a settings page is told after a write (section 17, phase 4c-1). Nothing here sends anything again:
+ * still_saving and unknown make the page reload the real settings; reauth makes it log in again and ask again.
  */
-export const RELOAD_AFTER_MS = 4_000;
-
-export type FollowUp<T> =
-  | { kind: "done"; data: T }
-  | { kind: "reload"; afterMs: number; message: string }
-  | { kind: "relogin"; message: string }
-  | { kind: "restarting"; message: string }
-  | { kind: "error"; failure: Failure };
-
-export function followUp<T>(result: Result<T>): FollowUp<T> {
-  if (result.ok) return { kind: "done", data: result.data };
+export function outcomeOf(result: Result<z.infer<typeof WriteResult>>): Outcome {
+  if (result.ok) return { kind: "saved", message: result.data.message, guild: result.data.guild };
   const f = result.failure;
-  if (f.kind === "unreachable" || f.kind === "unauthorized") return { kind: "restarting", message: "BunnyNexus is restarting, try again in a moment." };
-  if (f.kind === "api") {
-    switch (f.error.error) {
-      case "still_saving":
-        return { kind: "reload", afterMs: RELOAD_AFTER_MS, message: f.error.message };
-      case "reauth":
-        return { kind: "relogin", message: f.error.message };
-      case "busy":
-      case "writes_off":
-      case "unavailable":
-        return { kind: "restarting", message: f.error.message };
+  switch (f.kind) {
+    case "unreachable":
+      return f.sent ? { kind: "unknown" } : { kind: "restarting" };
+    case "unauthorized":
+      return { kind: "restarting" };
+    case "bad_response":
+      // It may have been saved: the answer just couldn't be read.
+      return { kind: "unknown" };
+    case "api": {
+      const { error, message, guild, retryAfter } = f.error;
+      switch (error) {
+        case "conflict":
+          return guild ? { kind: "conflict", guild } : { kind: "unknown" };
+        case "refused":
+          return { kind: "refused", message };
+        case "still_saving":
+          return { kind: "still_saving" };
+        case "discord_unavailable":
+          return { kind: "partial", message, guild: guild ?? null };
+        case "writes_off":
+          return { kind: "paused", message };
+        case "rate_limited":
+          return { kind: "limited", retryAfter: Math.max(1, retryAfter ?? 30) };
+        case "reauth":
+          return { kind: "reauth" };
+        case "no_session":
+          return { kind: "login" };
+        case "forbidden":
+        case "not_found":
+          return { kind: "forbidden", message };
+        case "busy":
+        case "unavailable":
+          return { kind: "later", message };
+        case "bad_request":
+          return { kind: "blocked", message };
+        default:
+          return { kind: "unknown" };
+      }
     }
   }
-  return { kind: "error", failure: f };
-}
-
-/**
- * Runs a write; on 403 reauth runs `relogin` (which returns false when the visitor must click through Discord
- * themselves) and, when it succeeded, retries the write once. A second reauth is returned as is.
- */
-export async function withReauth<T>(write: () => Promise<Result<T>>, relogin: () => Promise<boolean>): Promise<Result<T>> {
-  const first = await write();
-  if (first.ok || first.failure.kind !== "api" || first.failure.error.error !== "reauth") return first;
-  if (!(await relogin())) return first;
-  return write();
 }

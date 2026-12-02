@@ -3,7 +3,7 @@ import type { Result } from "@/server/bot-api/client";
 import { ReadCache } from "@/server/bot-api/read-cache";
 
 const ok = (data: number): Result<number> => ({ ok: true, status: 200, data });
-const down: Result<number> = { ok: false, failure: { kind: "unreachable", status: 0, reason: "TypeError" } };
+const down: Result<number> = { ok: false, failure: { kind: "unreachable", status: 0, reason: "TypeError", sent: false } };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("public read cache (section 8.4)", () => {

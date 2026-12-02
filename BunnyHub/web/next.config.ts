@@ -5,6 +5,8 @@ import { STATIC_SECURITY_HEADERS } from "./src/lib/security-headers";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // A save is a small form; anything bigger isn't ours.
+  experimental: { serverActions: { bodySizeLimit: "32kb" } },
   reactStrictMode: true,
   // The dev server is opened on both local hosts (public 127.0.0.1, dashboard localhost; section 13).
   allowedDevOrigins: ["127.0.0.1", "localhost"],

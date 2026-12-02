@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BotApiClient, shouldRetry, type Transport } from "@/server/bot-api/client";
+import { BotApiClient, neverSent, shouldRetry, type Transport } from "@/server/bot-api/client";
 import { Session, Stats } from "@/server/bot-api/schemas";
 import { canonical, signature } from "@/server/bot-api/sign";
 import { fixture } from "./helpers";
@@ -20,9 +20,27 @@ function fake(answers: (() => Response | Promise<Response>)[]) {
 
 const json = (status: number, body: unknown) => () =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const refused = (): Response => {
-  throw new TypeError("fetch failed");
+const failed = (code: string) => (): Response => {
+  throw new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
 };
+const refused = failed("ECONNREFUSED");
+const timedOut = (): Response => {
+  throw new DOMException("timed out", "TimeoutError");
+};
+const noCause = (): Response => {
+  throw new Error("no cause");
+};
+const cutOff = () =>
+  new Response(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("{"));
+        c.error(new Error("terminated"));
+      },
+    }),
+    { status: 200 },
+  );
+const write = { method: "PUT" as const, path: "/guilds/100000000000000001/role-picker", body: { v: "x" }, schema: null };
 
 describe("the Bot API client", () => {
   it("signs each request so the bot's check passes", async () => {
@@ -58,6 +76,44 @@ describe("the Bot API client", () => {
       expect(r.ok).toBe(false);
       expect(sent).toHaveLength(2);
     }
+  });
+
+  it("retries a write only when the bot certainly didn't run it", async () => {
+    for (const first of [refused, failed("ENOTFOUND"), () => new Response("", { status: 401 })]) {
+      const { client, sent } = fake([first, () => new Response(null, { status: 204 })]);
+      expect((await client.call(write)).ok).toBe(true);
+      expect(sent).toHaveLength(2);
+      expect(sent[1]!.headers["X-Bunny-Nonce"]).not.toBe(sent[0]!.headers["X-Bunny-Nonce"]);
+    }
+  });
+
+  it("never resends a write after a dropped connection, a timeout or an unreadable answer", async () => {
+    for (const first of [failed("ECONNRESET"), failed("UND_ERR_SOCKET"), failed("EPIPE"), timedOut, cutOff, noCause]) {
+      const { client, sent } = fake([first]);
+      const r = await client.call(write);
+      expect(sent).toHaveLength(1);
+      expect(!r.ok && r.failure).toMatchObject({ kind: "unreachable", sent: true });
+    }
+    for (const first of [json(503, { error: "busy", message: "b" }), json(503, fixture("error-unavailable.json")), () => new Response("<html>", { status: 502 })]) {
+      const { client, sent } = fake([first]);
+      await client.call(write);
+      expect(sent).toHaveLength(1);
+    }
+  });
+
+  it("retries a read once after a dropped connection or a timeout", async () => {
+    for (const first of [failed("ECONNRESET"), timedOut, cutOff]) {
+      const { client, sent } = fake([first, first]);
+      expect((await client.call({ path: "/public/stats", schema: Stats })).ok).toBe(false);
+      expect(sent).toHaveLength(2);
+    }
+  });
+
+  it("counts several refused addresses as unsent only when all were refused", () => {
+    const many = (...codes: string[]) => new TypeError("fetch failed", { cause: { errors: codes.map((code) => ({ code })) } });
+    expect(neverSent(many("ECONNREFUSED", "ECONNREFUSED"))).toBe(true);
+    expect(neverSent(many("ECONNREFUSED", "ECONNRESET"))).toBe(false);
+    expect(neverSent(many())).toBe(false);
   });
 
   it("never resends a write that is still saving", async () => {

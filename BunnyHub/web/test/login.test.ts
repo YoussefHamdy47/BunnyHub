@@ -10,8 +10,8 @@ const SESSION = "A".repeat(43);
 
 describe("login (section 7.1)", () => {
   it("returns only to the dashboard and account pages", () => {
-    for (const ok of ["/dashboard", "/dashboard/1043515676960247828", "/account", "/account/alerts"]) expect(safeNext(ok)).toBe(ok);
-    for (const bad of [null, "", "//evil.example", "https://evil.example", "/dashboard/../x", "/dashboard/123", "/auth/login", "/account/alerts?x=1", "/\\evil"])
+    for (const ok of ["/dashboard", "/dashboard/123456789012345678", "/dashboard/123456789012345678/free-games", "/dashboard/123456789012345678/deals", "/dashboard/123456789012345678/roles", "/dashboard/123456789012345678/setup", "/account", "/account/alerts"]) expect(safeNext(ok)).toBe(ok);
+    for (const bad of [null, "", "//evil.example", "https://evil.example", "/dashboard/../x", "/dashboard/123", "/dashboard/123456789012345678/state", "/dashboard/123456789012345678/free-games/x", "/auth/login", "/account/alerts?x=1", "/\\evil"])
       expect(safeNext(bad), String(bad)).toBe("/dashboard");
   });
 

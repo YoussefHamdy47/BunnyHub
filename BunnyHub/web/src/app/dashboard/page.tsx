@@ -34,15 +34,14 @@ export default async function MyServers() {
 
 function Page({ children }: { children: React.ReactNode }) {
   return (
-    <DashPage
-      title="My Servers"
-      action={
+    <DashPage title="My Servers">
+      {children}
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
+        <p className="text-muted-foreground">Missing a server?</p>
         <LinkButton href="/auth/login?quiet=1" variant="secondary" size="sm" icon={<RefreshCw className="size-4" aria-hidden />} label="Refresh my servers">
           Refresh
         </LinkButton>
-      }
-    >
-      {children}
+      </div>
     </DashPage>
   );
 }

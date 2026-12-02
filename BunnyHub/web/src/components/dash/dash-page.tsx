@@ -2,17 +2,14 @@ import { cn } from "@/lib/utils";
 import { Doodles } from "./doodles";
 
 /** Every dashboard page: the drawings behind, and its name centred at the top. */
-export function DashPage({ title, note, action, children }: { title?: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function DashPage({ title, note, children }: { title?: string; note?: string; children: React.ReactNode }) {
   return (
     <div className="relative isolate -mb-24 min-h-[calc(100dvh-8rem)] pb-28">
       <Doodles />
       <div className="mx-auto max-w-6xl px-4 pt-26 sm:px-6 md:pt-30">
         {title && (
           <header className="mb-10 text-center">
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
-              <h1 className="heading text-5xl sm:text-6xl">{title}</h1>
-              {action}
-            </div>
+            <h1 className="heading text-5xl sm:text-6xl">{title}</h1>
             {note && <p className="mt-3 text-lg text-balance text-muted-foreground">{note}</p>}
           </header>
         )}

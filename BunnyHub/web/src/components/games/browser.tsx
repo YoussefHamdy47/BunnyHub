@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { DealCard, type DealWithArt } from "./deal-card";
 import { GameCard, type GameWithArt } from "./game-card";
 import { StoreMark } from "./store-mark";
+import { Select } from "@/components/ui/select";
 
 type Store = { id: string; name: string; emoji: string | null };
 type Sort<T> = { id: string; label: string; compare: (a: T, b: T) => number };
@@ -73,16 +74,12 @@ function Browser<T>({ items, store, sorts, id, card, noun }: { items: T[]; store
               </Chip>
             ))}
           </div>
-          <label className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
-            <span className="max-sm:sr-only">Sort</span>
-            <select value={sort} onChange={(e) => setSort(e.target.value)} className="h-9 max-w-36 rounded-md border border-border-strong bg-surface px-2 font-medium text-foreground">
-              {sorts.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="text-sm text-muted-foreground max-sm:hidden" aria-hidden>
+              Sort
+            </span>
+            <Select label="Sort" size="sm" align="end" className="w-36" value={sort} onChange={setSort} options={sorts.map((s) => ({ value: s.id, label: s.label }))} />
+          </div>
         </div>
       </div>
       <p className="sr-only" aria-live="polite">{`${shown.length} ${noun} shown`}</p>

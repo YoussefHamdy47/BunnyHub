@@ -22,6 +22,7 @@ function limitClass(pathname: string): LimitClass[] {
   if (pathname === "/auth/callback") return ["auth", "auth-global"];
   if (pathname === "/auth/login") return ["auth"];
   if (pathname.startsWith("/auth/")) return ["dash-write"];
+  // Saves are Server Actions posted to these pages; they also take a dash-write token (server/guild-writes.ts).
   if (/^\/(dashboard|account)(\/|$)/.test(pathname)) return ["dash-read"];
   return ["page"];
 }

@@ -6,5 +6,5 @@ export const SESSION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 /** Where a login may return to; anything else goes to the servers list. */
 export function safeNext(next: string | null | undefined): string {
-  return next && /^(\/dashboard(\/[0-9]{17,20})?|\/account(\/[a-z]{1,20})?)$/.test(next) ? next : "/dashboard";
+  return next && /^(\/dashboard(\/[0-9]{17,20}(\/(free-games|deals|roles|setup))?)?|\/account(\/[a-z]{1,20})?)$/.test(next) ? next : "/dashboard";
 }

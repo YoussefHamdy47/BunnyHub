@@ -36,6 +36,7 @@
   --perm-owner: #7a4f00;
   --perm-admin: #5a35b5;
   --perm-manage: #0a6156;
+  --bad: #b3261e;
 }
 
 .dark {
@@ -66,6 +67,7 @@
   --perm-owner: #f2c14e;
   --perm-admin: #b8a3ff;
   --perm-manage: #6ed2c2;
+  --bad: #ff8f85;
 }
 
 @theme inline {
@@ -282,6 +284,35 @@
   }
   .permission[data-permission="administrator"] {
     --on: var(--perm-admin);
+  }
+  /* A Discord role's own colour, made readable on this theme. */
+  .role-name[data-coloured] {
+    color: var(--role, inherit);
+  }
+  @supports (color: oklch(from red l c h)) {
+    .role-name[data-coloured] {
+      color: oklch(from var(--role, currentColor) min(l, 0.5) c h);
+    }
+    .dark .role-name[data-coloured] {
+      color: oklch(from var(--role, currentColor) max(l, 0.74) c h);
+    }
+  }
+  .tile-on:is(:hover, :focus-visible) {
+    border-color: color-mix(in srgb, var(--tint) 85%, transparent);
+  }
+
+  /* The bot's answer beside a card. */
+  .notice {
+    --tone: var(--ring);
+    background: color-mix(in srgb, var(--tone) 9%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--border));
+    border-left: 4px solid var(--tone);
+  }
+  .notice[data-tone="good"] {
+    --tone: var(--perm-manage);
+  }
+  .notice[data-tone="bad"] {
+    --tone: var(--bad);
   }
   .doodles {
     color: var(--foreground);

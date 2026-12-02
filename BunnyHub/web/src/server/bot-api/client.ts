@@ -9,11 +9,13 @@ import { signedHeaders } from "./sign";
  * The only caller of the Bot API (sections 2.1, 5). Every call is signed (section 5.2) and parsed with its zod
  * schema; a response that doesn't match is an error, never rendered half-parsed.
  *
- * Retry rule (section 17, phase 4.1): when a call fails because the bot can't be reached or the connection drops,
- * with a bare 401 (for example a request signed just before the bot restarted), or with a 503 that means "nothing
- * ran" (busy, unavailable), it is retried once, signed afresh (new time, nonce and signature), never by resending
- * the same bytes. 503 still_saving is never retried: the write is still finishing and sending it again would
- * repeat it. writes_off and a write's discord_unavailable (it made part of the change) are not retried either.
+ * Retry rule (section 17, phase 4c-1): a retry is one more try, signed afresh (new time, nonce and signature), never
+ * the same bytes.
+ * - Reads: when the bot can't be reached or the connection drops, on a bare 401, or on a 503 busy, unavailable or
+ *   discord_unavailable.
+ * - Writes: only when the bot certainly didn't run it: the connection was refused before anything was sent, or the
+ *   signature was rejected (a bare 401, checked before any handler). After a dropped connection or a timeout the write
+ *   may have been saved, so it is never sent again; the page reloads the real settings instead.
  */
 export type Method = "GET" | "PUT" | "POST" | "DELETE";
 
@@ -21,9 +23,9 @@ export type Failure =
   | { kind: "api"; status: number; error: ApiError }
   /** A bare 401: the signature, time or nonce was refused. */
   | { kind: "unauthorized"; status: 401 }
-  /** Connection refused or dropped, or no answer in time. */
-  | { kind: "unreachable"; status: 0; reason: string }
-  /** The bot answered something that isn't contract v1. */
+  /** Connection refused or dropped, or no answer in time. `sent`: the bot may have received the request. */
+  | { kind: "unreachable"; status: 0; reason: string; sent: boolean }
+  /** The bot answered something that isn't the contract. */
   | { kind: "bad_response"; status: number; reason: string };
 
 export type Result<T> = { ok: true; status: number; data: T } | { ok: false; failure: Failure };
@@ -54,18 +56,29 @@ export function defaultTimeout(method: Method, path: string): number {
 
 export function shouldRetry(method: Method, failure: Failure): boolean {
   switch (failure.kind) {
-    case "unreachable":
     case "unauthorized":
       return true;
+    case "unreachable":
+      return method === "GET" || !failure.sent;
     case "bad_response":
       return false;
     case "api": {
-      if (failure.status !== 503) return false;
+      if (method !== "GET" || failure.status !== 503) return false;
       const code = failure.error.error;
-      if (code === "busy" || code === "unavailable") return true;
-      return method === "GET" && code === "discord_unavailable";
+      return code === "busy" || code === "unavailable" || code === "discord_unavailable";
     }
   }
+}
+
+/** Errors raised while connecting, before one byte of the request left. Anything else may have reached the bot. */
+const BEFORE_SENDING = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
+export function neverSent(error: unknown): boolean {
+  const cause = error instanceof Error ? (error.cause as { code?: unknown; errors?: unknown } | undefined) : undefined;
+  if (!cause || typeof cause !== "object") return false;
+  // Several addresses tried: each of them must have failed to connect.
+  if (Array.isArray(cause.errors)) return cause.errors.length > 0 && cause.errors.every((e) => BEFORE_SENDING.has(String((e as { code?: unknown } | null)?.code)));
+  return BEFORE_SENDING.has(String(cause.code));
 }
 
 export function requestId(): string {
@@ -109,13 +122,13 @@ export class BotApiClient {
         signal: AbortSignal.timeout(opts.timeoutMs ?? defaultTimeout(method, opts.path)),
       });
     } catch (e) {
-      return { ok: false, failure: { kind: "unreachable", status: 0, reason: e instanceof Error ? e.name : "error" } };
+      return { ok: false, failure: { kind: "unreachable", status: 0, reason: e instanceof Error ? e.name : "error", sent: !neverSent(e) } };
     }
     let raw: string;
     try {
       raw = await res.text();
     } catch (e) {
-      return { ok: false, failure: { kind: "unreachable", status: 0, reason: e instanceof Error ? e.name : "error" } };
+      return { ok: false, failure: { kind: "unreachable", status: 0, reason: e instanceof Error ? e.name : "error", sent: true } };
     }
     if (res.status === 401 && raw.length === 0) return { ok: false, failure: { kind: "unauthorized", status: 401 } };
     if (res.ok) {
