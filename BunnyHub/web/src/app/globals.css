@@ -37,6 +37,12 @@
   --perm-admin: #5a35b5;
   --perm-manage: #0a6156;
   --bad: #b3261e;
+  --hue-major: #1f66c9;
+  --hue-other: #7a3fd0;
+  --hue-console: #0b7f5c;
+  --hue-mobile: #a85b00;
+  --hue-deals: #c0285f;
+  --hue-roles: #0a7285;
 }
 
 .dark {
@@ -68,6 +74,12 @@
   --perm-admin: #b8a3ff;
   --perm-manage: #6ed2c2;
   --bad: #ff8f85;
+  --hue-major: #6aa8f7;
+  --hue-other: #b794ff;
+  --hue-console: #5fd3a4;
+  --hue-mobile: #f0b25a;
+  --hue-deals: #ff86ab;
+  --hue-roles: #63cfe0;
 }
 
 @theme inline {
@@ -82,6 +94,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-text: var(--primary-text);
   --color-ring: var(--ring);
+  --color-bad: var(--bad);
+  --color-good: var(--perm-manage);
   --font-sans: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
   --radius-sm: 3px;
   --radius-md: 6px;
@@ -189,14 +203,14 @@
   .key:is(:hover, :focus-visible):not(:active, :disabled, [aria-busy="true"]),
   .server-card:is(:hover, :focus-visible):not(:active) .card-key {
     transform-origin: 50% 100%;
-    animation: hop 560ms cubic-bezier(0.3, 0.6, 0.4, 1);
+    animation: hop 260ms ease-out;
   }
   /* Keeps the pointer over the key only while it's in the air, so it never covers what's under it. */
   .key:hover::after {
     content: "";
     position: absolute;
     inset: 0;
-    animation: hop-reach 560ms step-end;
+    animation: hop-reach 260ms step-end;
   }
   .scroll-row .key:hover::after {
     content: none;
@@ -330,6 +344,185 @@
   .notice[data-tone="bad"] {
     --tone: var(--bad);
   }
+  /* One tinted band at the top of a server's pages; the rest stays calm. */
+  .band {
+    background:
+      radial-gradient(70% 140% at 0% 0%, color-mix(in srgb, var(--tint) 26%, transparent), transparent 70%),
+      linear-gradient(100deg, color-mix(in srgb, var(--tint) 12%, var(--surface)), var(--surface) 75%);
+    border-color: color-mix(in srgb, var(--tint) 30%, var(--border));
+  }
+
+  /* Each section's own colour, always beside its icon and name. */
+  [data-hue] {
+    --hue: var(--hue-major);
+  }
+  [data-hue="other-pc"] {
+    --hue: var(--hue-other);
+  }
+  [data-hue="console"] {
+    --hue: var(--hue-console);
+  }
+  [data-hue="mobile"] {
+    --hue: var(--hue-mobile);
+  }
+  [data-hue="deals"] {
+    --hue: var(--hue-deals);
+  }
+  [data-hue="roles"] {
+    --hue: var(--hue-roles);
+  }
+  .icon-tile {
+    color: var(--muted-foreground);
+    background: var(--surface-2);
+    transition:
+      color 180ms ease-out,
+      background-color 180ms ease-out,
+      box-shadow 180ms ease-out;
+  }
+  .icon-tile[data-on] {
+    color: var(--hue);
+    background: color-mix(in srgb, var(--hue) 15%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 35%, transparent);
+  }
+  .rows > * + * {
+    border-top: 1px solid var(--border);
+  }
+  .row {
+    transition:
+      background-color 150ms ease-out,
+      box-shadow 150ms ease-out;
+  }
+  /* The row's name is its button; what it can be pressed on is the whole row. */
+  .row-open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .row-open:focus-visible {
+    outline: none;
+  }
+  .row-open:focus-visible::after {
+    outline: 2px solid var(--ring);
+    outline-offset: -3px;
+    border-radius: var(--radius-lg);
+  }
+  .row-chevron {
+    transition: transform 150ms ease-out;
+  }
+  .row:hover .row-chevron {
+    transform: translateX(3px);
+  }
+  .style-picture .sp-card {
+    fill: var(--surface-2);
+    stroke: var(--border-strong);
+  }
+  .style-picture .sp-line {
+    fill: var(--border-strong);
+  }
+  .style-picture .sp-strong {
+    fill: var(--muted-foreground);
+  }
+  .row:hover {
+    background: color-mix(in srgb, var(--hue) 4%, var(--surface));
+    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--hue) 70%, transparent);
+  }
+  .row:hover .icon-tile[data-on] {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--hue) 60%, transparent),
+      0 0 14px -2px color-mix(in srgb, var(--hue) 45%, transparent);
+  }
+
+  .switch {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    transition:
+      background-color 180ms ease-out,
+      border-color 180ms ease-out,
+      box-shadow 180ms ease-out;
+  }
+  .switch-thumb {
+    background: var(--muted-foreground);
+    color: var(--surface);
+    transform: translateX(3px);
+    transition:
+      transform 180ms cubic-bezier(0.3, 1.3, 0.6, 1),
+      background-color 180ms ease-out;
+  }
+  .switch[aria-checked="true"] {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  .switch[aria-checked="true"] .switch-thumb {
+    background: var(--primary-foreground);
+    color: var(--primary);
+    transform: translateX(27px);
+  }
+  .switch:not(:disabled):hover,
+  .switch:focus-visible {
+    box-shadow: 0 0 12px -1px color-mix(in srgb, var(--neon) 55%, transparent);
+  }
+
+  .big-choice {
+    --c: var(--border-strong);
+    background: var(--surface);
+    border-color: var(--c);
+    transition:
+      transform 150ms ease-out,
+      border-color 150ms ease-out,
+      box-shadow 150ms ease-out;
+  }
+  .big-choice[data-main] {
+    --c: var(--primary);
+    background: color-mix(in srgb, var(--primary) 11%, var(--surface));
+  }
+  .big-choice > :first-child {
+    color: var(--primary-text);
+  }
+  .big-choice:is(:hover, :focus-visible) {
+    transform: translateY(-2px);
+    border-color: var(--neon);
+    box-shadow: 0 0 var(--neon-blur) -4px color-mix(in srgb, var(--neon) var(--neon-power), transparent);
+  }
+
+  /* A choice with a tick. */
+  .tile {
+    background: var(--surface);
+    border-color: var(--border-strong);
+    transition:
+      background-color 140ms ease-out,
+      border-color 140ms ease-out,
+      box-shadow 140ms ease-out;
+  }
+  .tile:hover {
+    background: var(--surface-2);
+  }
+  .tile:has(input:checked) {
+    background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .tile:has(input:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .tile:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+  .tile-tick {
+    border: 1.5px solid var(--border-strong);
+    color: transparent;
+  }
+  .tile input:checked ~ .tile-tick {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    animation: tick 200ms ease-out;
+  }
+  .saved-tick {
+    animation: tick 260ms ease-out;
+  }
+
   .doodles {
     color: var(--foreground);
     opacity: var(--doodle);
@@ -422,20 +615,8 @@
   }
 }
 @keyframes hop {
-  12% {
-    transform: translateY(2px) scale(1.04, 0.92);
-  }
-  38% {
-    transform: translateY(-9px) scale(0.97, 1.05);
-  }
-  58% {
-    transform: translateY(1px) scale(1.04, 0.94);
-  }
-  76% {
-    transform: translateY(-4px) scale(0.99, 1.02);
-  }
-  90% {
-    transform: translateY(0) scale(1.01, 0.98);
+  45% {
+    transform: translateY(-3px);
   }
 }
 /* Outside the layers, so a utility class on the same element doesn't win. */
@@ -461,7 +642,7 @@ img[data-failed] + .icon-failed {
 }
 @keyframes hop-reach {
   from {
-    inset: 0 0 -12px;
+    inset: 0 0 -5px;
   }
 }
 @keyframes bunny-turn {
@@ -485,6 +666,61 @@ img[data-failed] + .icon-failed {
   }
 }
 
+@keyframes tick {
+  from {
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.18);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(2.5rem);
+    opacity: 0;
+  }
+}
+
+/* Outside the layers, over the browser's own dialog rules. */
+.sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(34rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border-strong);
+  overflow: hidden;
+  animation: sheet-in 200ms ease-out;
+}
+.sheet-wide {
+  width: min(68rem, 100vw);
+}
+.sheet-head {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--hue, var(--neon)) 14%, var(--surface)), var(--surface) 70%);
+}
+html:has(dialog.sheet[open]) {
+  overflow: hidden;
+}
+/* Little height left while a picker is searched: the list comes before the Save bar. */
+.sheet[data-keys]:has([role="combobox"][aria-autocomplete]:focus) > footer {
+  display: none;
+}
+@media (max-height: 480px) {
+  .sheet:has([role="combobox"][aria-autocomplete]:focus) > footer {
+    display: none;
+  }
+  .sheet-head {
+    padding-block: 0.25rem;
+  }
+}
+.preview-post {
+  zoom: 0.8;
+}
+
 dialog::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
@@ -506,7 +742,8 @@ dialog::backdrop {
   .key:active,
   .server-card,
   .server-card .server-face,
-  .server-card .card-key {
+  .server-card .card-key,
+  .big-choice {
     transform: none !important;
   }
 }

@@ -6,16 +6,23 @@ import { Spoiler } from "./spoiler";
 /** A picture chosen on the server: `sharp` when it fills its box without blurring on a 2x screen. */
 export type Art = { url: string; sharp: boolean } | null;
 
-type Props = { title: string; art: Art; horror?: boolean; sizes: string; className?: string; priority?: boolean; large?: boolean };
+type Props = { title: string; art: Art; horror?: boolean; sizes: string; className?: string; priority?: boolean; large?: boolean; /** The whole picture at its own shape. */ whole?: boolean };
 
 /**
  * A game's art, filling its box. Only art from the contract's media hosts is loaded (through next/image). A picture
  * too small to fill the box sharply is shown smaller, on a blurred copy of itself, instead of being stretched. None:
  * a plain tile with the title. Horror art is blurred until the visitor asks to see it.
  */
-export function GameArt({ title, art, horror = false, sizes, className, priority, large }: Props) {
+export function GameArt({ title, art, horror = false, sizes, className, priority, large, whole }: Props) {
   const url = art && isMediaUrl(art.url) ? art.url : null;
   const load = { loading: priority ? ("eager" as const) : ("lazy" as const), fetchPriority: priority ? ("high" as const) : ("auto" as const) };
+  if (whole && url)
+    return (
+      <div className="art relative min-h-24 overflow-hidden rounded-lg bg-surface-2">
+        <Img src={url} alt={title} width={640} height={360} sizes={sizes} {...load} className="block h-auto w-full" />
+        <Plain title={title} className="art-failed" />
+      </div>
+    );
   const picture = !url ? (
     <Plain title={title} />
   ) : art!.sharp ? (

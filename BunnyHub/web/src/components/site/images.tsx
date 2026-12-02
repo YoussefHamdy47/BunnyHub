@@ -2,9 +2,12 @@
 
 import { useEffect } from "react";
 
+const RETRY_MS = 3_000;
+
 /**
  * Pictures on a bad connection, for the whole page: while one loads its box shimmers (globals.css .art), one that
- * fails is hidden so its box's own fallback shows, and failed ones are tried again once the browser is back online.
+ * fails is hidden so its box's own fallback shows. A failed one is tried again once by itself, and once the browser is
+ * back online.
  */
 export function Images() {
   useEffect(() => {
@@ -17,21 +20,35 @@ export function Images() {
       if (ok) delete art.dataset.failed;
       else art.dataset.failed = "";
     };
+    const tried = new WeakSet<HTMLImageElement>();
+    const load = (img: HTMLImageElement) => {
+      const { srcset, src } = img;
+      if (srcset) img.srcset = srcset;
+      img.src = src;
+    };
     const heard = (e: Event) => {
-      if (e.target instanceof HTMLImageElement) done(e.target, e.type === "load");
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement)) return;
+      done(img, e.type === "load");
+      if (e.type === "load" || tried.has(img)) return;
+      tried.add(img);
+      setTimeout(() => img.isConnected && img.dataset.failed !== undefined && load(img), RETRY_MS);
     };
     const retry = () => {
-      for (const img of document.querySelectorAll<HTMLImageElement>("img[data-failed]")) {
-        const { srcset, src } = img;
-        if (srcset) img.srcset = srcset;
-        img.src = src;
-      }
+      for (const img of document.querySelectorAll<HTMLImageElement>("img[data-failed]")) load(img);
     };
     // Neither event bubbles; pictures finished before this ran are looked at now.
     document.addEventListener("load", heard, true);
     document.addEventListener("error", heard, true);
     window.addEventListener("online", retry);
-    for (const img of document.images) if (img.complete && img.currentSrc) done(img, img.naturalWidth > 0);
+    for (const img of document.images) {
+      if (!img.complete || !img.currentSrc) continue;
+      done(img, img.naturalWidth > 0);
+      if (img.naturalWidth === 0 && !tried.has(img)) {
+        tried.add(img);
+        setTimeout(() => img.isConnected && img.dataset.failed !== undefined && load(img), RETRY_MS);
+      }
+    }
     return () => {
       document.removeEventListener("load", heard, true);
       document.removeEventListener("error", heard, true);

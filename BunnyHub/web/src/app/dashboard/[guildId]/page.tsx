@@ -1,16 +1,10 @@
 import type { Metadata } from "next";
-import { Overview } from "@/components/settings/overview";
-import { SetupCard } from "@/components/settings/setup-card";
-import { nothingSetUp } from "@/lib/settings";
+import { Home } from "@/components/settings/home";
+import { samples } from "@/server/samples";
 import { serverPage } from "@/server/server-page";
 
-export const metadata: Metadata = { title: "Overview", robots: { index: false } };
+export const metadata: Metadata = { title: "Home", robots: { index: false } };
 
 export default function Page({ params }: PageProps<"/dashboard/[guildId]">) {
-  return serverPage(params, "", (guild) => (
-    <>
-      {nothingSetUp(guild) && <SetupCard title="Set Up Everything" />}
-      <Overview guild={guild} now={Date.now()} />
-    </>
-  ));
+  return serverPage(params, async () => <Home {...(await samples())} now={Date.now()} />);
 }

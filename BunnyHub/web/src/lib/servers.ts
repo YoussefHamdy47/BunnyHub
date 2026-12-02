@@ -48,3 +48,12 @@ export function tintOf(rgba: Uint8ClampedArray | number[]): { h: number; s: numb
   const s = Math.round(Math.min(0.78, (colour / weight) * 2.2) * 100);
   return { h, s: s < 8 ? 0 : s };
 }
+
+/** From this many servers on, My Servers has a search. */
+export const SEARCH_FROM = 9;
+const plain = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+
+export function findServers<T extends { name: string }>(servers: T[], query: string): T[] {
+  const q = plain(query.trim());
+  return q ? servers.filter((s) => plain(s.name).includes(q)) : servers;
+}

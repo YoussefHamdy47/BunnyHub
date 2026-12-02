@@ -76,13 +76,16 @@ const SPOTS: { art: keyof typeof ART; at: string; wide?: boolean }[] = [
 /** The scatter repeats down a long list; the page clips what it doesn't need. */
 const REPEATS = ["top-0", "top-[62rem]", "top-[124rem]", "top-[186rem]", "top-[248rem]"];
 
-/** Background drawings: never clickable, never read out, always behind everything. */
-export function Doodles() {
+/** The ones that fit beside a page's column. */
+const EDGE = /(^| )(-left-2|(left|right)-\[[1-4]%\])/;
+
+/** Background drawings: never clickable, never read out, always behind everything. `edges`: only beside the page. */
+export function Doodles({ edges = false }: { edges?: boolean }) {
   return (
-    <div className="doodles pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden>
+    <div className={cn("doodles pointer-events-none absolute inset-0 -z-10 overflow-hidden", edges && "max-xl:hidden")} aria-hidden>
       {REPEATS.map((top) => (
         <div key={top} className={cn("absolute inset-x-0 h-[62rem]", top)}>
-          {SPOTS.map((s) => (
+          {SPOTS.filter((s) => !edges || EDGE.test(s.at)).map((s) => (
             <svg key={s.at} viewBox="0 0 64 64" className={cn("absolute", s.at, s.wide && "max-md:hidden")} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" focusable="false">
               {ART[s.art]}
             </svg>

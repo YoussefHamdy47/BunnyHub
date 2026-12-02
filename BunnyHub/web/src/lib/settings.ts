@@ -28,13 +28,23 @@ export const MAX_CHANNELS = 5;
 /** Not ticked when a section is first turned on, as in Discord. */
 const OPT_IN = new Set(["console-items"]);
 
-export const TABS = [
-  { path: "", label: "Overview" },
-  { path: "/free-games", label: "Free Games" },
-  { path: "/deals", label: "Deals Board" },
-  { path: "/roles", label: "Roles" },
-  { path: "/setup", label: "Set Up Everything" },
-] as const;
+/** Launchers by the short names people use. */
+const SHORT: Record<string, string> = {
+  epic: "Epic",
+  ubisoft: "Ubisoft",
+  ea: "EA",
+  "drm-free": "DRM-Free",
+  switch: "Switch",
+  psplus: "PS Plus",
+  gamepass: "Game Pass",
+  "console-items": "In-game items",
+};
+export function shortName(l: { id: string; name: string }): string {
+  return Object.hasOwn(SHORT, l.id) ? SHORT[l.id]! : cleanName(l.name);
+}
+export function sectionName(s: { id: string; name: string }): string {
+  return s.id === "major-pc" ? "Major PC" : cleanName(s.name);
+}
 
 /** The bot's launcher emojis (the settings answer has no icons). */
 const PLAYSTATION = "1572185535043215361";
@@ -85,6 +95,42 @@ export function roleName(g: Guild, id: string | null): string {
   if (!id) return "No ping";
   const r = g.roles.find((x) => x.id === id);
   return r ? `@${cleanName(r.name)}` : "a role that isn’t listed";
+}
+
+// ---- the bot's own words, on the website ----
+
+const START = "(^|[.:!]\\s+|\\n\\s*|[•⚠ℹ✅]\\uFE0F?\\s*)";
+const SAID: [RegExp, string][] = [
+  [new RegExp(`${START}I need\\b`, "gu"), "$1BunnyNexus needs"],
+  [new RegExp(`${START}I['’]m missing\\b`, "gu"), "$1BunnyNexus is missing"],
+  [new RegExp(`${START}I can['’]t\\b`, "gu"), "$1BunnyNexus can’t"],
+  [/can['’]t be pinged by me\b/g, "can’t be pinged by BunnyNexus"],
+  [/\bgive me (?=(?:Read|View|Send|Manage|Embed|Mention) )/g, "give BunnyNexus "],
+  [/below both my role and yours/g, "below both BunnyNexus’s role and yours"],
+  [/because of my permissions \(is my role high enough\?\)/g, "because of BunnyNexus’s permissions (is its role high enough?)"],
+  [/(^|\n)(?:[⚠ℹ✅]\uFE0F?)+\s*/gu, "$1"],
+];
+
+/** The bot writes "I need…" in Discord; here it is named. Only its own phrases change, not a channel's or role's name. */
+export function fromBot(text: string): string {
+  return SAID.reduce((t, [from, to]) => t.replace(from, to), text);
+}
+
+const ROUTINE = [
+  /^.+ now posts .+$/,
+  /^.+ is now off\..*$/,
+  /^.+ now (pings .+|posts without a ping)\.$/,
+  /^Role picker posted in .+\.$/,
+  /^Deals Board (turned off|on in .+ It appears there in a moment)\.$/,
+  /^(✅ )?Auto-setup done\..*$/,
+  /^Pings: .+\.$/,
+  /^Members can pick their pings from the role picker in .+$/,
+];
+
+/** The bot's answer to a saved change, without what the page shows anyway. Empty when it adds nothing, such as a warning. */
+export function worthSaying(message: string): string {
+  const lines = message.split("\n").map((l) => l.replace(/^(✅ )?Deals Board on in .+, pinging .+ at most once a day\. ?/, "").replace("Use Post Role Picker so", "Post the role picker so"));
+  return fromBot(lines.filter((l) => l.trim() !== "" && !ROUTINE.some((r) => r.test(l))).join("\n")).trim();
 }
 
 // ---- forms ----
@@ -145,6 +191,194 @@ export function toggled(all: readonly string[], chosen: readonly string[], id: s
   return all.filter((x) => (x === id ? !chosen.includes(x) : chosen.includes(x)));
 }
 
+// ---- sensible choices, and what goes first in a picker ----
+
+/** How often each channel is used here. */
+function channelUse(g: Guild): Map<string, number> {
+  const out = new Map<string, number>();
+  const add = (id: string | null) => id && out.set(id, (out.get(id) ?? 0) + 1);
+  for (const s of g.sections) for (const l of s.launchers) if (l.on) add(l.channelId);
+  return out;
+}
+
+const NAMED = /free[-_ ]?(games?|stuff)|freebies?|giveaways?/i;
+
+/** Where a section starts: the most-used alert channel, else one named for free games. Only one the bot can post in. */
+export function usualChannel(g: Guild): string {
+  const use = channelUse(g);
+  const open = g.channels.filter((c) => c.canPost);
+  const most = open.filter((c) => use.has(c.id)).sort((a, b) => use.get(b.id)! - use.get(a.id)!)[0];
+  if (most) return most.id;
+  return use.size >= MAX_CHANNELS ? "" : (open.find((c) => NAMED.test(c.name))?.id ?? "");
+}
+
+/** A section's form to start from: what is saved, or the usual choices while it's off. */
+export function startForm(g: Guild, s: Section): SectionForm {
+  const f = sectionForm(s);
+  return s.on ? f : { ...f, channelId: usualChannel(g) };
+}
+
+/** The Deals Board's form to start from: what is saved, or a channel named for deals while it's off. */
+export function startDeals(g: Guild): DealsForm {
+  const f = dealsForm(g.dealsBoard);
+  return g.dealsBoard.on ? f : { ...f, channelId: g.channels.find((c) => c.canPost && /(^|[^a-z])deals?([^a-z]|$)/i.test(c.name))?.id ?? "" };
+}
+
+/** Where an old settings page's address leads on Home; null when there was no such page. */
+export function oldPanel(page: string): string | null {
+  const to: Record<string, string> = { "free-games": "", deals: "#deals", roles: "#roles", setup: "#setup" };
+  return Object.hasOwn(to, page) ? to[page]! : null;
+}
+
+export type Choice = { value: string; label: string; color?: number; note?: string; disabled?: boolean; group: string };
+const CANT = "Can’t be used";
+const why = (text: string | null) => (text ? cleanName(fromBot(text), 400) : "BunnyNexus can’t use it.");
+/** Used ones first, unusable ones last. The bot's own order within each. */
+const ordered = (list: Choice[]) => {
+  const rank = (c: Choice) => (c.group === CANT ? 2 : c.group.startsWith("Used") ? 0 : 1);
+  return [...list].sort((a, b) => rank(a) - rank(b));
+};
+
+export function channelChoices(g: Guild, value: string): Choice[] {
+  const use = channelUse(g);
+  if (g.dealsBoard.channelId) use.set(g.dealsBoard.channelId, 1);
+  if (g.rolePicker) use.set(g.rolePicker.channelId, 1);
+  const out: Choice[] = g.channels.map((c) => ({
+    value: c.id,
+    label: `#${cleanName(c.name)}`,
+    disabled: !c.canPost,
+    note: !c.canPost ? why(c.reason) : c.announcement ? "Announcement channel" : undefined,
+    group: !c.canPost ? CANT : use.has(c.id) ? "Used here" : "Channels",
+  }));
+  if (value && !out.some((o) => o.value === value)) out.push({ value, label: channelName(g, value), group: CANT, disabled: true, note: "It was deleted, or you can’t see it." });
+  return ordered(out);
+}
+
+export function roleChoices(g: Guild, value: string): Choice[] {
+  const used = new Set(g.sections.flatMap((s) => s.launchers.flatMap((l) => (l.on && l.roleId ? [l.roleId] : []))));
+  if (g.dealsBoard.roleId) used.add(g.dealsBoard.roleId);
+  const out: Choice[] = g.roles.map((r) => ({
+    value: r.id,
+    label: `@${cleanName(r.name)}`,
+    color: r.color,
+    disabled: !r.canPing,
+    note: r.canPing ? undefined : why(r.reason),
+    group: !r.canPing ? CANT : used.has(r.id) ? "Used here" : "Roles",
+  }));
+  if (value && value !== "none" && value !== "own" && !out.some((o) => o.value === value)) out.push({ value, label: roleName(g, value), group: CANT, disabled: true, note: "It was deleted." });
+  return ordered(out);
+}
+
+// ---- one sentence of what a save would do ----
+
+const CAP = 40;
+const named = (g: Guild, id: string) => {
+  const c = g.channels.find((x) => x.id === id);
+  return c ? `#${cleanName(c.name, CAP)}` : "a channel that isn’t listed";
+};
+const pinged = (g: Guild, id: string) => {
+  const r = g.roles.find((x) => x.id === id);
+  return r ? `@${cleanName(r.name, CAP)}` : "a role that isn’t listed";
+};
+const some = (names: string[]) => (names.length <= 3 ? names.join(", ") : `${names.length} launchers`);
+
+/** "#free-games · pings @Free Games" */
+export function sectionSummary(g: Guild, s: Section): string {
+  const on = s.launchers.filter((l) => l.on);
+  const channels = [...new Set(on.flatMap((l) => (l.channelId ? [l.channelId] : [])))];
+  const roles = [...new Set(on.flatMap((l) => (l.roleId ? [l.roleId] : [])))];
+  const where = channels.length === 1 ? named(g, channels[0]!) : `${channels.length} channels`;
+  const ping = roles.length === 0 ? "no ping" : roles.length === 1 ? `pings ${pinged(g, roles[0]!)}` : `pings ${roles.length} roles`;
+  return `${where} · ${ping}`;
+}
+
+/** "Epic, Steam": the launchers that are on. */
+export function launchersOn(s: Section): string {
+  const on = s.launchers.filter((l) => l.on);
+  return on.length === s.launchers.length && on.length > 3 ? "All launchers" : some(on.map(shortName));
+}
+
+/** "Epic, Steam, GOG and more": what a section that is off would post. */
+export function wouldPost(s: Section): string {
+  const all = s.launchers.filter((l) => !OPT_IN.has(l.id)).map(shortName);
+  if (all.length > 3) return `${all.slice(0, 3).join(", ")} and more`;
+  return all.length < 2 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+}
+
+/** Each logo once: some launchers share one. */
+export function logosOf(ids: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return ids.filter((id) => {
+    const key = launcherEmoji(id) ?? (id === "console-items" ? "other" : id);
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
+export function dealsSummary(g: Guild): string {
+  const d = g.dealsBoard;
+  return `${d.channelId ? named(g, d.channelId) : "no channel"} · ${d.roleId ? `pings ${pinged(g, d.roleId)}` : "no ping"}`;
+}
+
+/** "Free games on in 2 sections · Deals on" */
+export function serverStatus(g: Guild): string {
+  const n = g.sections.filter((s) => s.on).length;
+  return `Free games ${n === 0 ? "off" : `on in ${n} ${n === 1 ? "section" : "sections"}`} · Deals ${g.dealsBoard.on ? "on" : "off"}`;
+}
+
+function sentenceOf(parts: string[]): string {
+  if (parts.length === 0) return "";
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]!;
+  return `${text[0]!.toUpperCase()}${text.slice(1)}.`;
+}
+
+/** What Save will do, in one sentence. `pings`: the launchers whose own ping changes. Empty when nothing changes. */
+export function changeSentence(g: Guild, s: Section, f: SectionForm, pings: { name: string; roleId: string }[] = []): string {
+  const ping = f.ping === "none" ? "pinging nobody" : f.ping === "own" ? (pings.length ? "with a role per launcher" : "pinging nobody") : f.ping ? `pinging ${pinged(g, f.ping)}` : "pinging one role";
+  const picked = s.launchers.filter((l) => f.launchers.includes(l.id)).map(shortName);
+  if (!s.on) {
+    if (!f.channelId) return "Pick a channel to turn it on.";
+    return `Turns on ${sectionName(s)} in ${named(g, f.channelId)} with ${picked.length === 1 ? picked[0] : picked.length === s.launchers.length ? "all launchers" : `${picked.length} launchers`}, ${ping}.`;
+  }
+  const now = sectionForm(s);
+  const parts: string[] = [];
+  if (f.channelId !== now.channelId && f.channelId) parts.push(`moves posts to ${named(g, f.channelId)}`);
+  else if (scattered(s)) parts.push(`moves every launcher to ${named(g, f.channelId)}`);
+  const added = s.launchers.filter((l) => !l.on && f.launchers.includes(l.id)).map(shortName);
+  const removed = s.launchers.filter((l) => l.on && !f.launchers.includes(l.id)).map(shortName);
+  if (added.length) parts.push(`adds ${some(added)}`);
+  if (removed.length) parts.push(`removes ${some(removed)}`);
+  if (f.ping !== now.ping && f.ping !== "own") parts.push(f.ping === "none" ? "stops the pings" : f.ping ? `pings ${pinged(g, f.ping)}` : "pings one role");
+  for (const p of pings.slice(0, 2)) parts.push(p.roleId ? `pings ${pinged(g, p.roleId)} for ${p.name}` : `stops ${p.name}’s ping`);
+  if (pings.length > 2) parts.push(`changes ${pings.length - 2} more launcher pings`);
+  if (f.reminderHours !== now.reminderHours) parts.push(f.reminderHours ? `reminds ${f.reminderHours} hours before the end` : "turns the reminder off");
+  if (f.reminderHours !== 0 && f.reminderPing !== now.reminderPing) parts.push(f.reminderPing ? "pings with the reminder" : "stops pinging with the reminder");
+  if (f.postCurrent === "yes") parts.push("posts the games that are free now");
+  if (parts.length === 0 || (parts.length === 1 && scattered(s) && same(withoutPost(f), now))) return "";
+  return sentenceOf(parts);
+}
+
+/** What a Deals Board save will do, in one sentence. Empty when nothing changes. */
+export function dealsSentence(g: Guild, f: DealsForm): string {
+  const d = g.dealsBoard;
+  const now = dealsForm(d);
+  const how = f.style === "board" ? "one board" : "a post for each deal";
+  if (!d.on) return f.channelId ? `Turns on deals in ${named(g, f.channelId)} with ${how}, ${f.roleId ? `pinging ${pinged(g, f.roleId)}` : "pinging nobody"}.` : "Pick a channel to turn it on.";
+  const parts: string[] = [];
+  if (f.channelId !== now.channelId && f.channelId) parts.push(`moves deals to ${named(g, f.channelId)}`);
+  if (f.style !== now.style) parts.push(`changes to ${how}`);
+  if (f.roleId !== now.roleId) parts.push(f.roleId ? `pings ${pinged(g, f.roleId)}` : "stops the pings");
+  if (f.roleId && !same(f.pingStores, now.pingStores)) parts.push(f.pingStores.length === DEAL_STORES.length ? "pings for every launcher" : f.pingStores.length ? `pings for ${some(DEAL_STORES.filter((s) => f.pingStores.includes(s)).map((s) => DEAL_STORE_NAME[s]))} only` : "pings for no launcher");
+  if (f.roleId && f.pingEveryHours !== now.pingEveryHours) parts.push(`pings at most every ${f.pingEveryHours} hours`);
+  return sentenceOf(parts);
+}
+
+/** True when the section itself has something to save; a launcher's own ping is a save of its own. */
+export function sectionNeedsSave(s: Section, f: SectionForm): boolean {
+  if (!s.on) return true;
+  const now = sectionForm(s);
+  return !same({ ...f, ping: f.ping === "own" ? now.ping : f.ping }, now);
+}
+
 // ---- facts and differences in plain words ----
 
 export type Fact = { label: string; value: string };
@@ -152,7 +386,7 @@ export type Fact = { label: string; value: string };
 const list = (names: string[]) => (names.length ? names.join(", ") : "None");
 
 function pingText(g: Guild, ping: Ping): string {
-  return ping === "none" || ping === "" ? "No ping" : ping === "own" ? "Each launcher’s own" : roleName(g, ping);
+  return ping === "none" || ping === "" ? "Nobody" : ping === "own" ? "A role per launcher" : roleName(g, ping);
 }
 
 export function sectionFacts(g: Guild, s: Section, f: SectionForm): Fact[] {
@@ -199,43 +433,65 @@ export function scattered(s: Section): boolean {
   return new Set(s.launchers.filter((l) => l.on).map((l) => l.channelId)).size > 1;
 }
 
-export type Problem = { where: string; text: string; tab: string };
+/** `row`: the Home row it belongs to. `fix`: what to pick again. */
+export type Problem = { row: string; where: string; text: string; fix: "channel" | "role" };
 
 /** What needs fixing: settings whose channel or role the bot says it can't use, with the bot's own reason. */
 export function problems(g: Guild): Problem[] {
   const out = new Map<string, Problem>();
-  const add = (where: string, text: string, tab: string) => out.set(`${where}|${text}`, { where, text, tab });
-  const channel = (where: string, id: string | null, tab: string) => {
+  const add = (row: string, where: string, text: string, fix: Problem["fix"]) => out.set(`${row}|${text}`, { row, where, text, fix });
+  const channel = (row: string, where: string, id: string | null) => {
     if (!id) return;
     const c = g.channels.find((x) => x.id === id);
-    if (!c) add(where, "Its channel was deleted, or you can’t see it.", tab);
-    else if (!c.canPost) add(where, c.reason ?? `BunnyNexus can’t post in ${channelName(g, id)}.`, tab);
+    if (!c) add(row, where, "Its channel was deleted, or you can’t see it.", "channel");
+    else if (!c.canPost) add(row, where, c.reason ? fromBot(c.reason) : `BunnyNexus can’t post in ${channelName(g, id)}.`, "channel");
   };
-  const role = (where: string, id: string | null, tab: string) => {
+  const role = (row: string, where: string, id: string | null) => {
     if (!id) return;
     const r = g.roles.find((x) => x.id === id);
-    if (!r) add(where, "Its ping role was deleted.", tab);
-    else if (!r.canPing) add(where, r.reason ?? `BunnyNexus can’t ping ${roleName(g, id)}.`, tab);
+    if (!r) add(row, where, "Its ping role was deleted.", "role");
+    else if (!r.canPing) add(row, where, r.reason ? fromBot(r.reason) : `BunnyNexus can’t ping ${roleName(g, id)}.`, "role");
   };
   for (const s of g.sections)
     for (const l of s.launchers)
       if (l.on) {
-        channel(s.name, l.channelId, "/free-games");
-        role(s.name, l.roleId, "/free-games");
+        channel(s.id, s.name, l.channelId);
+        role(s.id, s.name, l.roleId);
       }
   if (g.dealsBoard.on) {
-    channel("Deals Board", g.dealsBoard.channelId, "/deals");
-    role("Deals Board", g.dealsBoard.roleId, "/deals");
+    channel("deals", "Deals Board", g.dealsBoard.channelId);
+    role("deals", "Deals Board", g.dealsBoard.roleId);
   }
-  if (g.rolePicker) channel("Role picker", g.rolePicker.channelId, "/roles");
+  if (g.rolePicker) channel("roles", "Role Picker", g.rolePicker.channelId);
   return [...out.values()];
 }
 
-/** The roles in use for free games: those the role picker can hand out, and those it can't. */
-export function pickerRoles(g: Guild): { offered: Role[]; left: Role[] } {
-  const ids = new Set(g.sections.flatMap((s) => s.launchers.filter((l) => l.on && l.roleId).map((l) => l.roleId!)));
-  const used = g.roles.filter((r) => ids.has(r.id));
-  return { offered: used.filter((r) => r.pickable), left: used.filter((r) => !r.pickable) };
+/** One role on the role picker, as the bot labels it. `logos`: launchers; `more`: the words after them. */
+export type Choosable = { role: Role; name: string; logos: string[]; more: string };
+
+/** The ping roles in use: those the role picker offers, and those it leaves out, with why. */
+export function pickerRoles(g: Guild): { offered: Choosable[]; left: { role: Role; why: string }[]; deals: boolean } {
+  const uses = new Map<string, Launcher[]>();
+  for (const s of g.sections) for (const l of s.launchers) if (l.on && l.roleId) uses.set(l.roleId, [...(uses.get(l.roleId) ?? []), l]);
+  const d = g.dealsBoard.on ? g.dealsBoard.roleId : null;
+  const of = (id: string) => g.roles.find((r) => r.id === id);
+  const offered: Choosable[] = [];
+  for (const [id, launchers] of uses) {
+    const role = of(id);
+    if (!role?.pickable) continue;
+    const ids = launchers.map((l) => l.id);
+    const whole = g.sections.filter((s) => s.launchers.every((l) => OPT_IN.has(l.id) || ids.includes(l.id)));
+    const covers = whole.length > 0 && ids.every((i) => whole.some((s) => s.launchers.some((l) => l.id === i)));
+    const all = covers && whole.length === g.sections.length;
+    offered.push({ role, name: all ? "All free games" : covers ? whole.map((s) => s.name).join(" + ") : launchers.map((l) => cleanName(l.name)).join(", "), logos: ids.filter((i) => i !== "other"), more: all ? "Every launcher and platform" : "" });
+  }
+  const dealsRole = d ? of(d) : undefined;
+  if (dealsRole?.pickable && !uses.has(dealsRole.id)) offered.push({ role: dealsRole, name: "Game deals", logos: [...DEAL_STORES], more: "75% off or more on well-reviewed games" });
+  const left = [...new Set([...uses.keys(), ...(d ? [d] : [])])].flatMap((id) => {
+    const role = of(id);
+    return role && !role.pickable ? [{ role, why: role.reason ? cleanName(fromBot(role.reason), 400) : "It gives permissions, opens channels, or is above BunnyNexus’s own role." }] : [];
+  });
+  return { offered, left, deals: !!dealsRole?.pickable };
 }
 
 /** The four ping roles Set Up Everything makes. */

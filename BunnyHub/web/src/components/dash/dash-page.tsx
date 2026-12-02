@@ -2,10 +2,10 @@ import { cn } from "@/lib/utils";
 import { Doodles } from "./doodles";
 
 /** Every dashboard page: the drawings behind, and its name centred at the top. */
-export function DashPage({ title, note, children }: { title?: string; note?: string; children: React.ReactNode }) {
+export function DashPage({ title, note, edges, children }: { title?: string; note?: string; edges?: boolean; children: React.ReactNode }) {
   return (
     <div className="relative isolate -mb-24 min-h-[calc(100dvh-8rem)] pb-28">
-      <Doodles />
+      <Doodles edges={edges} />
       <div className="mx-auto max-w-6xl px-4 pt-26 sm:px-6 md:pt-30">
         {title && (
           <header className="mb-10 text-center">

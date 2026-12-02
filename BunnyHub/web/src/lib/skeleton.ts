@@ -22,12 +22,10 @@ const PAGES: Record<string, string> = {
   "/account": "Account",
   "/account/alerts": "My Alerts",
 };
-const SERVER_PAGES: Record<string, string> = { "": "Overview", "/free-games": "Free Games", "/deals": "Deals Board", "/roles": "Roles", "/setup": "Set Up Everything" };
 
 /** What the loading screen says. */
 export function loadingText(path: string): string {
-  const server = /^\/dashboard\/[0-9]{17,20}(\/[a-z-]+)?$/.exec(path);
-  const name = server ? SERVER_PAGES[server[1] ?? ""] : PAGES[path];
+  const name = skeletonFor(path) === "server" ? "Home" : PAGES[path];
   return name ? `Loading ${name}` : "Loading";
 }
 

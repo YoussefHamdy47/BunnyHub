@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 import { Img } from "@/components/ui/img";
 import { postTime, relative, starQuarters, starCount } from "@/lib/discord-text";
 import { isEmojiUrl } from "@/lib/media";
+import { cn } from "@/lib/utils";
 import type { FreeGame } from "@/server/bot-api/schemas";
 import { GameArt, type Art } from "./game-art";
 
@@ -19,25 +20,15 @@ const ROLES: Record<string, string> = {
   mobile: "Free Games: Mobile",
 };
 
-export function DiscordPreview({ game: g, art, now, reference, inviteUrl, supportUrl }: { game: FreeGame; art: Art; now: number; reference: string; inviteUrl: string | null; supportUrl: string | null }) {
+export type Pinged = { name: string; color: number } | null;
+type Props = { game: FreeGame; art: Art; now: number; reference: string; inviteUrl: string | null; supportUrl: string | null; /** The role it pings; left out, the one auto-setup makes. */ mention?: Pinged; /** The art uncropped, as in Discord. */ whole?: boolean };
+
+export function DiscordPreview({ game: g, art, now, reference, inviteUrl, supportUrl, mention = { name: ROLES[g.section] ?? "Free Games", color: 0 }, whole }: Props) {
   const posted = g.postedAt ? postTime(g.postedAt, now) : null;
   return (
-    <figure className="overflow-hidden rounded-lg bg-[#1a1a1e] font-[system-ui,'Noto_Sans','Helvetica_Neue',Helvetica,Arial,sans-serif] text-[#dfe0e2] shadow-2xl shadow-black/30" aria-label={`How ${g.title} is posted in Discord`}>
-      <div className="flex items-start gap-4 px-4 py-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/icon-still.webp" alt="" width={40} height={40} className="mt-0.5 size-10 shrink-0 rounded-full bg-white" loading="lazy" />
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-baseline leading-[1.375rem]">
-            <span className="font-medium text-[#fbfbfb]">BunnyNexus</span>
-            <span className="ml-1 inline-flex h-[0.9375rem] items-center self-center rounded-sm bg-[#5865f2] px-[0.275rem] text-xs leading-[1.3] font-semibold text-white">APP</span>
-            {posted && <span className="ml-2 text-xs text-[#949ba4]">{posted}</span>}
-          </p>
-          {/* The mention line: the role mentions alone. */}
-          <p className="text-base leading-[1.375rem]">
-            <span className="rounded-[3px] bg-[#5865f2]/[0.24] px-0.5 font-medium text-[#a9bbff]">@{ROLES[g.section] ?? "Free Games"}</span>
-          </p>
-          <div className="mt-2 flex max-w-[37.5rem] flex-col gap-2 rounded-lg border border-[#97979f]/[0.12] bg-[#242429] p-4">
-            <GameArt title={g.postTitle} art={art} horror={g.horror} sizes="(min-width: 1024px) 566px, 90vw" className="aspect-[16/9] rounded-lg" />
+    <Message label={`How ${g.title} is posted in Discord`} at={posted} above={mention && <Mention name={mention.name} />}>
+      <Card>
+            <GameArt title={g.postTitle} art={art} horror={g.horror} sizes="(min-width: 1024px) 566px, 90vw" whole={whole} className="aspect-[16/9] rounded-lg" />
             <div className="min-w-0">
               <p className="text-xl leading-[1.375] font-bold">
                 <Link href={g.claimUrl}>{g.postTitle}</Link>
@@ -114,16 +105,16 @@ export function DiscordPreview({ game: g, art, now, reference, inviteUrl, suppor
             </div>
             <Divider />
             <div className="flex flex-wrap gap-2">
-              <Key href={g.claimUrl} emoji={g.store.emoji}>
+              <LinkKey href={g.claimUrl} emoji={g.store.emoji}>
                 Claim Free Game
-              </Key>
-              {g.checkoutUrl && <Key href={g.checkoutUrl}>Instant Checkout</Key>}
+              </LinkKey>
+              {g.checkoutUrl && <LinkKey href={g.checkoutUrl}>Instant Checkout</LinkKey>}
               {g.mobile.map((m) => (
-                <Key key={m.url} href={m.url} emoji={m.emoji}>
+                <LinkKey key={m.url} href={m.url} emoji={m.emoji}>
                   Claim {m.label} Version
-                </Key>
+                </LinkKey>
               ))}
-              <span className="inline-flex min-h-8 items-center rounded-lg border border-[#97979f]/[0.04] bg-[#97979f]/[0.12] px-[0.6875rem] text-sm leading-[1.125rem] font-medium text-[#efeff0]">Ping Me for Free Games</span>
+              <Key>Ping Me for Free Games</Key>
             </div>
             <p className="text-[0.8125rem] leading-[1.125rem] text-[#949ba4]">
               Powered by {g.poweredBy} • ref {reference}
@@ -140,16 +131,51 @@ export function DiscordPreview({ game: g, art, now, reference, inviteUrl, suppor
                 </>
               )}
             </p>
-          </div>
+      </Card>
+    </Message>
+  );
+}
+
+/** A message from the bot, as Discord shows it. */
+export function Message({ label, at, above, children }: { label: string; at?: string | null; above?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <figure className="overflow-hidden rounded-lg bg-[#1a1a1e] font-[system-ui,'Noto_Sans','Helvetica_Neue',Helvetica,Arial,sans-serif] text-[#dfe0e2] shadow-2xl shadow-black/30" aria-label={label}>
+      <div className="flex items-start gap-4 px-4 py-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/icon-still.webp" alt="" width={40} height={40} className="mt-0.5 size-10 shrink-0 rounded-full bg-white" loading="lazy" />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-baseline leading-[1.375rem]">
+            <span className="font-medium text-[#fbfbfb]">BunnyNexus</span>
+            <span className="ml-1 inline-flex h-[0.9375rem] items-center self-center rounded-sm bg-[#5865f2] px-[0.275rem] text-xs leading-[1.3] font-semibold text-white">APP</span>
+            {at && <span className="ml-2 text-xs text-[#949ba4]">{at}</span>}
+          </p>
+          {/* The mention line. */}
+          {above && <p className="text-base leading-[1.375rem] wrap-anywhere">{above}</p>}
+          {children}
         </div>
       </div>
     </figure>
   );
 }
 
-const B = ({ children }: { children: React.ReactNode }) => <strong className="font-semibold">{children}</strong>;
-const Divider = () => <hr className="my-0.5 border-[#97979f]/[0.12]" />;
-const Time = ({ children }: { children: React.ReactNode }) => <span className="rounded-[3px] bg-[#97979f]/[0.16] px-0.5">{children}</span>;
+export const Mention = ({ name }: { name: string }) => <span className="rounded-[3px] bg-[#5865f2]/[0.24] px-0.5 font-medium wrap-anywhere text-[#a9bbff]">@{name}</span>;
+export const Card = ({ children }: { children: React.ReactNode }) => <div className="mt-2 flex max-w-[37.5rem] flex-col gap-2 rounded-lg border border-[#97979f]/[0.12] bg-[#242429] p-4 text-base leading-[1.375rem]">{children}</div>;
+export const SubText = ({ children }: { children: React.ReactNode }) => <p className="text-[0.8125rem] leading-[1.125rem] text-[#949ba4]">{children}</p>;
+
+/** A button that only looks like one. `out`: it leads out of Discord. */
+export function Key({ primary, icon, out, children }: { primary?: boolean; icon?: React.ReactNode; out?: boolean; children: React.ReactNode }) {
+  return (
+    <span className={cn("inline-flex min-h-8 max-w-full shrink-0 items-center gap-2 rounded-lg border border-[#97979f]/[0.04] px-[0.6875rem] py-1 text-sm leading-[1.125rem] font-medium", primary ? "bg-[#5865f2] text-white" : "bg-[#97979f]/[0.12] text-[#efeff0]")}>
+      {icon}
+      <span className="max-w-48 min-w-0 wrap-anywhere">{children}</span>
+      {out && <ExternalLink className="size-4" aria-hidden />}
+    </span>
+  );
+}
+
+export const B = ({ children }: { children: React.ReactNode }) => <strong className="font-semibold">{children}</strong>;
+export const Divider = () => <hr className="my-0.5 border-[#97979f]/[0.12]" />;
+export const Time = ({ children }: { children: React.ReactNode }) => <span className="rounded-[3px] bg-[#97979f]/[0.16] px-0.5">{children}</span>;
 
 function Link({ href, children }: { href: string | null; children: React.ReactNode }) {
   return href ? (
@@ -161,7 +187,7 @@ function Link({ href, children }: { href: string | null; children: React.ReactNo
   );
 }
 
-function Key({ href, emoji, children }: { href: string | null; emoji?: string | null; children: React.ReactNode }) {
+function LinkKey({ href, emoji, children }: { href: string | null; emoji?: string | null; children: React.ReactNode }) {
   const look = "inline-flex min-h-8 items-center gap-2 rounded-lg border border-[#97979f]/[0.04] bg-[#97979f]/[0.12] px-[0.6875rem] text-sm leading-[1.125rem] font-medium text-[#efeff0] hover:bg-[#97979f]/[0.2]";
   const inside = (
     <>
@@ -202,7 +228,7 @@ function Regions({ regions }: { regions: FreeGame["regions"] }) {
   );
 }
 
-function Stars({ percent }: { percent: number }) {
+export function Stars({ percent }: { percent: number }) {
   return (
     <span className="inline-flex align-[-0.3em]" role="img" aria-label={`${(percent / 20).toFixed(1)} of 5 stars`}>
       {starQuarters(percent).map((q, i) => (

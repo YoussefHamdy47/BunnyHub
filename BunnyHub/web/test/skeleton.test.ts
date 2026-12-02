@@ -12,7 +12,7 @@ describe("page skeletons", () => {
     for (const p of ["/auth/login", "/auth/logout", `${ID}/state/x`, "/theme.js", "/dashboard/12"]) expect(skeletonFor(p)).toBeNull();
   });
   it("say what is loading", () => {
-    expect(["/", "/deals", ID, `${ID}/deals`, "/account/else"].map(loadingText)).toEqual(["Loading Home", "Loading Deals", "Loading Overview", "Loading Deals Board", "Loading"]);
+    expect(["/", "/deals", ID, `${ID}/deals`, "/account/else"].map(loadingText)).toEqual(["Loading Home", "Loading Deals", "Loading Home", "Loading Home", "Loading"]);
     expect(["setup", "deals", "ping:x"].map(savingText)).toEqual(["Setting up everything", "Saving the Deals Board", "Saving your changes"]);
   });
   it("keep the sidebar only within one server", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alertChannels, cleanName, DEAL_STORES, dealsForm, differences, nothingSetUp, partsOf, pickerRoles, problems, same, savedForm, scattered, sectionFacts, sectionForm, setupLeft, toggled } from "@/lib/settings";
+import { alertChannels, changeSentence, channelChoices, cleanName, DEAL_STORES, dealsForm, differences, nothingSetUp, partsOf, pickerRoles, problems, same, roleChoices, savedForm, scattered, sectionFacts, sectionForm, sectionNeedsSave, sectionSummary, serverStatus, setupLeft, startForm, toggled, usualChannel } from "@/lib/settings";
 import { ApiError, Guild } from "@/server/bot-api/schemas";
 import { fixture } from "./helpers";
 
@@ -47,6 +47,52 @@ describe("settings forms", () => {
   });
 });
 
+describe("the editor", () => {
+  it("starts an off section with the most-used channel, else one named for free games, and sends no ping", () => {
+    const x = g();
+    const off = x.sections.find((s) => s.id === "mobile")!;
+    expect(startForm(x, off)).toMatchObject({ channelId: "200000000000000001", ping: "none", launchers: ["android", "ios"], postCurrent: "auto" });
+    for (const s of x.sections) for (const l of s.launchers) Object.assign(l, { on: false, channelId: null });
+    expect(usualChannel(x)).toBe("200000000000000001");
+    x.channels[0]!.name = "general";
+    expect(usualChannel(x)).toBe("");
+    x.channels[1]!.name = "freebies";
+    expect(usualChannel(x)).toBe("");
+  });
+  it("puts used ones first and unusable ones last, with the reason", () => {
+    const x = g();
+    x.channels.unshift({ id: "200000000000000008", name: "a", announcement: false, canPost: true, reason: null });
+    expect(channelChoices(x, "").map((c) => c.group)).toEqual(["Used here", "Channels", "Can’t be used"]);
+    expect(channelChoices(x, "").at(-1)).toMatchObject({ disabled: true, note: "BunnyNexus needs View Channel, Send Messages and Embed Links in #announcements." });
+    expect(channelChoices(x, "200000000000000099").at(-1)).toMatchObject({ disabled: true });
+    expect(roleChoices(x, "none").map((c) => c.group)).toEqual(["Used here", "Can’t be used"]);
+    expect(channelChoices({ ...x, channels: [] }, "")).toEqual([]);
+  });
+  it("says in one sentence what a save does", () => {
+    const x = g();
+    const s = x.sections[0]!;
+    const f = sectionForm(s);
+    expect(changeSentence(x, s, f)).toBe("");
+    expect(changeSentence(x, s, { ...f, launchers: ["epic", "gog"] })).toBe("Adds GOG and removes Steam.");
+    expect(changeSentence(x, s, { ...f, ping: "none", reminderHours: 0, reminderPing: false })).toBe("Stops the pings and turns the reminder off.");
+    expect(changeSentence(x, s, f, [{ name: "Steam", roleId: "" }])).toBe("Stops Steam’s ping.");
+    const off = x.sections[3]!;
+    expect(changeSentence(x, off, startForm(x, off))).toBe("Turns on Mobile in #free-games with all launchers, pinging nobody.");
+    expect(changeSentence(x, off, { ...startForm(x, off), channelId: "" })).toBe("Pick a channel to turn it on.");
+  });
+  it("saves a section only for its own changes", () => {
+    const s = g().sections[0]!;
+    const f = sectionForm(s);
+    expect([sectionNeedsSave(s, f), sectionNeedsSave(s, { ...f, ping: "own" }), sectionNeedsSave(s, { ...f, ping: "none" }), sectionNeedsSave(s, { ...f, postCurrent: "yes" })]).toEqual([false, false, true, true]);
+    expect(sectionNeedsSave(g().sections[3]!, sectionForm(g().sections[3]!))).toBe(true);
+  });
+  it("sums a server up", () => {
+    const x = g();
+    expect(serverStatus(x)).toBe("Free games on in 2 sections · Deals on");
+    expect(sectionSummary(x, x.sections[0]!)).toBe("#free-games · pings @Free Games");
+  });
+});
+
 describe("server facts", () => {
   it("count channels with a section moved", () => {
     expect(alertChannels(g())).toEqual(["200000000000000001"]);
@@ -61,7 +107,8 @@ describe("server facts", () => {
     const x = g();
     x.sections[0]!.launchers[0]!.channelId = "200000000000000002";
     x.sections[0]!.launchers[1]!.roleId = "400000000000000002";
-    expect(problems(x).map((i) => i.text)).toEqual(expect.arrayContaining([x.channels[1]!.reason, x.roles[1]!.reason]));
+    expect(problems(x).map((i) => i.text)).toEqual(expect.arrayContaining(["BunnyNexus needs View Channel, Send Messages and Embed Links in #announcements.", "@Quiet can’t be pinged by BunnyNexus. Make it mentionable in Server Settings → Roles."]));
+    expect(problems(x).map((i) => [i.row, i.fix])).toEqual([["major-pc", "channel"], ["major-pc", "role"]].concat(x.dealsBoard.channelId === "200000000000000003" ? [["deals", "channel"]] : []));
     expect(problems({ ...x, channels: [] }).some((i) => i.text.includes("deleted"))).toBe(true);
   });
 
@@ -71,7 +118,7 @@ describe("server facts", () => {
     x.dealsBoard.on = false;
     for (const s of x.sections) s.on = false;
     expect(nothingSetUp(x)).toBe(true);
-    expect(pickerRoles(g()).offered.map((r) => r.id)).toEqual(["400000000000000001"]);
+    expect(pickerRoles(g()).offered.map((r) => r.role.id)).toEqual(["400000000000000001"]);
   });
 
   it("read a partial setup", () => {

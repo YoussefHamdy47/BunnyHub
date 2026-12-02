@@ -48,6 +48,7 @@ export function Select({
   const base = id ?? own;
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
+  const [room, setRoom] = useState(288);
   const [active, setActive] = useState(-1);
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -65,6 +66,13 @@ export function Select({
 
   useEffect(() => {
     const ul = list.current;
+    if (!open || !ul) return;
+    ul.style.maxHeight = `${room}px`;
+    if (ul.closest("[data-scroll]")) ul.scrollIntoView({ block: "nearest" });
+  }, [open, room]);
+
+  useEffect(() => {
+    const ul = list.current;
     const li = open ? (ul?.children[active] as HTMLElement | undefined) : undefined;
     if (!ul || !li) return;
     // Only the list scrolls, never the page.
@@ -74,7 +82,14 @@ export function Select({
 
   function show() {
     const box = root.current?.getBoundingClientRect();
-    if (box) setUp(window.innerHeight - box.bottom < 300 && box.top > window.innerHeight - box.bottom);
+    if (box) {
+      // Inside a panel, the panel's own edges count.
+      const area = root.current?.closest("[data-scroll]")?.getBoundingClientRect();
+      const below = (area?.bottom ?? window.innerHeight) - box.bottom;
+      const above = box.top - (area?.top ?? 0);
+      setUp(below < Math.min(300, options.length * 44 + 20) && above > below);
+      setRoom(Math.max(120, Math.min(288, Math.max(below, above) - 14)));
+    }
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setOpen(true);
   }

@@ -182,14 +182,12 @@ function Skeleton({ kind }: { kind: SkeletonKind }) {
   if (kind === "server")
     return (
       <div className="mx-auto max-w-6xl px-4 pt-26 sm:px-6 md:pt-30">
-        <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <div>
-            <Bone className="mb-4 h-20 rounded-xl" />
-            <div className="flex gap-2 overflow-hidden lg:flex-col lg:gap-1">
-              {times(5, (i) => (
-                <Bone key={i} className="h-11 w-28 shrink-0 lg:w-full" />
-              ))}
-            </div>
+        <div className="mx-auto max-w-5xl">
+          <Bone className="h-32 rounded-2xl" />
+          <div className="mt-4 mb-8 grid grid-cols-4 gap-2 sm:flex">
+            {times(4, (i) => (
+              <Bone key={i} className="h-11 sm:w-32" />
+            ))}
           </div>
           <Cards />
         </div>
@@ -247,17 +245,18 @@ function Skeleton({ kind }: { kind: SkeletonKind }) {
 function Cards() {
   return (
     <div className="min-w-0">
-      <Bone className="mb-6 h-12 w-56" />
-      {times(3, (i) => (
-        <div key={i} className="mb-6 rounded-xl border bg-surface p-5 sm:p-7">
-          <Bone className="mb-6 h-8 w-48" />
-          <div className="grid gap-5 sm:grid-cols-2">
-            {times(4, (j) => (
-              <Bone key={j} className="h-11" />
-            ))}
+      <div className="divide-y overflow-hidden rounded-xl border bg-surface">
+        {times(6, (i) => (
+          <div key={i} className="flex items-center gap-4 p-5">
+            <Bone className="size-13 shrink-0 rounded-xl" />
+            <div className="min-w-0 flex-1">
+              <Bone className="h-6 w-40 max-w-full" />
+              <Bone className="mt-2 h-4 w-72 max-w-full" />
+            </div>
+            <Bone className="h-8 w-14 shrink-0 rounded-full" />
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
