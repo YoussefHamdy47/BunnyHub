@@ -57,6 +57,7 @@ class ContractTest {
         check("public-free-epic.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/free?store=epic").build()), 200);
         check("public-deals.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/deals?limit=50").build()), 200);
         check("public-stats.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/stats").build()), 200);
+        check("public-console.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/console").build()), 200);
         check("public-commands.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/commands").build()), 200);
         check("public-game.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/games/steam:1145360").build()), 200);
         check("error-bad-details-id.json", p.handle(TestRequests.signed(clock).target("/internal/v1/public/games/hades").build()), 400);

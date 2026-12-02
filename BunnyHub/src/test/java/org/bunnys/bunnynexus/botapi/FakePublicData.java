@@ -18,7 +18,7 @@ final class FakePublicData implements PublicData {
 
     List<PublicFreebie> free = new ArrayList<>();
     List<PublicDeal> deals = new ArrayList<>();
-    Stats stats = new Stats(1234, 18, "$312");
+    Stats stats = new Stats(1234, 98765, 18, "$312");
     Optional<Instant> freeUpdatedAt = Optional.of(NOW.minusSeconds(180));
     Optional<Instant> dealsUpdatedAt = Optional.of(NOW.minusSeconds(3600));
     final Map<String, GameDetails> details = new HashMap<>();
@@ -38,13 +38,22 @@ final class FakePublicData implements PublicData {
         var celeste = game("epic:celeste", "Celeste", FreebieStore.EPIC, "https://cdn1.epicgames.com/celeste.jpg",
                 "https://store.epicgames.com/p/celeste", Instant.parse("2026-12-05T16:00:00Z"), false);
         data.free.add(new PublicFreebie(celeste.id(), celeste.title(), celeste.store(), celeste.platforms(), celeste.worth(), celeste.endsAt(),
-                celeste.endEstimated(), celeste.image(), celeste.claim(), celeste.horror(), Optional.of("epic:celeste"), List.of()));
+                celeste.endEstimated(), celeste.image(), celeste.claim(), celeste.horror(), Optional.of("epic:celeste"), List.of(),
+                new Extra(Optional.of(120345L), "Celeste (Epic Games)", "Help Madeline survive her inner demons on her journey to the top of Celeste Mountain.",
+                        List.of("CN", "RU"), List.of(), Optional.of(URI.create("https://store.epicgames.com/purchase?offers=1-ns-offer")),
+                        Optional.of(Instant.parse("2026-11-28T16:05:00Z")), false, false, "Epic Games",
+                        Optional.of(new org.bunnys.bunnynexus.ratings.GameRating(504230, 97, 120345, "Overwhelmingly Positive")),
+                        List.of(new org.bunnys.bunnynexus.freebies.PublicOffer.Mobile(FreebieStore.ANDROID, "Android", URI.create("https://store.epicgames.com/en-US/p/celeste-android"),
+                                Instant.parse("2026-12-05T16:00:00Z"), List.of(), List.of("US", "CA"))),
+                        List.of("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg",
+                                "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg"))));
         data.free.add(game("gamerpower:1", "Dark Halls", FreebieStore.STEAM, null, "https://store.steampowered.com/app/1",
                 null, true));
         data.free.add(game("gamerpower:2", "Pocket Racer", FreebieStore.ANDROID, "https://img.example.com/racer.png",
                 "https://play.google.com/store/apps/details?id=racer", Instant.parse("2026-12-02T00:00:00Z"), false));
         data.deals.add(new PublicDeal("steam:1145360", "Hades", DealStore.STEAM, 624, 2499, 75, "97% positive", Optional.empty(),
-                URI.create("https://store.steampowered.com/app/1145360/"), Optional.of("steam:1145360"), List.of("Indie", "Action")));
+                URI.create("https://store.steampowered.com/app/1145360/"), Optional.of("steam:1145360"), List.of("Indie", "Action"),
+                Optional.of("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/capsule_616x353.jpg"), Optional.of(288223L)));
         data.deals.add(deal("steam:620", "Portal 2", DealStore.STEAM, "https://store.steampowered.com/app/620"));
         GameDetails hades = org.bunnys.bunnynexus.details.DetailsFixtures.hades();
         data.details.put(hades.id(), hades);
@@ -52,6 +61,23 @@ final class FakePublicData implements PublicData {
                 Optional.of(Instant.parse("2026-12-07T00:00:00Z")), URI.create("https://www.gog.com/game/the_witcher_3")));
         return data;
     }
+
+    /** PS Plus for December and one Game Pass addition. */
+    static org.bunnys.bunnynexus.consoles.ConsoleCurrent console(boolean hostile) {
+        String art = hostile ? "https://evil.example.com/x.jpg" : "https://blog.playstation.com/uploads/2026/11/ps-plus-december.jpg";
+        return new org.bunnys.bunnynexus.consoles.ConsoleCurrent(
+                Optional.of(new org.bunnys.bunnynexus.consoles.ConsoleCurrent.PsPlus("December", Optional.of(java.time.LocalDate.of(2026, 12, 1)),
+                        Optional.of(java.time.LocalDate.of(2027, 1, 4)), URI.create("https://blog.playstation.com/2026/11/25/playstation-plus-monthly-games-december/"),
+                        Optional.of(art), List.of(new org.bunnys.bunnynexus.consoles.ConsoleCurrent.Game("Dragon Ball Xenoverse 2", List.of("PS5", "PS4"),
+                        Optional.of(art), Optional.of("Build the ultimate fighter."), "https://store.playstation.com/en-us/search/Dragon%20Ball%20Xenoverse%202")))),
+                List.of(new org.bunnys.bunnynexus.consoles.ConsoleCurrent.Added("9NBLGGH1Z7TW", "Ori and the Will of the Wisps",
+                        Optional.of("https://store-images.s-microsoft.com/image/apps.1.jpg?w=800"), Optional.of("Platformer"), 5123,
+                        "https://www.xbox.com/en-US/games/store/x/9NBLGGH1Z7TW", Instant.parse("2026-11-27T10:00:00Z"))));
+    }
+
+    Optional<org.bunnys.bunnynexus.consoles.ConsoleCurrent> console = Optional.of(console(false));
+    @Override public Optional<org.bunnys.bunnynexus.consoles.ConsoleCurrent> console() { return console; }
+    @Override public Optional<Instant> consoleUpdatedAt() { return console.map(c -> NOW.minusSeconds(120)); }
 
     @Override public List<PublicFreebie> free() { return free; }
     @Override public Optional<Instant> freeUpdatedAt() { return freeUpdatedAt; }

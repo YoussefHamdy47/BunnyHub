@@ -49,7 +49,9 @@ class PublicReadsTest {
         JsonNode body = json("/internal/v1/public/free");
         assertEquals(Set.of("updatedAt", "loading", "games"), keys(body));
         for (JsonNode game : body.get("games")) {
-            assertEquals(Set.of("id", "title", "store", "section", "platforms", "worth", "endsAt", "endEstimated", "image", "claimUrl", "horror", "detailsId", "genres"), keys(game));
+            assertEquals(Set.of("id", "title", "store", "section", "platforms", "worth", "endsAt", "endEstimated", "image", "claimUrl", "horror", "detailsId", "genres",
+                    "popularity", "postTitle", "description", "regions", "checkoutUrl", "postedAt", "bonus", "keyGiveaway", "poweredBy", "rating", "mobile", "art"), keys(game));
+            assertEquals(Set.of("blocked", "only"), keys(game.get("regions")));
             assertEquals(Set.of("id", "name", "emoji"), keys(game.get("store")));
         }
         assertEquals(3, body.get("games").size());
@@ -124,11 +126,11 @@ class PublicReadsTest {
         JsonNode deals = json("/internal/v1/public/deals");
         assertEquals(Set.of("updatedAt", "loading", "currency", "deals"), keys(deals));
         for (JsonNode d : deals.get("deals")) {
-            assertEquals(Set.of("id", "title", "store", "priceCents", "normalCents", "percentOff", "rating", "endsAt", "url", "detailsId", "genres"), keys(d));
+            assertEquals(Set.of("id", "title", "store", "priceCents", "normalCents", "percentOff", "rating", "endsAt", "url", "detailsId", "genres", "image", "popularity"), keys(d));
             assertEquals(Set.of("id", "name"), keys(d.get("store")));
         }
         JsonNode stats = json("/internal/v1/public/stats");
-        assertEquals(Set.of("servers", "month"), keys(stats));
+        assertEquals(Set.of("servers", "members", "month"), keys(stats));
         assertEquals(Set.of("games", "worth"), keys(stats.get("month")));
         JsonNode commands = json("/internal/v1/public/commands");
         assertEquals(Set.of("commands"), keys(commands));

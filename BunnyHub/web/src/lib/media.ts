@@ -26,6 +26,19 @@ export function isMediaUrl(url: string | null | undefined): url is string {
   }
 }
 
+/** Discord's own pictures on the dashboard host: the visitor's avatar and their servers' icons. */
+export const DISCORD_IMAGES = ["/avatars/", "/icons/"] as const;
+
+export function isDiscordImage(url: string | null | undefined): url is string {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.port === "" && u.hostname === DISCORD_EMOJI.host && DISCORD_IMAGES.some((p) => u.pathname.startsWith(p));
+  } catch {
+    return false;
+  }
+}
+
 /** True when the URL is a Discord emoji image (a store icon). */
 export function isEmojiUrl(url: string | null | undefined): url is string {
   if (!url) return false;

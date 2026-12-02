@@ -108,7 +108,7 @@ public final class SteamRatings implements AutoCloseable {
     // ------------------------------------------------------------------ pure parsing
 
     /** Lower case, accents, ™ ® ©, punctuation and "&amp;" (as "and") ignored: "Bread & Fred" equals "Bread and Fred". */
-    static String normalize(String title) {
+    public static String normalize(String title) {
         if (title == null) return "";
         // ™ and ® go before normalizing, which would spell ™ out as "TM".
         String plain = Normalizer.normalize(title.replaceAll("[™®©]", ""), Normalizer.Form.NFKD).replaceAll("\\p{M}", "")

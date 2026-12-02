@@ -32,6 +32,9 @@ public interface DiscordView {
     /** Servers the bot is in, from JDA's cache. */
     int serverCount();
 
+    /** Members across the bot's servers (someone in two servers counts twice), from JDA's cache. */
+    default long memberCount() { return 0; }
+
     record GuildInfo(String id, String name, Optional<String> icon) {}
 
     /** The server, when the bot is in it. */
@@ -86,6 +89,11 @@ public interface DiscordView {
             @Override public int serverCount() {
                 JDA jda = jda();
                 return jda == null ? 0 : (int) jda.getGuildCache().size();
+            }
+
+            @Override public long memberCount() {
+                JDA jda = jda();
+                return jda == null ? 0 : jda.getGuildCache().stream().mapToLong(Guild::getMemberCount).sum();
             }
 
             @Override public Optional<GuildInfo> guild(String guildId) {

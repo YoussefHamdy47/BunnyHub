@@ -1,141 +1,126 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { BotUnavailable } from "@/components/games/bot-unavailable";
+import { IncludedCard } from "@/components/games/console-cards";
 import { DiscordPreview } from "@/components/games/discord-preview";
-import { FeaturedCarousel, type Featured } from "@/components/games/featured-carousel";
 import { GameCard } from "@/components/games/game-card";
-import { Button } from "@/components/ui/button";
-import { compact, endsIn } from "@/lib/format";
-import { isMediaUrl } from "@/lib/media";
-import type { FreeGame } from "@/server/bot-api/schemas";
+import { Hero } from "@/components/games/hero";
+import { Ticker } from "@/components/games/ticker";
+import { FadeIn } from "@/components/site/fade-in";
+import { compact } from "@/lib/format";
 import { serverEnv } from "@/server/env";
-import { countView, freeGames, renderTime, stats } from "@/server/public-data";
-
-const FEATURED = 5;
-
-function featured(g: FreeGame, now: number): Featured {
-  return {
-    id: g.id,
-    title: g.title,
-    image: g.image,
-    horror: g.horror,
-    store: { name: g.store.name, emoji: g.store.emoji },
-    worth: g.worth,
-    ends: endsIn(g.endsAt, g.endEstimated, now).text,
-    genres: g.genres,
-    claimUrl: g.claimUrl,
-  };
-}
+import { consoleNews, countView, deals, freeGames, renderTime, sharpArt, stats } from "@/server/public-data";
+import { claimDates, exampleReference, gamePassGames, heroes, psPlusGames, ticks, withArt } from "@/server/views";
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   countView("/", (await searchParams).ref);
-  const [free, numbers] = await Promise.all([freeGames(), stats()]);
+  const [free, dealList, news, numbers] = await Promise.all([freeGames(), deals(), consoleNews(), stats()]);
   const env = serverEnv();
   const now = renderTime();
   const games = free?.data.games ?? [];
-  // Games with art make the banner; the rest are in the grid below anyway.
-  const front = [...games.filter((g) => isMediaUrl(g.image) && !g.horror), ...games.filter((g) => !isMediaUrl(g.image) || g.horror)]
-    .slice(0, FEATURED)
-    .map((g) => featured(g, now));
+  const shown = games.slice(0, 8);
+  const [front, cards, ps, gp] = await Promise.all([heroes(games, now), withArt(shown), news ? psPlusGames(news.data) : [], news ? gamePassGames(news.data) : []]);
+  const tape = ticks(dealList?.data.deals ?? []);
+  const posted = games.find((g) => g.popularity !== null) ?? games[0];
+  const postArt = posted ? await sharpArt([posted.image], 566) : null;
+  const dates = news?.data.psPlus ? claimDates(news.data.psPlus) : null;
 
   return (
     <>
-      <section className="relative isolate">
-        <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 md:pt-14">
-          <div className="mb-8 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-            <div className="max-w-2xl">
-              <h1 className="font-cond text-[2.75rem] leading-[0.9] font-extrabold uppercase sm:text-6xl">
-                Every free game,
-                <br />
-                <span className="text-primary-text">in your Discord.</span>
-              </h1>
-              <p className="mt-4 max-w-lg text-lg text-muted-foreground">
-                BunnyNexus watches Epic, Steam, GOG, PlayStation, Xbox and the mobile stores, and posts each free game to your server the moment it
-                drops.
-              </p>
-            </div>
-            <div className="grid shrink-0 gap-2 sm:flex sm:flex-wrap">
-              {env.inviteUrl && (
-                <Button asChild size="lg">
-                  <a href={env.inviteUrl} rel="noopener noreferrer">Add to Discord</a>
-                </Button>
-              )}
-              <Button asChild size="lg" variant="secondary" className="bg-background/40 backdrop-blur-sm">
-                <Link href="/free-games">Browse free games</Link>
-              </Button>
-            </div>
-          </div>
-          {front.length > 0 ? <FeaturedCarousel items={front} /> : !free && <BotUnavailable what="Today's free games" />}
-          {numbers && (
-            <dl className="mt-8 grid grid-cols-3 divide-x border-y">
-              <Stat label="Servers" value={compact(numbers.data.servers)} />
-              <Stat label="Free games this month" value={String(numbers.data.month.games)} />
-              <Stat label="Given away this month" value={numbers.data.month.worth} />
-            </dl>
-          )}
+      <h1 className="sr-only">BunnyNexus: free games, deals, PS Plus and Game Pass, posted to Discord</h1>
+      {front.length > 0 ? (
+        <Hero items={front} />
+      ) : (
+        <div className="mx-auto max-w-7xl px-4 pt-24 sm:px-6">{!free && <BotUnavailable what="Today's free games" />}</div>
+      )}
+      {tape.length > 0 && (
+        <div className="mt-10">
+          <Ticker items={tape} />
         </div>
-      </section>
+      )}
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        {games.length > 0 && (
-          <section className="mt-16" aria-labelledby="free-now">
-            <div className="mb-5 flex items-end justify-between gap-4">
-              <h2 id="free-now" className="font-cond text-3xl font-extrabold uppercase">
-                Free right now <span className="text-muted-foreground">{games.length}</span>
-              </h2>
-              <Link href="/free-games" className="label inline-flex shrink-0 items-center gap-1 text-primary-text hover:underline">
-                Filter and sort <ArrowRight className="size-4" />
-              </Link>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {games.slice(0, 8).map((g) => (
-                <GameCard key={g.id} game={g} now={now} />
-              ))}
-            </div>
-          </section>
+        {cards.length > 0 && (
+          <FadeIn className="mt-14">
+            <section aria-labelledby="free">
+              <SectionHead id="free" title="Free games" href="/free-games" more={`All ${games.length}`} />
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {cards.map((c) => (
+                  <GameCard key={c.game.id} item={c} now={now} />
+                ))}
+              </div>
+            </section>
+          </FadeIn>
         )}
 
-        {games[0] && (
-          <section className="mt-24 grid gap-12 lg:grid-cols-[1fr_1.05fr] lg:items-center" aria-labelledby="in-discord">
-            <div>
-              <p className="label text-primary-text">In your server</p>
-              <h2 id="in-discord" className="font-cond mt-2 text-4xl leading-[0.95] font-extrabold uppercase sm:text-5xl">
-                Lands in your channel
-                <br />
-                like this.
-              </h2>
-              <dl className="mt-8 border-b">
-                <Feature term="Pick the stores">Epic and Steam only, everything on PC, consoles, mobile, or all of it, each in its own channel if you like.</Feature>
-                <Feature term="Ping who wants it">A role per store or section, and a role picker so members opt in themselves.</Feature>
-                <Feature term="Never miss the end">A reminder before a game stops being free. Ended posts are marked, not left lying.</Feature>
-                <Feature term="One-click setup">
-                  <code className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-[0.85em] text-foreground">/freegames setup</code>, or Set Up Everything makes
-                  the channels and roles for you.
-                </Feature>
-              </dl>
-            </div>
-            <DiscordPreview game={games.find((g) => isMediaUrl(g.image) && !g.horror) ?? games[0]} now={now} />
-          </section>
+        {(ps.length > 0 || gp.length > 0) && (
+          <FadeIn className="mt-20">
+            <section aria-labelledby="subscriptions">
+              <SectionHead id="subscriptions" title="PS Plus and Game Pass" href="/game-pass-ps-plus" more="See all" />
+              <p className="-mt-2 mb-5 text-muted-foreground">
+                {[ps.length > 0 && `PS Plus, ${news!.data.psPlus!.month}${dates ? `: claim ${dates}` : ""}`, gp.length > 0 && "Game Pass: added in the last 30 days"].filter(Boolean).join(" · ")}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {[...ps.slice(0, 4), ...gp.slice(0, 8 - Math.min(4, ps.length))].map((i) => (
+                  <IncludedCard key={`${i.service}-${i.id}`} item={i} />
+                ))}
+              </div>
+            </section>
+          </FadeIn>
         )}
+
+        <div className="mt-20 grid items-start gap-12 lg:grid-cols-[minmax(0,44rem)_minmax(0,1fr)]">
+          {posted && (
+            <FadeIn>
+              <section aria-labelledby="post">
+                <h2 id="post" className="heading mb-5 text-3xl">
+                  A post in Discord
+                </h2>
+                <DiscordPreview game={posted} art={postArt} now={now} reference={exampleReference(posted)} inviteUrl={env.inviteUrl} supportUrl={env.supportUrl} />
+              </section>
+            </FadeIn>
+          )}
+          {numbers && (
+            <FadeIn className="lg:sticky lg:top-24">
+              <section aria-labelledby="numbers">
+                <h2 id="numbers" className="heading mb-5 text-3xl">
+                  BunnyNexus now
+                </h2>
+                <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border">
+                  <Stat label="Servers" value={compact(numbers.data.servers)} />
+                  <Stat label="Members reached" value={compact(numbers.data.members)} />
+                  <Stat label="Free games this month" value={compact(numbers.data.month.games)} />
+                  <Stat label="Value this month" value={numbers.data.month.worth} />
+                </dl>
+              </section>
+            </FadeIn>
+          )}
+        </div>
       </div>
     </>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function SectionHead({ id, title, href, more }: { id: string; title: string; href: string; more: string }) {
   return (
-    <div className="px-3 py-4 first:pl-0 sm:px-6">
-      <dt className="label text-[0.7rem] text-muted-foreground sm:text-[0.8125rem]">{label}</dt>
-      <dd className="font-cond mt-1 text-3xl font-extrabold sm:text-5xl">{value}</dd>
+    <div className="mb-5 flex items-end justify-between gap-4">
+      <h2 id={id} className="heading text-3xl">
+        {title}
+      </h2>
+      <Link href={href} className="group/more inline-flex shrink-0 items-center gap-1 font-medium text-primary-text">
+        {more}
+        <span className="sr-only"> {title}</span>
+        <ArrowRight className="size-4 transition-transform group-hover/more:translate-x-0.5" aria-hidden />
+      </Link>
     </div>
   );
 }
 
-function Feature({ term, children }: { term: string; children: React.ReactNode }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="grid gap-1 border-t py-4 sm:grid-cols-[11rem_1fr] sm:gap-6">
-      <dt className="label pt-0.5">{term}</dt>
-      <dd className="text-muted-foreground">{children}</dd>
+    <div className="flex flex-col-reverse justify-end bg-background px-5 py-7">
+      <dt className="mt-1 text-sm text-muted-foreground">{label}</dt>
+      <dd className="heading text-4xl sm:text-5xl">{value}</dd>
     </div>
   );
 }

@@ -284,6 +284,19 @@ public final class FreebieRepository {
                 .map(FreebieOffer::read).into(new ArrayList<>());
     }
 
+    /** Fields of {@link #livePublic}: the offer plus the saved facts its card shows. */
+    static final List<String> PUBLIC_FACTS = List.of("decidedAt", "epicOffer", "groupKey", "regions", "variants", "reported", "official", "rating");
+
+    /** {@link #liveApproved} with the saved card facts, in one read, for the Bot API. */
+    List<PublicOffer> livePublic(Instant now, int limit, boolean checkout) {
+        List<String> fields = new ArrayList<>(FreebieOffer.FIELDS);
+        fields.addAll(PUBLIC_FACTS);
+        return offers.find(and(in("state", "APPROVED", "COMPLETED"), ne("gone", true), or(eq("endsAt", null), gt("endsAt", Date.from(now)))))
+                .projection(Projections.include(fields)).sort(Sorts.descending("discoveredAt")).limit(limit)
+                .map(d -> PublicOffer.of(FreebieOffer.read(d), FreebieFacts.read(d), Optional.ofNullable(d.getDate("decidedAt")).map(Date::toInstant), checkout, now))
+                .into(new ArrayList<>());
+    }
+
     /** Giveaways the owner approved (or sent automatically) found since {@code since}, newest first. Projected to what ads count. */
     public List<FreebieOffer> givenAwaySince(Instant since, int limit) {
         return offers.find(and(in("state", "APPROVED", "COMPLETED", "EXPIRED"), gte("discoveredAt", Date.from(since))))

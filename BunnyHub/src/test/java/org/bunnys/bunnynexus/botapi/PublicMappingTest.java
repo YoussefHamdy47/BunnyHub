@@ -67,13 +67,13 @@ class PublicMappingTest {
         assertFalse(PublicMapping.freebies(List.of(live("calm", FreebieStore.STEAM, FreebieOffer.State.APPROVED)), NOW).getFirst().horror());
     }
 
-    @Test void sortedByStoreThenEnd() {
+    @Test void withoutReviewCountsTheSoonestToEndComesFirst() {
         var offers = List.of(
                 offer("steam-late", FreebieStore.STEAM, FreebieOffer.State.APPROVED, "https://s.example.com/1", null, NOW.plus(Duration.ofDays(5)), false),
                 offer("steam-open", FreebieStore.STEAM, FreebieOffer.State.APPROVED, "https://s.example.com/2", null, null, false),
                 offer("steam-soon", FreebieStore.STEAM, FreebieOffer.State.APPROVED, "https://s.example.com/3", null, NOW.plus(Duration.ofHours(3)), false),
                 offer("epic", FreebieStore.EPIC, FreebieOffer.State.APPROVED, "https://s.example.com/4", null, NOW.plus(Duration.ofDays(9)), false));
-        assertEquals(List.of("epic", "steam-soon", "steam-late", "steam-open"),
+        assertEquals(List.of("steam-soon", "steam-late", "epic", "steam-open"),
                 PublicMapping.freebies(offers, NOW).stream().map(PublicData.PublicFreebie::id).toList());
     }
 

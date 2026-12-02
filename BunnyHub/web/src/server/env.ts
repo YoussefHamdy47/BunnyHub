@@ -16,6 +16,8 @@ const schema = z.object({
   BOT_INVITE_URL: z.url({ protocol: /^https$/ }).optional(),
   SUPPORT_URL: z.url({ protocol: /^https$/ }).optional(),
   VOTE_URL: z.url({ protocol: /^https$/ }).optional(),
+  DISCORD_CLIENT_ID: z.string().regex(/^[0-9]{17,20}$/).optional(),
+  WEB_COOKIE_KEY: key.optional(),
 });
 
 export type ServerEnv = {
@@ -25,6 +27,8 @@ export type ServerEnv = {
   inviteUrl: string | null;
   supportUrl: string | null;
   voteUrl: string | null;
+  /** Login works only with both (section 7.1); without them the site runs and login says it isn't set up. */
+  login: { clientId: string; cookieKey: Buffer } | null;
 };
 
 let cached: ServerEnv | null = null;
@@ -46,6 +50,7 @@ export function serverEnv(env: Record<string, string | undefined> = process.env)
     inviteUrl: e.BOT_INVITE_URL ?? null,
     supportUrl: e.SUPPORT_URL ?? null,
     voteUrl: e.VOTE_URL ?? null,
+    login: e.DISCORD_CLIENT_ID && e.WEB_COOKIE_KEY ? { clientId: e.DISCORD_CLIENT_ID, cookieKey: Buffer.from(e.WEB_COOKIE_KEY, "base64") } : null,
   };
   if (env === process.env) cached = out;
   return out;

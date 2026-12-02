@@ -363,6 +363,17 @@ final class FreebieComponentCards {
         return text(cut.replaceAll("[,;:\\-–—]+$", ""), max) + "…";
     }
 
+    /** {@link #excerpt}'s cut as plain text, for the website: the same place, without Discord's markdown escapes. */
+    static String cutAt(String raw, int max) {
+        String flat = raw.replaceAll("\\s+", " ").strip();
+        if (flat.length() <= max) return flat;
+        String head = flat.substring(0, max - 1);
+        int sentence = Math.max(head.lastIndexOf(". "), Math.max(head.lastIndexOf("! "), head.lastIndexOf("? ")));
+        if (sentence >= max / 2) return head.substring(0, sentence + 1);
+        int space = head.lastIndexOf(' ');
+        return (space >= max / 2 ? head.substring(0, space) : head).replaceAll("[,;:\\-–—]+$", "") + "…";
+    }
+
     /** {@code ~~$9.99~~ → **Free** · Ends in 3 days}; the full card adds the absolute time. */
     static String deal(FreebieOffer offer, boolean full) {
         String price = price(offer);

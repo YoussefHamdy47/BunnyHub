@@ -96,6 +96,8 @@ describe("CSP and media hosts (section 9.4)", () => {
     expect(csp).toMatch(/media-src https:\/\/video\./);
     expect(contentSecurityPolicy("abc", "dashboard", false)).not.toContain("steamstatic");
     expect(contentSecurityPolicy("abc", "public", true)).toContain("'unsafe-eval'");
+    expect(csp).toContain("https://cdn.discordapp.com/emojis/");
+    expect(contentSecurityPolicy("abc", "dashboard", false, "https://pub.example")).toContain("form-action 'self' https://pub.example");
   });
 
   it("lets next/image load only allowed https media", () => {

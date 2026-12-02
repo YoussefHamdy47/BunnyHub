@@ -47,8 +47,10 @@ public final class GameDetailsSystem {
     static final Duration CACHE_FOR = Duration.ofMinutes(10);
     private static final Pattern STEAM_APP = Pattern.compile("^https://store\\.steampowered\\.com/app/([0-9]{1,10})(/|$|\\?)");
 
-    /** What list items show: the details ID and up to three genres. */
-    public record Ref(String detailsId, List<String> genres) {}
+    /** What list items show: the details ID, up to three genres, the store's art and how many reviews the game has. */
+    public record Ref(String detailsId, List<String> genres, List<String> art, Optional<Long> reviews) {
+        public Ref(String detailsId, List<String> genres) { this(detailsId, genres, List.of(), Optional.empty()); }
+    }
 
     /** One live game. {@code key} is the free-game or deal ID; {@code own} the details from the store's own feed, if any. */
     public record Wanted(String key, String title, OptionalLong steamAppId, Optional<GameDetails> own, boolean horror) {}
@@ -179,7 +181,8 @@ public final class GameDetailsSystem {
         Map<String, Ref> next = new HashMap<>();
         target.forEach((key, id) -> {
             var entry = now.get(id);
-            if (entry != null) entry.details().ifPresent(d -> next.put(key, new Ref(d.id(), d.listGenres())));
+            if (entry != null) entry.details().ifPresent(d -> next.put(key, new Ref(d.id(), d.listGenres(), d.art(),
+                    Optional.ofNullable(d.reviews()).map(GameDetails.Reviews::count))));
         });
         refs = Map.copyOf(next);
     }

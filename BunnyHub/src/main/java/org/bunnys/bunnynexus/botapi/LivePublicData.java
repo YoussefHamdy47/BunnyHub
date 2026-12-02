@@ -1,5 +1,7 @@
 package org.bunnys.bunnynexus.botapi;
 
+import org.bunnys.bunnynexus.consoles.ConsoleCurrent;
+import org.bunnys.bunnynexus.consoles.ConsoleNewsSystem;
 import org.bunnys.bunnynexus.deals.DealSnapshot;
 import org.bunnys.bunnynexus.deals.DealStore;
 import org.bunnys.bunnynexus.deals.DealSystem;
@@ -53,8 +55,9 @@ final class LivePublicData implements PublicData {
             if (lastAttempt.plus(FREE_KEPT).isAfter(now)) return free.games();
             lastAttempt = now;
             var system = FreebieSystem.current();
-            if (system.isEmpty()) return free.games();
-            free = new Loaded(PublicMapping.freebies(system.get().liveNow(Optional.empty(), FREE_LIMIT), now, refs()), now);
+            // Not started yet: ask again in 5 s rather than answering "loading" for the whole minute.
+            if (system.isEmpty()) { lastAttempt = now.minus(FREE_KEPT).plusSeconds(5); return free.games(); }
+            free = new Loaded(PublicMapping.offers(system.get().livePublic(FREE_LIMIT), now, refs()), now);
         } catch (RuntimeException failure) {
             BunnyLog.warning("[BotApi] Free games could not be read; answering with the last good list | " + FailureDiagnostics.describe(failure));
         } finally {
@@ -76,6 +79,44 @@ final class LivePublicData implements PublicData {
 
     @Override public Optional<Instant> dealsUpdatedAt() { return snapshot().map(DealSnapshot::fetchedAt); }
 
+    private record Members(long count, Instant at) {}
+    /** Counting every server's members walks the whole guild cache. */
+    static final Duration MEMBERS_KEPT = Duration.ofMinutes(5);
+    private volatile Members members;
+
+    private long members() {
+        Instant now = clock.instant();
+        Members kept = members;
+        if (kept == null || kept.at().plus(MEMBERS_KEPT).isBefore(now)) members = kept = new Members(discord.memberCount(), now);
+        return kept.count();
+    }
+
+    private record Console(ConsoleCurrent current, Instant at) {}
+    /** PS Plus and Game Pass change every few hours at most. */
+    static final Duration CONSOLE_KEPT = Duration.ofMinutes(5);
+    private final ReentrantLock refreshingConsole = new ReentrantLock();
+    private volatile Console console;
+    private volatile Instant consoleAttempt = Instant.EPOCH;
+
+    @Override public Optional<ConsoleCurrent> console() {
+        Instant now = clock.instant();
+        // Nothing read yet: try again after 5 s rather than after the whole 5 minutes.
+        Duration wait = console == null ? Duration.ofSeconds(5) : CONSOLE_KEPT;
+        if (!consoleAttempt.plus(wait).isAfter(now) && refreshingConsole.tryLock()) {
+            try {
+                consoleAttempt = now;
+                ConsoleNewsSystem.current(now).ifPresent(c -> console = new Console(c, now));
+            } catch (RuntimeException failure) {
+                BunnyLog.warning("[BotApi] Console news could not be read; answering with the last good list | " + FailureDiagnostics.describe(failure));
+            } finally {
+                refreshingConsole.unlock();
+            }
+        }
+        return Optional.ofNullable(console).map(Console::current);
+    }
+
+    @Override public Optional<Instant> consoleUpdatedAt() { return Optional.ofNullable(console).map(Console::at); }
+
     @Override public Stats stats() {
         MonthTotals.Total month;
         try {
@@ -83,6 +124,6 @@ final class LivePublicData implements PublicData {
         } catch (RuntimeException failure) {
             month = MonthTotals.Total.NONE;
         }
-        return new Stats(discord.serverCount(), month.games(), month.worth());
+        return new Stats(discord.serverCount(), members(), month.games(), month.worth());
     }
 }

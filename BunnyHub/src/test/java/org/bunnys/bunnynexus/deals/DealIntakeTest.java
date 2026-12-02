@@ -52,6 +52,7 @@ class DealIntakeTest {
         assertEquals("rated 4.7/5", morrowind.ratingText());
         assertTrue(morrowind.endsAt().isEmpty());
         assertTrue(deals.stream().allMatch(d -> d.link().getHost().equals("www.gog.com")));
+        assertTrue(deals.stream().allMatch(d -> d.image().filter(i -> i.startsWith("https://images.gog-statics.com/")).isPresent()), "GOG's own cover");
     }
 
     @Test void aGogLinkToAnotherSiteIsNeverTaken() throws Exception {

@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 /**
- * zod schemas for Bot API contract v1 (contract/, section 5.4.1), one per response shape. Objects are strict: a
+ * zod schemas for Bot API contract v2 (contract/, section 5.4.1), one per response shape. Objects are strict: a
  * field the contract doesn't have, a missing one or a wrong type makes the whole response an error, never a
  * half-parsed page. Every URL must be https (section 9.1: no javascript: links). test/contract.test.ts parses every
  * fixture and some hostile variants.
  */
-export const CONTRACT_VERSION = 1;
+export const CONTRACT_VERSION = 2;
 
 const httpsUrl = z.string().max(2048).refine((v) => {
   try {
@@ -25,6 +25,9 @@ const text = z.string().max(10_000);
 const count = z.number().int().nonnegative();
 const detailsId = z.string().regex(/^(steam|epic|gog|fanatical|playstation|xbox|nintendo|other):[A-Za-z0-9._:-]{1,80}$/);
 
+const country = z.string().regex(/^[A-Z]{2}$/);
+const regions = z.strictObject({ blocked: z.array(country).max(300), only: z.array(country).max(300) });
+
 // ---- public reads ----
 
 export const FreeGame = z.strictObject({
@@ -41,6 +44,18 @@ export const FreeGame = z.strictObject({
   horror: z.boolean(),
   detailsId: detailsId.nullable(),
   genres: z.array(text).max(3),
+  popularity: count.nullable(),
+  postTitle: text,
+  description: text,
+  regions,
+  checkoutUrl: httpsUrl.nullable(),
+  postedAt: instant.nullable(),
+  bonus: z.boolean(),
+  keyGiveaway: z.boolean(),
+  poweredBy: text,
+  rating: z.strictObject({ percent: z.number().int().min(0).max(100), reviews: count, label: text }).nullable(),
+  mobile: z.array(z.strictObject({ store: slug, label: text, emoji: httpsUrl.nullable(), url: httpsUrl, endsAt: instant, regions })).max(4),
+  art: z.array(httpsUrl).max(4),
 });
 export const FreeList = z.strictObject({ updatedAt: instant.nullable(), loading: z.boolean(), games: z.array(FreeGame) });
 
@@ -56,10 +71,28 @@ export const Deal = z.strictObject({
   url: httpsUrl,
   detailsId: detailsId.nullable(),
   genres: z.array(text).max(3),
+  image: httpsUrl.nullable(),
+  popularity: count.nullable(),
 });
 export const DealList = z.strictObject({ updatedAt: instant.nullable(), loading: z.boolean(), currency: z.string().regex(/^[A-Z]{3}$/), deals: z.array(Deal) });
 
-export const Stats = z.strictObject({ servers: count, month: z.strictObject({ games: count, worth: text }) });
+export const Console = z.strictObject({
+  updatedAt: instant.nullable(),
+  loading: z.boolean(),
+  psPlus: z
+    .strictObject({
+      month: text,
+      from: z.iso.date().nullable(),
+      until: z.iso.date().nullable(),
+      url: httpsUrl.nullable(),
+      image: httpsUrl.nullable(),
+      games: z.array(z.strictObject({ name: text, platforms: z.array(text), image: httpsUrl.nullable(), description: text.nullable(), url: httpsUrl.nullable() })).max(40),
+    })
+    .nullable(),
+  gamePass: z.array(z.strictObject({ id, title: text, image: httpsUrl.nullable(), genre: text.nullable(), url: httpsUrl, addedAt: instant })).max(60),
+});
+
+export const Stats = z.strictObject({ servers: count, members: count, month: z.strictObject({ games: count, worth: text }) });
 
 export const Commands = z.strictObject({ commands: z.array(z.strictObject({ usage: text, description: text })) });
 
@@ -168,3 +201,11 @@ export type ApiError = z.infer<typeof ApiError>;
 export type FreeGame = z.infer<typeof FreeGame>;
 export type FreeList = z.infer<typeof FreeList>;
 export type Stats = z.infer<typeof Stats>;
+export type Deal = z.infer<typeof Deal>;
+export type DealList = z.infer<typeof DealList>;
+export type Console = z.infer<typeof Console>;
+export type Commands = z.infer<typeof Commands>;
+export type Session = z.infer<typeof Session>;
+export type GuildList = z.infer<typeof GuildList>;
+export type Alerts = z.infer<typeof Alerts>;
+export type MeData = z.infer<typeof MeData>;

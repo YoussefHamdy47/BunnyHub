@@ -202,7 +202,20 @@ public final class SteamDetails implements AutoCloseable {
         return new GameDetails("steam:" + appId, title, "steam", now, shortDescription, about, genres, tags,
                 companies(basic, "developers"), companies(basic, "publishers"), releaseDate, releaseText, systems, shots, trailer, reviews,
                 mature, new GameDetails.Languages(shown, languages.size() - shown.size()), pad,
-                new GameDetails.Links("https://store.steampowered.com/app/" + appId + "/"));
+                new GameDetails.Links("https://store.steampowered.com/app/" + appId + "/"), art(sub(item, "assets"), shots));
+    }
+
+    /** The store's own art: the card-size capsule first, then the widest pictures (library hero, first screenshot). */
+    private static List<String> art(Document assets, List<GameDetails.Screenshot> shots) {
+        List<String> out = new ArrayList<>();
+        String format = assets.getString("asset_url_format");
+        for (String key : List.of("main_capsule", "library_hero_2x")) {
+            String file = assets.getString(key);
+            if (format == null || file == null || !file.matches("[A-Za-z0-9_./-]{1,200}")) continue;
+            MediaHosts.allowed(ASSETS + format.replace("${FILENAME}", file)).ifPresent(out::add);
+        }
+        if (!shots.isEmpty()) out.add(shots.getFirst().full());
+        return out;
     }
 
     private static List<String> companies(Document basic, String field) {

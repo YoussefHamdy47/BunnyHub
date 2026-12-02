@@ -1,0 +1,26 @@
+{
+  "updatedAt" : "2026-11-30T11:58:00Z",
+  "loading" : false,
+  "psPlus" : {
+    "month" : "December",
+    "from" : "2026-12-01",
+    "until" : "2027-01-04",
+    "url" : "https://blog.playstation.com/2026/11/25/playstation-plus-monthly-games-december/",
+    "image" : "https://blog.playstation.com/uploads/2026/11/ps-plus-december.jpg",
+    "games" : [ {
+      "name" : "Dragon Ball Xenoverse 2",
+      "platforms" : [ "PS5", "PS4" ],
+      "image" : "https://blog.playstation.com/uploads/2026/11/ps-plus-december.jpg",
+      "description" : "Build the ultimate fighter.",
+      "url" : "https://store.playstation.com/en-us/search/Dragon%20Ball%20Xenoverse%202"
+    } ]
+  },
+  "gamePass" : [ {
+    "id" : "9NBLGGH1Z7TW",
+    "title" : "Ori and the Will of the Wisps",
+    "image" : "https://store-images.s-microsoft.com/image/apps.1.jpg?w=800",
+    "genre" : "Platformer",
+    "url" : "https://www.xbox.com/en-US/games/store/x/9NBLGGH1Z7TW",
+    "addedAt" : "2026-11-27T10:00:00Z"
+  } ]
+}

@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { createHash } from "node:crypto";
 import { clientKey } from "./lib/client-ip";
 import { decideHost, hostConfig, type HostConfig } from "./lib/hosts";
 import { RateLimiter, type LimitClass } from "./lib/rate-limit";
 import { contentSecurityPolicy, HSTS } from "./lib/security-headers";
+import { SESSION_COOKIE, SESSION_TOKEN } from "./lib/session-cookie";
 
 /**
  * Every request (but Next's static files) passes here first:
@@ -19,7 +21,8 @@ function limitClass(pathname: string): LimitClass[] {
   if (pathname.startsWith("/api/")) return ["api"];
   if (pathname === "/auth/callback") return ["auth", "auth-global"];
   if (pathname === "/auth/login") return ["auth"];
-  if (/^\/(dashboard|account|auth)(\/|$)/.test(pathname)) return []; // dash-read and dash-write are keyed by session (phase 4 step 4)
+  if (pathname.startsWith("/auth/")) return ["dash-write"];
+  if (/^\/(dashboard|account)(\/|$)/.test(pathname)) return ["dash-read"];
   return ["page"];
 }
 
@@ -36,6 +39,12 @@ function notFound(): NextResponse {
   return new NextResponse("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
+/** Dashboard limits are per session; without one, per visitor. The token itself is never kept, only its hash. */
+function sessionKey(request: NextRequest, visitor: string): string {
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  return token && SESSION_TOKEN.test(token) ? createHash("sha256").update(token).digest("base64url") : visitor;
+}
+
 export function proxy(request: NextRequest) {
   hosts ??= hostConfig();
   const { pathname, search } = request.nextUrl;
@@ -45,15 +54,16 @@ export function proxy(request: NextRequest) {
 
   const key = clientKey(request.headers, process.env.TRUST_CLOUDFLARE === "true");
   for (const cls of limitClass(pathname)) {
-    const d = limiter.take(cls, cls === "auth-global" ? "all" : key);
+    const d = limiter.take(cls, cls === "auth-global" ? "all" : cls.startsWith("dash") ? sessionKey(request, key) : key);
     if (!d.allowed) return tooMany(pathname, d.retryAfter);
   }
 
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
   const area = decision.area === "dashboard" ? "dashboard" : "public";
-  const csp = contentSecurityPolicy(nonce, area, process.env.NODE_ENV === "development");
+  const csp = contentSecurityPolicy(nonce, area, process.env.NODE_ENV === "development", hosts.publicUrl.origin);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("x-area", area);
   requestHeaders.set("content-security-policy", csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
@@ -63,5 +73,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|theme.js).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|flags/|theme.js).*)"],
 };

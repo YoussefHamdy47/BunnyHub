@@ -52,6 +52,7 @@ class DealConsoleTest {
 
     @Test void nintendoKeepsDiscountedGamesAndBundlesButNotAddOns() throws Exception {
         var rows = DealConsoleIntake.nintendo(resource("nintendo-deals.html"));
+        assertTrue(rows.stream().allMatch(n -> n.image() != null && n.image().startsWith("https://assets.nintendo.com/image/upload/")));
         var mlb = rows.stream().filter(r -> r.nsuid().equals("70010000099939")).findFirst().orElseThrow();
         assertEquals(899, mlb.saleCents());
         assertEquals(5999, mlb.normalCents());

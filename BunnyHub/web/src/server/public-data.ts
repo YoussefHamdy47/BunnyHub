@@ -2,7 +2,9 @@ import "server-only";
 import { botApi } from "./bot-api/client";
 import { PageCounts } from "./bot-api/page-counts";
 import { ReadCache, type Cached } from "./bot-api/read-cache";
-import { FreeList, Stats, type FreeList as FreeListT, type Stats as StatsT } from "./bot-api/schemas";
+import * as S from "./bot-api/schemas";
+import { isMediaUrl } from "@/lib/media";
+import { imageSize } from "./image-size";
 
 /**
  * The public pages' data: Bot API public reads through the 60 s cache (section 8.4), and page counts sent to the
@@ -23,12 +25,45 @@ function startFlushing() {
   shared.timer.unref?.();
 }
 
-export async function freeGames(): Promise<Cached<FreeListT> | null> {
-  return shared.cache.get("free", () => botApi().call({ path: "/public/free", schema: FreeList }));
+export async function freeGames(): Promise<Cached<S.FreeList> | null> {
+  return shared.cache.get("free", () => botApi().call({ path: "/public/free", schema: S.FreeList }), (d) => d.loading);
 }
 
-export async function stats(): Promise<Cached<StatsT> | null> {
-  return shared.cache.get("stats", () => botApi().call({ path: "/public/stats", schema: Stats }));
+export async function deals(): Promise<Cached<S.DealList> | null> {
+  // For about a minute after a start the bot has no art for its deals yet: that answer counts as loading too.
+  return shared.cache.get("deals", () => botApi().call({ path: "/public/deals?limit=100", schema: S.DealList }), (d) => d.loading || d.deals.every((x) => !x.image));
+}
+
+export async function consoleNews(): Promise<Cached<S.Console> | null> {
+  return shared.cache.get("console", () => botApi().call({ path: "/public/console", schema: S.Console }), (d) => d.loading);
+}
+
+export async function commands(): Promise<Cached<S.Commands> | null> {
+  return shared.cache.get("commands", () => botApi().call({ path: "/public/commands", schema: S.Commands }), (d) => d.commands.length === 0);
+}
+
+export async function stats(): Promise<Cached<S.Stats> | null> {
+  // A bot that has just started knows no servers and no month totals yet: those zeros never replace real numbers.
+  return shared.cache.get("stats", () => botApi().call({ path: "/public/stats", schema: S.Stats }), (d) => d.servers === 0 || d.month.games === 0);
+}
+
+/** Art for a box `width` CSS pixels wide: the first candidate that is sharp there on a 2x screen, else the largest. */
+export async function sharpArt(candidates: (string | null)[], width: number, ratio = 16 / 9): Promise<{ url: string; sharp: boolean; width: number } | null> {
+  let best: { url: string; sharp: boolean; width: number } | null = null;
+  for (const url of candidates) {
+    const size = await imageSize(url);
+    if (!url || !isMediaUrl(url)) continue;
+    // Not measurable right now (a slow host): shown small rather than not at all.
+    if (!size) {
+      best ??= { url, sharp: false, width: 0 };
+      continue;
+    }
+    // The part of the picture that fills the box, after cropping to the box's shape.
+    const usable = Math.min(size.width, Math.round(size.height * ratio));
+    if (usable >= width * 2) return { url, sharp: true, width: usable };
+    if (!best || usable > best.width) best = { url, sharp: false, width: usable };
+  }
+  return best;
 }
 
 /** Count a page view; `ref` is the ?ref= value (only "discord" and "topgg" are kept). */

@@ -1,6 +1,8 @@
 package org.bunnys.bunnynexus.botapi;
 
+import org.bunnys.bunnynexus.consoles.ConsoleCurrent;
 import org.bunnys.bunnynexus.deals.DealStore;
+import org.bunnys.bunnynexus.details.DetailsText;
 import org.bunnys.bunnynexus.details.GameDetails;
 import org.bunnys.bunnynexus.details.MediaHosts;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
@@ -23,11 +25,22 @@ final class PublicReads {
     // ---- the only shapes these endpoints can produce ----
     record FreeStoreDto(String id, String name, String emoji) {}
     record FreeGameDto(String id, String title, FreeStoreDto store, String section, String platforms, String worth, String endsAt,
-                       boolean endEstimated, String image, String claimUrl, boolean horror, String detailsId, List<String> genres) {}
+                       boolean endEstimated, String image, String claimUrl, boolean horror, String detailsId, List<String> genres,
+                       Long popularity, String postTitle, String description, RegionsDto regions, String checkoutUrl, String postedAt, boolean bonus,
+                       boolean keyGiveaway, String poweredBy, RatingDto rating, List<MobileDto> mobile, List<String> art) {}
+    /** ISO country codes: {@code blocked} can't claim, {@code only} are the only ones that can. Both empty: nothing known. */
+    record RegionsDto(List<String> blocked, List<String> only) {}
+    record RatingDto(int percent, long reviews, String label) {}
+    record MobileDto(String store, String label, String emoji, String url, String endsAt, RegionsDto regions) {}
+    // GET /public/console (contract v2)
+    record PsGameDto(String name, List<String> platforms, String image, String description, String url) {}
+    record PsPlusDto(String month, String from, String until, String url, String image, List<PsGameDto> games) {}
+    record GamePassDto(String id, String title, String image, String genre, String url, String addedAt) {}
+    record ConsoleDto(String updatedAt, boolean loading, PsPlusDto psPlus, List<GamePassDto> gamePass) {}
     record FreeDto(String updatedAt, boolean loading, List<FreeGameDto> games) {}
     record DealStoreDto(String id, String name) {}
     record DealDto(String id, String title, DealStoreDto store, long priceCents, long normalCents, int percentOff, String rating,
-                   String endsAt, String url, String detailsId, List<String> genres) {}
+                   String endsAt, String url, String detailsId, List<String> genres, String image, Long popularity) {}
     // GET /public/games/{detailsId} (section 6.6)
     record ScreenshotDto(String thumb, String full) {}
     record TrailerDto(String poster, String mp4, String webm, String hls) {}
@@ -41,7 +54,7 @@ final class PublicReads {
                    LanguagesDto languages, String controller, LinksDto links) {}
     record DealsDto(String updatedAt, boolean loading, String currency, List<DealDto> deals) {}
     record MonthDto(int games, String worth) {}
-    record StatsDto(int servers, MonthDto month) {}
+    record StatsDto(int servers, long members, MonthDto month) {}
     record CommandDto(String usage, String description) {}
     record CommandsDto(List<CommandDto> commands) {}
     record HealthDto(boolean discord, boolean mongo) {}
@@ -61,6 +74,7 @@ final class PublicReads {
         router.get(PREFIX + "/public/deals", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::deals);
         router.get(PREFIX + "/public/stats", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(stats())));
         router.get(PREFIX + "/public/commands", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(commands())));
+        router.get(PREFIX + "/public/console", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(console())));
         router.param("detailsId", id -> !id.isEmpty());
         router.get(PREFIX + "/public/games/{detailsId}", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::game);
         router.get(PREFIX + "/health", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), this::health));
@@ -101,7 +115,15 @@ final class PublicReads {
                 .map(f -> new FreeGameDto(f.id(), f.title(), new FreeStoreDto(f.store().id(), f.store().label(),
                         f.store().iconUrl().flatMap(PublicReads::link).orElse(null)), section(f.store().section()), f.platforms(),
                         f.worth().orElse(null), time(f.endsAt()), f.endEstimated(), f.image().flatMap(PublicReads::link).orElse(null),
-                        link(f.claim()).orElse(null), f.horror(), f.detailsId().orElse(null), f.genres()))
+                        link(f.claim()).orElse(null), f.horror(), f.detailsId().orElse(null), f.genres(),
+                        f.extra().popularity().orElse(null), f.extra().postTitle().isEmpty() ? f.title() : f.extra().postTitle(),
+                        f.extra().description(), new RegionsDto(f.extra().blocked(), f.extra().only()),
+                        f.extra().checkout().flatMap(PublicReads::link).orElse(null), time(f.extra().postedAt()), f.extra().bonus(),
+                        f.extra().keyGiveaway(), f.extra().poweredBy(),
+                        f.extra().rating().map(x -> new RatingDto(x.percent(), x.reviews(), x.label())).orElse(null),
+                        f.extra().mobile().stream().map(m -> new MobileDto(m.store().id(), m.label(), m.store().iconUrl().flatMap(PublicReads::link).orElse(null),
+                                m.page().toString(), m.endsAt().toString(), new RegionsDto(m.blocked(), m.only()))).toList(),
+                        media(f.extra().art())))
                 .filter(g -> g.claimUrl() != null).toList();
         Optional<Instant> updated = data.freeUpdatedAt();
         return new FreeDto(time(updated), updated.isEmpty(), games);
@@ -110,7 +132,8 @@ final class PublicReads {
     DealsDto deals(Optional<DealStore> store, int limit) {
         var deals = data.deals(store).stream()
                 .map(d -> new DealDto(d.id(), d.title(), new DealStoreDto(d.store().choice, d.store().label), d.priceCents(), d.normalCents(),
-                        d.percentOff(), d.rating(), time(d.endsAt()), link(d.url()).orElse(null), d.detailsId().orElse(null), d.genres()))
+                        d.percentOff(), d.rating(), time(d.endsAt()), link(d.url()).orElse(null), d.detailsId().orElse(null), d.genres(),
+                        d.image().flatMap(MediaHosts::allowed).orElse(null), d.popularity().orElse(null)))
                 .filter(d -> d.url() != null).limit(limit).toList();
         Optional<Instant> updated = data.dealsUpdatedAt();
         return new DealsDto(time(updated), updated.isEmpty(), "USD", deals);
@@ -140,11 +163,26 @@ final class PublicReads {
                 new LinksDto(d.links().store() == null ? null : link(d.links().store()).orElse(null)));
     }
 
+    private static List<String> media(List<String> urls) { return urls.stream().map(MediaHosts::allowed).flatMap(Optional::stream).limit(4).toList(); }
+
+    /** Contract v2. Pictures only from the media allowlist, links only https. */
+    ConsoleDto console() {
+        var now = data.console();
+        PsPlusDto ps = now.flatMap(ConsoleCurrent::psPlus).map(p -> new PsPlusDto(p.month(), p.from().map(Object::toString).orElse(null),
+                p.until().map(Object::toString).orElse(null), link(p.link()).orElse(null), p.image().flatMap(MediaHosts::allowed).orElse(null),
+                p.games().stream().map(g -> new PsGameDto(DetailsText.line(g.name(), 200), g.platforms(), g.image().flatMap(MediaHosts::allowed).orElse(null),
+                        g.blurb().map(b -> DetailsText.line(b, 300)).filter(b -> !b.isEmpty()).orElse(null), link(g.link()).orElse(null))).toList())).orElse(null);
+        List<GamePassDto> gp = now.map(ConsoleCurrent::gamePass).orElse(List.of()).stream().map(g -> new GamePassDto(g.id(), DetailsText.line(g.title(), 200),
+                g.image().flatMap(MediaHosts::allowed).orElse(null), g.genre().map(x -> DetailsText.line(x, 60)).filter(x -> !x.isEmpty()).orElse(null),
+                link(g.link()).orElse(null), g.addedAt().toString())).filter(g -> g.url() != null).toList();
+        return new ConsoleDto(time(data.consoleUpdatedAt()), now.isEmpty(), ps, gp);
+    }
+
     private static String media(String url) { return url == null ? null : MediaHosts.allowed(url).orElse(null); }
 
     StatsDto stats() {
         var s = data.stats();
-        return new StatsDto(s.servers(), new MonthDto(s.monthGames(), s.monthWorth()));
+        return new StatsDto(s.servers(), s.members(), new MonthDto(s.monthGames(), s.monthWorth()));
     }
 
     CommandsDto commands() {

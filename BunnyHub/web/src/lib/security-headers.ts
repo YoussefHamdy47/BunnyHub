@@ -19,9 +19,9 @@ export type Area = "public" | "dashboard";
  * (and Discord's CDN for store icons on the public host, avatars on the dashboard host). Development adds only
  * what `next dev` needs: 'unsafe-eval' for React's dev tools.
  */
-export function contentSecurityPolicy(nonce: string, area: Area, dev: boolean): string {
+export function contentSecurityPolicy(nonce: string, area: Area, dev: boolean, publicOrigin = ""): string {
   const images = area === "public"
-    ? ["'self'", "data:", ...MEDIA_HOSTS.map((h) => `https://${h}`), `https://${DISCORD_EMOJI.host}`]
+    ? ["'self'", "data:", ...MEDIA_HOSTS.map((h) => `https://${h}`), `https://${DISCORD_EMOJI.host}${DISCORD_EMOJI.pathname}`]
     : ["'self'", "data:", `https://${DISCORD_EMOJI.host}`];
   const directives: [string, string[]][] = [
     ["default-src", ["'none'"]],
@@ -31,7 +31,8 @@ export function contentSecurityPolicy(nonce: string, area: Area, dev: boolean): 
     ["font-src", ["'self'"]],
     ["connect-src", ["'self'"]],
     ["manifest-src", ["'self'"]],
-    ["form-action", [area === "public" ? "'none'" : "'self'"]],
+    // Logging out posts to the dashboard host, which then sends the visitor to the public site.
+    ["form-action", area === "public" ? ["'none'"] : ["'self'", ...(publicOrigin ? [publicOrigin] : [])]],
     ["frame-ancestors", ["'none'"]],
     ["base-uri", ["'none'"]],
     ["object-src", ["'none'"]],

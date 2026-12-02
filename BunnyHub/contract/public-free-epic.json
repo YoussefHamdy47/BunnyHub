@@ -18,6 +18,35 @@
     "claimUrl" : "https://store.epicgames.com/p/celeste",
     "horror" : false,
     "detailsId" : "epic:celeste",
-    "genres" : [ ]
+    "genres" : [ ],
+    "popularity" : 120345,
+    "postTitle" : "Celeste (Epic Games)",
+    "description" : "Help Madeline survive her inner demons on her journey to the top of Celeste Mountain.",
+    "regions" : {
+      "blocked" : [ "CN", "RU" ],
+      "only" : [ ]
+    },
+    "checkoutUrl" : "https://store.epicgames.com/purchase?offers=1-ns-offer",
+    "postedAt" : "2026-11-28T16:05:00Z",
+    "bonus" : false,
+    "keyGiveaway" : false,
+    "poweredBy" : "Epic Games",
+    "rating" : {
+      "percent" : 97,
+      "reviews" : 120345,
+      "label" : "Overwhelmingly Positive"
+    },
+    "mobile" : [ {
+      "store" : "android",
+      "label" : "Android",
+      "emoji" : "https://cdn.discordapp.com/emojis/1572185540030242857.png",
+      "url" : "https://store.epicgames.com/en-US/p/celeste-android",
+      "endsAt" : "2026-12-05T16:00:00Z",
+      "regions" : {
+        "blocked" : [ ],
+        "only" : [ "US", "CA" ]
+      }
+    } ],
+    "art" : [ "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg" ]
   } ]
 }

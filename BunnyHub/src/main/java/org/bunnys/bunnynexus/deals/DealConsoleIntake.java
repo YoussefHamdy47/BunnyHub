@@ -71,7 +71,8 @@ final class DealConsoleIntake {
                 int off = (int) Math.round(100.0 * (normal - sale) / normal);
                 int stars = (int) Math.round(p.path("averageRating").asDouble() * 10);
                 deals.add(new Deal("xbox:" + id, DealStore.XBOX, title, URI.create("https://www.xbox.com/en-US/games/store/p/" + id),
-                        sale, normal, off, stars, p.path("ratingCount").asInt(), xboxEnd(best.path("endDateUtc").asText())));
+                        sale, normal, off, stars, p.path("ratingCount").asInt(), xboxEnd(best.path("endDateUtc").asText()))
+                        .withImage(xboxImage(p.path("images"))));
             } catch (RuntimeException unusable) { unreadable++; }
         }
         if (unreadable * 2 > summaries.size()) throw new DealIntake.Invalid("unexpected Xbox browse shape");
@@ -81,6 +82,15 @@ final class DealConsoleIntake {
             if (!token.isEmpty() && token.length() < 8000 && token.matches("[A-Za-z0-9+/=]+")) next = token;
         }
         return new XboxPage(deals, Optional.ofNullable(next));
+    }
+
+    /** The game's wide art in Xbox's answer (any of its art otherwise); null when it sends none. */
+    private static String xboxImage(JsonNode images) {
+        for (String kind : List.of("superHeroArt", "titledHeroArt", "boxArt", "poster")) {
+            String url = images.path(kind).path("url").asText("");
+            if (!url.isEmpty()) return url.startsWith("//") ? "https:" + url : url;
+        }
+        return null;
     }
 
     /** "12/03/2026 09:59:59" in UTC; the far-future placeholder (year 9998) means no end. */
@@ -97,11 +107,15 @@ final class DealConsoleIntake {
      * A full game in PlayStation's deals list, before its rating is known: {@link #withRating} completes it. Prices
      * tied to a PS Plus subscription are left out: everyone else pays more.
      */
-    record PlayStationRow(String productId, String title, long saleCents, long normalCents, int percentOff) {
+    record PlayStationRow(String productId, String title, long saleCents, long normalCents, int percentOff, String image) {
+        PlayStationRow(String productId, String title, long saleCents, long normalCents, int percentOff) {
+            this(productId, title, saleCents, normalCents, percentOff, null);
+        }
+
         Deal withRating(PlayStationRating rating) {
             return new Deal("playstation:" + productId, DealStore.PLAYSTATION, title,
                     URI.create("https://store.playstation.com/en-us/product/" + productId), saleCents, normalCents, percentOff,
-                    rating.stars(), rating.count(), rating.ends());
+                    rating.stars(), rating.count(), rating.ends()).withImage(image);
         }
     }
 
@@ -124,11 +138,23 @@ final class DealConsoleIntake {
                 var sale = usd(price.path("discountedPrice").asText("")); var normal = usd(price.path("basePrice").asText(""));
                 if (sale.isEmpty() || normal.isEmpty() || sale.get() <= 0 || sale.get() >= normal.get()) continue;
                 rows.add(new PlayStationRow(id, title, sale.get(), normal.get(),
-                        (int) Math.round(100.0 * (normal.get() - sale.get()) / normal.get())));
+                        (int) Math.round(100.0 * (normal.get() - sale.get()) / normal.get()), playstationImage(p.path("media"))));
             } catch (RuntimeException unusable) { unreadable++; }
         }
         if (unreadable * 2 > products.size()) throw new DealIntake.Invalid("unexpected PlayStation deals shape");
         return rows;
+    }
+
+    /** The game's wide art in the deals list (its master art otherwise); null when the list sends none. */
+    private static String playstationImage(JsonNode media) {
+        String found = null;
+        for (JsonNode m : media) {
+            if (!"IMAGE".equals(m.path("type").asText()) || m.path("url").asText("").isEmpty()) continue;
+            String role = m.path("role").asText();
+            if ("GAMEHUB_COVER_ART".equals(role)) return m.path("url").asText();
+            if (found == null || "MASTER".equals(role)) found = m.path("url").asText();
+        }
+        return found;
     }
 
     /** The star rating on a PlayStation game page (the first one is the game's own); empty when the page has none. */
@@ -148,13 +174,18 @@ final class DealConsoleIntake {
 
     /** A Nintendo deal before its rating: {@link #withRating} (Steam players) or {@link #withCritics} completes it. */
     record NintendoRow(String nsuid, String title, URI link, long saleCents, long normalCents, int percentOff,
-                       Optional<Instant> ends, Optional<String> publisher) {
+                       Optional<Instant> ends, Optional<String> publisher, String image) {
+        NintendoRow(String nsuid, String title, URI link, long saleCents, long normalCents, int percentOff, Optional<Instant> ends,
+                    Optional<String> publisher) {
+            this(nsuid, title, link, saleCents, normalCents, percentOff, ends, publisher, null);
+        }
+
         Deal withRating(int percent, int reviews) {
-            return new Deal("nintendo:" + nsuid, DealStore.NINTENDO, title, link, saleCents, normalCents, percentOff, percent, reviews, ends);
+            return new Deal("nintendo:" + nsuid, DealStore.NINTENDO, title, link, saleCents, normalCents, percentOff, percent, reviews, ends).withImage(image);
         }
         /** Rated by critics (IGDB): {@code score} out of 100, averaged over {@code critics} reviews. */
         Deal withCritics(int score, int critics) {
-            return new Deal("nintendo:" + nsuid, DealStore.NINTENDO, title, link, saleCents, normalCents, percentOff, score, critics, ends, true);
+            return new Deal("nintendo:" + nsuid, DealStore.NINTENDO, title, link, saleCents, normalCents, percentOff, score, critics, ends, true).withImage(image);
         }
     }
 
@@ -199,7 +230,13 @@ final class DealConsoleIntake {
         String publisher = p.path("softwarePublisher").asText("").strip();
         return Optional.of(new NintendoRow(nsuid, title, URI.create("https://www.nintendo.com/us/store/products/" + key + "/"),
                 sale, normal, (int) Math.round(100.0 * (normal - sale) / normal), ends,
-                publisher.isEmpty() || publisher.length() > 120 ? Optional.empty() : Optional.of(publisher)));
+                publisher.isEmpty() || publisher.length() > 120 ? Optional.empty() : Optional.of(publisher), nintendoImage(p)));
+    }
+
+    /** Nintendo's art for the game: its image CDN serves a public ID. */
+    private static String nintendoImage(JsonNode p) {
+        String id = p.path("productImage").path("publicId").asText("");
+        return id.matches("[A-Za-z0-9/_-]{1,200}") ? "https://assets.nintendo.com/image/upload/q_auto/f_auto/" + id : null;
     }
 
     // ---- shared -----------------------------------------------------------------------------------------------------

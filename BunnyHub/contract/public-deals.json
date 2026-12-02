@@ -16,7 +16,9 @@
     "endsAt" : null,
     "url" : "https://store.steampowered.com/app/1145360/",
     "detailsId" : "steam:1145360",
-    "genres" : [ "Indie", "Action" ]
+    "genres" : [ "Indie", "Action" ],
+    "image" : "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/capsule_616x353.jpg",
+    "popularity" : 288223
   }, {
     "id" : "steam:620",
     "title" : "Portal 2",
@@ -31,7 +33,9 @@
     "endsAt" : null,
     "url" : "https://store.steampowered.com/app/620",
     "detailsId" : null,
-    "genres" : [ ]
+    "genres" : [ ],
+    "image" : null,
+    "popularity" : null
   }, {
     "id" : "gog:1207658924",
     "title" : "The Witcher 3",
@@ -46,6 +50,8 @@
     "endsAt" : "2026-12-07T00:00:00Z",
     "url" : "https://www.gog.com/game/the_witcher_3",
     "detailsId" : null,
-    "genres" : [ ]
+    "genres" : [ ],
+    "image" : null,
+    "popularity" : null
   } ]
 }

@@ -644,6 +644,9 @@ public final class FreebieSystem {
         return repository.liveApproved(store, clock.instant(), limit);
     }
 
+    /** {@link #liveNow} with the facts each game's card shows, for the Bot API's public list. */
+    public List<PublicOffer> livePublic(int limit) { return repository.livePublic(clock.instant(), limit, features.checkout()); }
+
     /**
      * A free-game alert for these offers exactly as a channel gets it (Components V2, no pings), with {@code ad} under
      * it: for the owner's showcase. Nothing is recorded or sent.

@@ -50,13 +50,13 @@ public interface DetailsStore {
     record Stored(String id, String title, String source, String updatedAt, String shortDescription, List<String> about, List<String> genres,
                   List<String> tags, List<String> developers, List<String> publishers, String releaseDate, String releaseText,
                   List<String> platforms, List<GameDetails.Screenshot> screenshots, GameDetails.Trailer trailer, GameDetails.Reviews reviews,
-                  GameDetails.Mature mature, GameDetails.Languages languages, String controller, GameDetails.Links links) {}
+                  GameDetails.Mature mature, GameDetails.Languages languages, String controller, GameDetails.Links links, List<String> art) {}
 
     static String toJson(GameDetails d) {
         try {
             return JSON.writeValueAsString(new Stored(d.id(), d.title(), d.source(), d.updatedAt().toString(), d.shortDescription(), d.about(),
                     d.genres(), d.tags(), d.developers(), d.publishers(), d.releaseDate(), d.releaseText(), d.platforms(), d.screenshots(),
-                    d.trailer(), d.reviews(), d.mature(), d.languages(), d.controller(), d.links()));
+                    d.trailer(), d.reviews(), d.mature(), d.languages(), d.controller(), d.links(), d.art()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
@@ -68,7 +68,7 @@ public interface DetailsStore {
             Stored s = JSON.readValue(json, Stored.class);
             return Optional.of(new GameDetails(s.id(), s.title(), s.source(), Instant.parse(s.updatedAt()), s.shortDescription(), s.about(),
                     s.genres(), s.tags(), s.developers(), s.publishers(), s.releaseDate(), s.releaseText(), s.platforms(), s.screenshots(),
-                    s.trailer(), s.reviews(), s.mature(), s.languages(), s.controller(), s.links()));
+                    s.trailer(), s.reviews(), s.mature(), s.languages(), s.controller(), s.links(), s.art()));
         } catch (JsonProcessingException | RuntimeException unreadable) {
             return Optional.empty();
         }
@@ -91,7 +91,8 @@ public interface DetailsStore {
             Map<String, Entry> out = new HashMap<>();
             if (ids.isEmpty()) return out;
             for (Document d : c.find(Filters.in("_id", new ArrayList<>(ids))))
-                out.put(d.getString("_id"), new Entry(fromJson(d.getString("json")), time(d, "fetchedAt"), time(d, "failedAt")));
+                out.put(d.getString("_id"), new Entry(fromJson(d.getString("json")), beforeArt(d.getString("json")) ? Optional.of(Instant.EPOCH) : time(d, "fetchedAt"),
+                        time(d, "failedAt")));
             return out;
         }
 
@@ -132,6 +133,9 @@ public interface DetailsStore {
             set.add(appId.isPresent() ? Updates.set("steamAppId", appId.getAsLong()) : Updates.unset("steamAppId"));
             c.updateOne(Filters.eq("_id", "match:" + gameKey), Updates.combine(set), new UpdateOptions().upsert(true));
         }
+
+        /** Saved before details had art (contract v2): kept, but counted as stale so the next refresh adds it. */
+        static boolean beforeArt(String json) { return json != null && !json.contains("\"art\":"); }
 
         private static Optional<Instant> time(Document d, String key) {
             return d.get(key) instanceof Date date ? Optional.of(date.toInstant()) : Optional.empty();

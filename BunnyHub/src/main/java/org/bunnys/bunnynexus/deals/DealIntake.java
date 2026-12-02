@@ -109,7 +109,8 @@ final class DealIntake {
                 long saleCents = cents(sale), normalCents = cents(normal);
                 int off = normalCents <= 0 ? 0 : (int) Math.round(100.0 * (normalCents - saleCents) / normalCents);
                 deals.add(new Deal("gog:" + id, DealStore.GOG, title.strip(), URI.create(link), saleCents, normalCents, off,
-                        (int) optionalNumber(product, "reviewsRating"), (int) optionalNumber(product, "reviewsCount"), Optional.empty()));
+                        (int) optionalNumber(product, "reviewsRating"), (int) optionalNumber(product, "reviewsCount"), Optional.empty())
+                        .withImage(product.get("coverHorizontal") instanceof String art ? art : null));
             } catch (RuntimeException unusable) { unreadable++; }
         }
         if (unreadable * 2 > products.size()) throw new Invalid("unexpected GOG catalog shape");

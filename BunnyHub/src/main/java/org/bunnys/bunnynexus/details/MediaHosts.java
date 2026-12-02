@@ -25,7 +25,9 @@ public final class MediaHosts {
             // GOG, Fanatical, GamerPower
             "images.gog-statics.com", "fanatical.imgix.net", "www.gamerpower.com",
             // Console stores
-            "image.api.playstation.com", "store-images.s-microsoft.com", "cms-assets.xboxservices.com", "assets.nintendo.com")));
+            "image.api.playstation.com", "store-images.s-microsoft.com", "cms-assets.xboxservices.com", "assets.nintendo.com",
+            // PS Plus monthly games (the PlayStation Blog's own pictures)
+            "blog.playstation.com")));
 
     /** The URL as a string when it is https, on the allowlist, with no user info or odd port; otherwise empty. */
     public static Optional<String> allowed(String url) {

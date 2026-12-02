@@ -1,11 +1,15 @@
 {
-  "version" : 1,
-  "frozen" : "2026-12-01",
-  "rule" : "Every fixture below is part of contract v1. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
+  "version" : 2,
+  "frozen" : "2026-12-02",
+  "rule" : "Every fixture below is part of contract v2. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
   "changes" : [ {
     "version" : 1,
     "date" : "2026-12-01",
     "note" : "First frozen version: the public reads, login and sessions, the server page and writes, your own things, page counts and every error shape, after the 2026-12-01 audit fixes."
+  }, {
+    "version" : 2,
+    "date" : "2026-12-02",
+    "note" : "Additive. Free games: popularity, postTitle, description, regions, checkoutUrl, postedAt, bonus, keyGiveaway, poweredBy, rating, mobile, art; titles cleaned of store and giveaway suffixes, one entry per game and store, sorted by popularity in store groups. Deals: image, popularity. Stats: members. New GET /public/console. media-hosts.json: blog.playstation.com."
   } ],
   "fixtures" : {
     "auth-exchange.json" : "1d6b8eb3d1525956f28c74180054e511ebdf6b0ac34279e5ea3d4fe012eb4a69",
@@ -30,13 +34,14 @@
     "me-alerts.json" : "d465eab93c36140f783905446746a12d74558f9da7cc84ab02a10d45eb7186fd",
     "me-data-deleted.json" : "a1aef5499efb86260ef85a8e3666182e58a10b6a24a1ed1f8df8ce3f6b362ffe",
     "me-data.json" : "7d933a4e39d30b35c77a9ca6770ae84cf4b67070c2a1b71870d29bf339811c05",
-    "media-hosts.json" : "15da9c68044f102921c91aa4ab38cc23e96f670db838e1be59820380e32c7584",
+    "media-hosts.json" : "5a5d294c515f4092cfb76e0af704ba78ed5424a9fb97c1d9756d4d18277a464e",
     "public-commands.json" : "7ac29264dccf2e1e6bae4a3c2b7eaa32ddc8d924296479ea99006d45acea08a3",
-    "public-deals.json" : "1ebfb6831c7061019d74532d7c355e225e7b0ebc488a5131601c8ab15a8720b6",
-    "public-free-epic.json" : "c1426418861b7ba8ef5eddfdec98aa3b5c8a80a71bde2cc3ea7536da6da51354",
-    "public-free.json" : "3523cd748358d29c7d5653575692b2a03814981b430dd23a02105da87c66156f",
+    "public-console.json" : "28bd05f4f368dd7bf49f297e84254f37e7ea4697803eeb77fd998ae8527456b4",
+    "public-deals.json" : "de793724b0c15546063b9f0abb17af091d94b9bd840ff5e7233eec75cb1ab1dd",
+    "public-free-epic.json" : "9044e7c426431e8c8ee730f0cef748112283be85430fcecc7a9a11b2e04bde7b",
+    "public-free.json" : "33439c518a976f191b52e2dec7bb8bc9d0323702050301e6890c2ab3594e79a1",
     "public-game.json" : "8bcfc0e780bb8bf383711a7396bcaa99c9967c8f1d9346de6e910af42498df6b",
-    "public-stats.json" : "a10ce3db4b3e9814d3065f65e0ec9eee6026e32c4bfb88e50d82760a92e655cd",
+    "public-stats.json" : "bd2c545d744d4844b6c6ab0af7476a000a5e04ffa1e3352f12bec71f8db8d0d3",
     "session.json" : "47e4d5f4c558c8a6179983adb584a3d7f713802362b92feffb723d7ed1349969",
     "signing-vector.json" : "0da6108bee38b902e29f056c8434b447e90a04281a55a38486e52930b819a02a",
     "write-result.json" : "eec9a1c633047c2202ce18d3601f8e25e1fee29b394f993236e807393c5110e7"

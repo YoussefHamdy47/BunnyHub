@@ -3,31 +3,32 @@ import { isMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import { Spoiler } from "./spoiler";
 
-type Props = { title: string; image: string | null; horror: boolean; sizes: string; className?: string; priority?: boolean };
+/** A picture chosen on the server: `sharp` when it fills its box without blurring on a 2x screen. */
+export type Art = { url: string; sharp: boolean } | null;
+
+type Props = { title: string; art: Art; horror?: boolean; sizes: string; className?: string; priority?: boolean; large?: boolean };
 
 /**
- * A game's art, filling its box. Only art from the contract's media hosts is loaded (through next/image); anything
- * else, or none, shows a plain tile with the title. Horror art is blurred until the visitor asks to see it.
+ * A game's art, filling its box. Only art from the contract's media hosts is loaded (through next/image). A picture
+ * too small to fill the box sharply is shown smaller, on a blurred copy of itself, instead of being stretched. None:
+ * a plain tile with the title. Horror art is blurred until the visitor asks to see it.
  */
-export function GameArt({ title, image, horror, sizes, className, priority }: Props) {
-  const art = isMediaUrl(image) ? (
-    <Img
-      src={image}
-      alt={title}
-      fill
-      sizes={sizes}
-      loading={priority ? "eager" : "lazy"}
-      fetchPriority={priority ? "high" : "auto"}
-      className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-    />
-  ) : (
+export function GameArt({ title, art, horror = false, sizes, className, priority, large }: Props) {
+  const url = art && isMediaUrl(art.url) ? art.url : null;
+  const load = { loading: priority ? ("eager" as const) : ("lazy" as const), fetchPriority: priority ? ("high" as const) : ("auto" as const) };
+  const picture = !url ? (
     <div className="absolute inset-0 flex items-end bg-surface-2 p-4" role="img" aria-label={title}>
-      <span className="font-cond line-clamp-2 text-2xl leading-none font-extrabold text-muted-foreground uppercase">{title}</span>
+      <span className="font-cond line-clamp-2 text-2xl leading-none font-bold text-muted-foreground">{title}</span>
     </div>
+  ) : art!.sharp ? (
+    <Img src={url} alt={title} fill sizes={sizes} quality={large ? 85 : 75} {...load} className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+  ) : (
+    <>
+      <Img src={url} alt="" fill sizes="64px" loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover blur-xl brightness-75" />
+      <div className="absolute inset-x-[12%] inset-y-[11%]">
+        <Img src={url} alt={title} fill sizes={sizes} {...load} className="h-full w-full object-contain drop-shadow-lg" />
+      </div>
+    </>
   );
-  return (
-    <div className={cn("relative overflow-hidden bg-surface-2", className)}>
-      {horror ? <Spoiler label={title}>{art}</Spoiler> : art}
-    </div>
-  );
+  return <div className={cn("relative overflow-hidden bg-surface-2", className)}>{horror && url ? <Spoiler label={title}>{picture}</Spoiler> : picture}</div>;
 }

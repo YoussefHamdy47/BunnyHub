@@ -15,7 +15,7 @@ const DASHBOARD_PATHS = /^\/(auth|dashboard|account)(\/|$)/;
 /** Served on any host: the health check (Railway calls it on its own hostname). */
 const ANY_HOST_PATHS = new Set(["/healthz"]);
 /** Next's own files: served on both hosts (each host's pages need them). */
-const FRAMEWORK_PATHS = /^\/(_next\/|icon\.png$|favicon\.ico$|brand\/|theme\.js$)/;
+const FRAMEWORK_PATHS = /^\/(_next\/|icon\.png$|favicon\.ico$|brand\/|flags\/|theme\.js$)/;
 
 function checkedUrl(name: string, value: string | undefined): URL {
   if (!value) throw new Error(`${name} is not set`);

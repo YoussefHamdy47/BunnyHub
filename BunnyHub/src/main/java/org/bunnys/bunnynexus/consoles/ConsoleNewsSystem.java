@@ -40,12 +40,14 @@ public final class ConsoleNewsSystem {
     private final ScheduledExecutorService executor;
     private final ConsoleFeeds feeds;
     private final ConsoleNews news;
+    private final ConsoleNewsStore store;
     private final Clock clock;
 
     private ConsoleNewsSystem(ConsoleNewsStore store, FreebieSubscriptions subscriptions, Supplier<JDA> jda, Clock clock) {
         executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("BunnyConsoleNews").daemon().factory());
         feeds = new ConsoleFeeds(AGENT);
         this.clock = clock;
+        this.store = store;
         var news = new ConsoleNews(feeds, store, new DiscordPosts(jda), subscriptions::forStore,
                 () -> FreebieSystem.current().map(s -> s.repository().sendingPaused()).orElse(false));
         this.news = news;
@@ -111,6 +113,12 @@ public final class ConsoleNewsSystem {
                 BunnyLog.warning("[Console] Catch-up failed | " + FailureDiagnostics.describe(failure));
             }
         });
+    }
+
+    /** The PS Plus and Game Pass games the Bot API lists, from the stored posts only; empty while console news is off. */
+    public static Optional<ConsoleCurrent> current(Instant now) {
+        var system = instance;
+        return system == null ? Optional.empty() : Optional.of(ConsoleCurrent.of(system.store.recent(now.minus(ConsoleNews.KEEP)), now));
     }
 
     public static synchronized void shutdown() {

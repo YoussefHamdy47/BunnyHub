@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { DISCORD_EMOJI, MEDIA_HOSTS } from "./src/lib/media";
+import { DISCORD_EMOJI, DISCORD_IMAGES, MEDIA_HOSTS } from "./src/lib/media";
 import { STATIC_SECURITY_HEADERS } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
@@ -13,11 +13,14 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       ...MEDIA_HOSTS.map((hostname) => ({ protocol: "https" as const, hostname, port: "", pathname: "/**" })),
       { protocol: "https" as const, hostname: DISCORD_EMOJI.host, port: "", pathname: `${DISCORD_EMOJI.pathname}**` },
+      ...DISCORD_IMAGES.map((p) => ({ protocol: "https" as const, hostname: DISCORD_EMOJI.host, port: "", pathname: `${p}**` })),
     ],
     // A redirect from an allowed host is not checked against remotePatterns again, so follow none.
     maximumRedirects: 0,
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 3600,
+    // 85 for the hero's large art, 75 for everything else.
+    qualities: [75, 85],
   },
   // Headers that every response gets, static files included. The CSP is per request (src/proxy.ts).
   async headers() {

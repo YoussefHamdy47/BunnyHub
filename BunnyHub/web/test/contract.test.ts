@@ -30,6 +30,7 @@ const SCHEMAS: Record<string, z.ZodType | null> = {
   "me-data-deleted.json": S.MeDataDeleted,
   "me-data.json": S.MeData,
   "public-commands.json": S.Commands,
+  "public-console.json": S.Console,
   "public-deals.json": S.DealList,
   "public-free-epic.json": S.FreeList,
   "public-free.json": S.FreeList,
@@ -43,7 +44,7 @@ const SCHEMAS: Record<string, z.ZodType | null> = {
   "version.json": null,
 };
 
-describe("contract v1", () => {
+describe("contract v2", () => {
   it("the website was built for the bot's contract version", () => {
     const version = fixture("version.json") as { version: number };
     expect(version.version).toBe(S.CONTRACT_VERSION);
