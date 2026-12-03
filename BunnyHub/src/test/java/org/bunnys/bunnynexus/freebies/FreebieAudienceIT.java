@@ -49,7 +49,7 @@ class FreebieAudienceIT {
         String offer = approved("1");
         var users = new ArrayList<String>();
         for (int i = 0; i < 40; i++) users.add("4000000000000000" + (10 + i));
-        var planned = FreebieLifecycleIT.race(8, () -> repository.dmJobs().plan(offer, users, now));
+        var planned = FreebieLifecycleIT.race(8, () -> repository.dmJobs().plan(offer, DmTests.followers(users), now));
         assertEquals(40, planned.stream().mapToInt(Integer::intValue).sum());
         assertEquals(40, dmJobs.countDocuments(eq("offerId", offer)));
         assertEquals(40, dmJobs.distinct("userId", String.class).into(new ArrayList<>()).size());
@@ -57,7 +57,7 @@ class FreebieAudienceIT {
 
     @Test void expiredDmLeasesAreRecoveredAndStaleOutcomesFenced() {
         String offer = approved("2");
-        repository.dmJobs().plan(offer, List.of("400000000000000001"), now);
+        repository.dmJobs().plan(offer, DmTests.followers("400000000000000001"), now);
         var first = repository.dmJobs().claim(now, Duration.ofMinutes(3)).orElseThrow();
         assertTrue(repository.dmJobs().claim(now, Duration.ofMinutes(3)).isEmpty());
         Instant later = now.plus(Duration.ofMinutes(4));
@@ -76,7 +76,7 @@ class FreebieAudienceIT {
         var next = new AtomicInteger();
         var results = FreebieLifecycleIT.race(20, () -> {
             String user = "4000000000000001" + (10 + next.getAndIncrement());
-            return dms(cap, now).subscribe(user, EnumSet.of(FreebieSection.MAJOR_PC), m -> true);
+            return DmTests.subscribe(dms(cap, now), user, EnumSet.of(FreebieSection.MAJOR_PC), m -> true);
         });
         assertEquals(cap, results.stream().filter(r -> r == FreebieDmService.Subscribed.SUBSCRIBED).count(), results.toString());
         assertEquals(20 - cap, results.stream().filter(r -> r == FreebieDmService.Subscribed.FULL).count());
@@ -84,36 +84,36 @@ class FreebieAudienceIT {
         assertEquals(cap, repository.dmSubscribers().active());
         // Lowering the cap leaves existing subscribers alone; they can still edit, newcomers are refused.
         String existing = dmSubscribers.find().first().getString("_id");
-        assertEquals(FreebieDmService.Subscribed.EDITED, dms(2, now).subscribe(existing, EnumSet.of(FreebieSection.CONSOLE), m -> fail("no DM")));
-        assertEquals(FreebieDmService.Subscribed.FULL, dms(2, now).subscribe("400000000000000999", EnumSet.of(FreebieSection.CONSOLE), m -> true));
+        assertEquals(FreebieDmService.Subscribed.EDITED, DmTests.subscribe(dms(2, now), existing, EnumSet.of(FreebieSection.CONSOLE), m -> fail("no DM")));
+        assertEquals(FreebieDmService.Subscribed.FULL, DmTests.subscribe(dms(2, now), "400000000000000999", EnumSet.of(FreebieSection.CONSOLE), m -> true));
         assertEquals(cap, repository.dmSubscribers().active());
         // Unsubscribing frees a slot.
-        assertTrue(dms(cap, now).unsubscribe(existing));
-        assertEquals(FreebieDmService.Subscribed.SUBSCRIBED, dms(cap, now).subscribe("400000000000000999", EnumSet.of(FreebieSection.MAJOR_PC), m -> true));
+        assertTrue(dms(cap, now).turnOff(existing).was());
+        assertEquals(FreebieDmService.Subscribed.SUBSCRIBED, DmTests.subscribe(dms(cap, now), "400000000000000999", EnumSet.of(FreebieSection.MAJOR_PC), m -> true));
     }
 
     @Test void aRefusedConsentDmLeavesNoSubscriptionAndAnAbandonedOneExpires() {
-        assertEquals(FreebieDmService.Subscribed.DM_REFUSED, dms(5, now).subscribe("400000000000000001", EnumSet.of(FreebieSection.MOBILE), m -> false));
+        assertEquals(FreebieDmService.Subscribed.DM_CLOSED, DmTests.subscribe(dms(5, now), "400000000000000001", EnumSet.of(FreebieSection.MOBILE), m -> false));
         assertEquals(0, dmSubscribers.countDocuments());
-        assertEquals(FreebieDmSubscribers.Reserve.RESERVED, repository.dmSubscribers().reserve("400000000000000002", EnumSet.of(FreebieSection.MOBILE), 1, now));
-        assertEquals(FreebieDmSubscribers.Reserve.FULL, repository.dmSubscribers().reserve("400000000000000003", EnumSet.of(FreebieSection.MOBILE), 1, now));
+        assertEquals(FreebieDmSubscribers.Reserve.RESERVED, repository.dmSubscribers().reserve("400000000000000002", EnumSet.of(FreebieSection.MOBILE), 1, now).result());
+        assertEquals(FreebieDmSubscribers.Reserve.FULL, repository.dmSubscribers().reserve("400000000000000003", EnumSet.of(FreebieSection.MOBILE), 1, now).result());
         assertTrue(repository.dmSubscribers().following(FreebieSection.MOBILE).isEmpty(), "a pending consent is not a subscription");
         assertEquals(1, repository.dmSubscribers().expirePending(now.plus(Duration.ofMinutes(11))));
-        assertEquals(FreebieDmSubscribers.Reserve.RESERVED, repository.dmSubscribers().reserve("400000000000000003", EnumSet.of(FreebieSection.MOBILE), 1, now.plus(Duration.ofMinutes(11))));
+        assertEquals(FreebieDmSubscribers.Reserve.RESERVED, repository.dmSubscribers().reserve("400000000000000003", EnumSet.of(FreebieSection.MOBILE), 1, now.plus(Duration.ofMinutes(11))).result());
     }
 
     @Test void unsubscribeRemovesOnlyThatUser() {
         var service = dms(10, now);
-        service.subscribe("400000000000000001", EnumSet.of(FreebieSection.MAJOR_PC), m -> true);
-        service.subscribe("400000000000000002", EnumSet.of(FreebieSection.MAJOR_PC), m -> true);
-        assertTrue(service.unsubscribe("400000000000000002"));
-        assertEquals(List.of("400000000000000001"), repository.dmSubscribers().following(FreebieSection.MAJOR_PC));
-        assertFalse(service.unsubscribe("400000000000000002"));
+        DmTests.subscribe(service, "400000000000000001", EnumSet.of(FreebieSection.MAJOR_PC), m -> true);
+        DmTests.subscribe(service, "400000000000000002", EnumSet.of(FreebieSection.MAJOR_PC), m -> true);
+        assertTrue(service.turnOff("400000000000000002").was());
+        assertEquals(List.of("400000000000000001"), repository.dmSubscribers().following(FreebieSection.MAJOR_PC).stream().map(FreebieDmSubscribers.Follower::userId).toList());
+        assertFalse(service.turnOff("400000000000000002").was());
         assertEquals(1, dmSubscribers.countDocuments());
     }
 
     @Test void atMostFiveGameDmsPerUserPerUtcDay() {
-        assertEquals(FreebieDmService.Subscribed.SUBSCRIBED, dms(5, now).subscribe("400000000000000001", EnumSet.of(FreebieSection.MAJOR_PC), m -> true));
+        assertEquals(FreebieDmService.Subscribed.SUBSCRIBED, DmTests.subscribe(dms(5, now), "400000000000000001", EnumSet.of(FreebieSection.MAJOR_PC), m -> true));
         var subs = repository.dmSubscribers();
         Instant day = Instant.parse("2026-10-01T23:00:00Z");
         for (int i = 0; i < FreebieDm.DAILY_CAP; i++) assertTrue(subs.countToday("400000000000000001", day));
@@ -124,8 +124,8 @@ class FreebieAudienceIT {
 
     @Test void unsubscribingOrStoppingCancelsOnlyUnsentDms() {
         String offer = approved("3"), other = approved("4");
-        repository.dmJobs().plan(offer, List.of("400000000000000001", "400000000000000002"), now);
-        repository.dmJobs().plan(other, List.of("400000000000000001"), now);
+        repository.dmJobs().plan(offer, DmTests.followers("400000000000000001", "400000000000000002"), now);
+        repository.dmJobs().plan(other, DmTests.followers("400000000000000001"), now);
         var claimed = repository.dmJobs().claim(now, Duration.ofMinutes(3)).orElseThrow();
         assertTrue(repository.dmJobs().sent(claimed, "m", now));
         long stopped = repository.dmJobs().cancelForOffer(offer, now);
@@ -219,7 +219,7 @@ class FreebieAudienceIT {
         Instant old = Instant.parse("2026-06-01T00:00:00Z"), purgeAt = Instant.parse("2027-06-01T00:00:00Z");
         offers.updateOne(eq("_id", offer), combine(set("state", "COMPLETED"), set("gone", true), set("summaryPosted", true),
                 set("updatedAt", Date.from(old)), set("lastSeenAt", Date.from(old)), set("endsAt", Date.from(old))));
-        repository.dmJobs().plan(offer, List.of("400000000000000001", "400000000000000002"), old);
+        repository.dmJobs().plan(offer, DmTests.followers("400000000000000001", "400000000000000002"), old);
         var done = repository.dmJobs().claim(old, Duration.ofMinutes(3)).orElseThrow();
         assertTrue(repository.dmJobs().sent(done, "m", old));
         repository.retention().purge(purgeAt, 90, FreebieRetention.Limits.DEFAULT);
@@ -236,8 +236,8 @@ class FreebieAudienceIT {
         String offer = approved("7");
         offers.updateOne(eq("_id", offer), set("fanoutDone", false));
         var service = dms(10, now);
-        service.subscribe("400000000000000001", EnumSet.of(FreebieSection.MAJOR_PC), m -> true);
-        service.subscribe("400000000000000002", EnumSet.of(FreebieSection.CONSOLE), m -> true);
+        DmTests.subscribe(service, "400000000000000001", EnumSet.of(FreebieSection.MAJOR_PC), m -> true);
+        DmTests.subscribe(service, "400000000000000002", EnumSet.of(FreebieSection.CONSOLE), m -> true);
         var system = new FreebieSystem(new FreebieConfig("100000000000000099", "100000000000000099", Set.of("333644367539470337"), 10, 90, 10),
                 repository, subscriptions, () -> null, Clock.fixed(now, ZoneOffset.UTC), new GamerPowerFeed());
         try {

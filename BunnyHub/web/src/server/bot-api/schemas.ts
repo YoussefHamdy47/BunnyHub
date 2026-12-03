@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 /**
- * zod schemas for Bot API contract v4 (contract/, section 5.4.1), one per response shape. Objects are strict: a
+ * zod schemas for Bot API contract v5 (contract/, section 5.4.1), one per response shape. Objects are strict: a
  * field the contract doesn't have, a missing one or a wrong type makes the whole response an error, never a
  * half-parsed page. Every URL must be https (section 9.1: no javascript: links). test/contract.test.ts parses every
  * fixture and some hostile variants.
  */
-export const CONTRACT_VERSION = 4;
+export const CONTRACT_VERSION = 5;
 
 const httpsUrl = z.string().max(2048).refine((v) => {
   try {
@@ -171,8 +171,21 @@ export const WriteResult = z.strictObject({ message: text, guild: Guild });
 
 // ---- your own things ----
 
-export const Alerts = z.strictObject({ enabled: z.boolean(), subscribed: z.boolean(), sections: z.array(slug) });
+export const Alerts = z.strictObject({
+  v: z.string().regex(/^[0-9a-f]{32}$/),
+  enabled: z.boolean(),
+  state: z.enum(["off", "pending", "on"]),
+  sections: z.array(slug),
+  /** Advice: the bot decides when it saves. */
+  full: z.boolean(),
+  perDay: z.number().int().positive(),
+  /** Null when it isn't known. */
+  sentToday: count.nullable(),
+  pendingUntil: instant.nullable(),
+});
 export const AlertsWrite = z.strictObject({ message: text, alerts: Alerts });
+/** `alerts` is null when they couldn't be read back; DMs are off either way. */
+export const AlertsOff = z.strictObject({ message: text, alerts: Alerts.nullable(), stillSending: count });
 export const Message = z.strictObject({ message: text });
 export const MeData = z.strictObject({
   user: User,
@@ -181,9 +194,10 @@ export const MeData = z.strictObject({
   pastSemesters: count,
   promoPrefs: z.boolean(),
   sessions: count,
+  logins: z.array(z.strictObject({ loggedInAt: instant, lastSeen: instant, current: z.boolean() })).max(20),
   kept: text,
 });
-export const MeDataDeleted = z.strictObject({ dmAlerts: z.boolean(), studyTimer: z.boolean(), pastSemesters: count, promoPrefs: z.boolean(), sessions: count, dmMessages: count, renamed: count });
+export const MeDataDeleted = z.strictObject({ dmAlerts: z.boolean(), studyTimer: z.boolean(), pastSemesters: count, promoPrefs: z.boolean(), sessions: count, dmMessages: count, renamed: count, stillSending: count });
 /** Everything stored about the person, for their own file; only its outline is fixed. */
 const record = z.record(z.string(), z.unknown());
 export const MeExport = z.strictObject({
@@ -213,6 +227,9 @@ export const ApiError = z.strictObject({
   message: text,
   retryAfter: z.number().int().nonnegative().optional(),
   guild: Guild.optional(),
+  /** On a conflict about your own DMs. */
+  alerts: Alerts.optional(),
+  reason: z.string().regex(/^[a-z_]{1,40}$/).optional(),
 });
 export type ApiError = z.infer<typeof ApiError>;
 

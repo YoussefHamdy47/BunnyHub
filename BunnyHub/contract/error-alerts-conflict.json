@@ -1,0 +1,14 @@
+{
+  "error" : "conflict",
+  "message" : "Your DMs changed since you opened this page. Here they are now.",
+  "alerts" : {
+    "v" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "enabled" : true,
+    "state" : "on",
+    "sections" : [ "major-pc" ],
+    "full" : false,
+    "perDay" : 5,
+    "sentToday" : 2,
+    "pendingUntil" : null
+  }
+}

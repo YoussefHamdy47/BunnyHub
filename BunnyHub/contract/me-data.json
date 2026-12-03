@@ -5,13 +5,27 @@
     "avatar" : "https://cdn.discordapp.com/avatars/300000000000000001/0123456789abcdef0123456789abcdef.png"
   },
   "dmAlerts" : {
+    "v" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "enabled" : true,
-    "subscribed" : true,
-    "sections" : [ "major-pc" ]
+    "state" : "on",
+    "sections" : [ "major-pc" ],
+    "full" : false,
+    "perDay" : 5,
+    "sentToday" : 2,
+    "pendingUntil" : null
   },
   "studyTimer" : true,
   "pastSemesters" : 2,
   "promoPrefs" : false,
-  "sessions" : 1,
+  "sessions" : 2,
+  "logins" : [ {
+    "loggedInAt" : "2026-11-30T10:00:00Z",
+    "lastSeen" : "2026-12-01T09:00:00Z",
+    "current" : true
+  }, {
+    "loggedInAt" : "2026-11-28T18:30:00Z",
+    "lastSeen" : "2026-11-29T07:00:00Z",
+    "current" : false
+  } ],
   "kept" : "Server settings you changed stay, because they belong to the server. Your ID and name in their history become \"Deleted user\". Messages already sent in Discord stay there."
 }

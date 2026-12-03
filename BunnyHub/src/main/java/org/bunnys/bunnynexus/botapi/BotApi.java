@@ -94,7 +94,7 @@ public final class BotApi {
         WebStats.ensureIndexes(statsDocs);
         WebStats stats = new WebStats();
         var userData = new org.bunnys.bunnynexus.accounts.UserData(db, sessions,
-                org.bunnys.bunnynexus.timers.TimerMenus.local(client::getJDA), clock);
+                withDms(org.bunnys.bunnynexus.timers.TimerMenus.local(client::getJDA), org.bunnys.bunnynexus.freebies.FreebieDmGate.PROCESS), clock);
         new WriteRoutes(webSettings, personal, userData, stats, discord, access, limiter, UserLane.of(client::executeForUser, client::executeLastForUser),
                 sessions::find, clock).register(router);
 
@@ -125,6 +125,19 @@ public final class BotApi {
         BunnyLog.success("[BotApi] Listening on " + server.address().getAddress().getHostAddress() + ":" + server.address().getPort()
                 + " (key IDs " + keys + "; writes " + (config.writes() ? "on" : "off") + ").");
         return new BotApi(server, pipeline, scheduler, details, () -> flushStats(stats, statsSink));
+    }
+
+    /** A deletion also ends everything of the person's DMs that had not left yet, once the subscription is gone. */
+    static org.bunnys.bunnynexus.accounts.UserData.Local withDms(org.bunnys.bunnynexus.accounts.UserData.Local other,
+                                                                org.bunnys.bunnynexus.freebies.FreebieDmGate gate) {
+        return new org.bunnys.bunnynexus.accounts.UserData.Local() {
+            @Override public Runnable forget(String userId) {
+                Runnable after = other.forget(userId);
+                return () -> { gate.forget(userId, Duration.ZERO); after.run(); };
+            }
+
+            @Override public int leaving(String userId) { return gate.forget(userId, Duration.ofSeconds(4)); }
+        };
     }
 
     /** Audit finding 3: how long shutdown waits for running changes. */

@@ -73,7 +73,7 @@ class FreebieDmLifecycleIT {
     }
 
     @Test void aDmAcceptedAfterFirstPlanningIsPickedUpLater() {
-        repository.dmJobs().plan(offerId, List.of(recipient), now);
+        repository.dmJobs().plan(offerId, DmTests.followers(recipient), now);
         var leased = repository.dmJobs().claim(now, Duration.ofMinutes(3)).orElseThrow();
         assertEquals(0, planner.run(now).edits());
         assertFalse(offers.find(eq("_id", offerId)).first().getBoolean("dmEndMarkDone", false));
@@ -94,7 +94,7 @@ class FreebieDmLifecycleIT {
     }
 
     @Test void aDmFinishingBetweenSentScanAndCompletionCheckCannotBeMissed() {
-        repository.dmJobs().plan(offerId, List.of(recipient), now);
+        repository.dmJobs().plan(offerId, DmTests.followers(recipient), now);
         var leased = repository.dmJobs().claim(now, Duration.ofMinutes(3)).orElseThrow();
         var store = spy(repository.lifecycle());
         var repo = spy(repository);

@@ -1,16 +1,12 @@
 package org.bunnys.selects;
 
-import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
-import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import org.bunnys.bunnynexus.freebies.FreebieDm;
 import org.bunnys.bunnynexus.freebies.FreebieDmService;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
 import org.bunnys.bunnynexus.freebies.FreebieSystem;
 import org.bunnys.handler.BunnyHub;
 import org.bunnys.handler.router.selects.BunnySelect;
-import org.bunnys.utils.BunnyLog;
-import org.bunnys.utils.FailureDiagnostics;
 
 /**
  * The section picker from {@code /free-games dms}: {@code freebie_dmsub:<userId>}. Only that user may use it.
@@ -31,19 +27,8 @@ public class FreebieDmSubscribeSelect extends BunnySelect {
             return;
         }
         event.deferEdit().queue();
-        boolean subscribed = system.dms().current(event.getUser().getId()).isPresent();
-        event.getHook().editOriginal(FreebieDm.confirmCard(event.getUser().getId(), sections, subscribed).edit()).queue();
-    }
-
-    /** True only when Discord accepted the DM; a refusal (or an unknown outcome) means "not saved". */
-    public static boolean consent(User user, MessageCreateData data) {
-        try {
-            user.openPrivateChannel().complete().sendMessage(data).complete();
-            return true;
-        } catch (RuntimeException refused) {
-            BunnyLog.warning("[Freebies] Consent DM not delivered | " + FailureDiagnostics.describe(refused));
-            return false;
-        }
+        var status = system.dms().status(event.getUser().getId());
+        event.getHook().editOriginal(FreebieDm.confirmCard(event.getUser().getId(), sections, status.subscribed().isPresent(), status.version()).edit()).queue();
     }
 
     public static String reply(FreebieDmService.Subscribed result, java.util.Set<FreebieSection> sections) {

@@ -8,7 +8,6 @@ import com.mongodb.client.model.Updates;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
-import org.bunnys.bunnynexus.freebies.FreebieSection;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -82,13 +81,16 @@ public class UserData {
         Local NONE = userId -> () -> {};
         /** Called before anything is deleted; the result is run once everything is gone. */
         Runnable forget(String userId);
+
+        /** Waits a short time for messages that had already left; how many have no answer yet. */
+        default int leaving(String userId) { return 0; }
     }
 
-    public record View(Optional<Set<FreebieSection>> dmAlerts, boolean timerAccount, long pastSemesters, boolean promoPrefs, long sessions) {}
+    public record View(boolean timerAccount, long pastSemesters, boolean promoPrefs, long sessions, List<WebSessions.Login> logins) {}
 
     /** @param renamed records of servers (and the bot's own) that now say {@link #DELETED_USER} */
     public record Deleted(boolean dmAlerts, boolean timerAccount, long pastSemesters, boolean promoPrefs, long sessions, long dmMessages,
-                          long renamed) {}
+                          long renamed, int stillSending) {}
 
     private final MongoDatabase db;
     private final WebSessions sessions;
@@ -107,15 +109,10 @@ public class UserData {
         return Optional.ofNullable(db.getCollection(collection).find(eq(field, userId)).first());
     }
 
-    public View view(String userId) {
-        Optional<Set<FreebieSection>> alerts = one(SUBSCRIBERS, "_id", userId).filter(d -> "ACTIVE".equals(d.getString("state")))
-                .map(d -> {
-                    Set<FreebieSection> sections = EnumSet.noneOf(FreebieSection.class);
-                    for (String code : d.getList("sections", String.class, List.of())) FreebieSection.byCode(code).ifPresent(sections::add);
-                    return sections;
-                });
-        return new View(alerts, count(USERS, "userID", userId) + count(TIMERS, "account.userID", userId) > 0, count(SEMESTERS, "userID", userId),
-                count(PROMO, "_id", userId) > 0, sessions.count(userId));
+    /** @param session the caller's own session's hash, to mark it */
+    public View view(String userId, String session) {
+        return new View(count(USERS, "userID", userId) + count(TIMERS, "account.userID", userId) > 0, count(SEMESTERS, "userID", userId),
+                count(PROMO, "_id", userId) > 0, sessions.count(userId), sessions.logins(userId, session));
     }
 
     // ------------------------------------------------------------------ delete
@@ -140,7 +137,7 @@ public class UserData {
             if (!left(userId).isEmpty()) renamed += clear(userId, gone);
             if (sessions.count(userId) > 0) throw new Incomplete("Left: " + WebSessions.COLLECTION, null);
             return new Deleted(alerts, gone.get(USERS) + gone.get(TIMERS) > 0, gone.get(SEMESTERS), gone.get(PROMO) > 0, ended, gone.get(DM_JOBS),
-                    renamed);
+                    renamed, local.leaving(userId));
         } catch (MongoException | StoreUnavailable failure) {
             throw new Incomplete("The database failed partway.", failure);
         }

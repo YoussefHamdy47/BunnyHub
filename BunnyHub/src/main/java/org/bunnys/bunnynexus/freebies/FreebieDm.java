@@ -35,6 +35,7 @@ public final class FreebieDm {
     enum Cancel {
         OFFER_ENDED("The giveaway ended or was stopped before the DM was sent."),
         UNSUBSCRIBED("The user unsubscribed or no longer follows this section."),
+        OFF("Personal DMs are turned off for everyone."),
         CANNOT_DM("Discord refused DMs to this user, so their subscription was removed.");
         final String text;
         Cancel(String text) { this.text = text; }
@@ -59,7 +60,10 @@ public final class FreebieDm {
 
     enum Outcome { UNREACHABLE, RETRY, FAIL }
 
-    /** 50007 (cannot send to user) and unknown user mean the DM can never arrive; 5xx/timeouts/unexpected retry. */
+    /**
+     * 50007 (cannot send to user) and unknown user mean the DM can never arrive; 5xx/timeouts/unexpected retry. No shared
+     * server (50278) ends only that DM: they may join one, or add the app to their account.
+     */
     static Outcome classify(Throwable error) {
         Throwable cause = error;
         while ((cause instanceof CompletionException || cause instanceof ExecutionException) && cause.getCause() != null)
@@ -96,9 +100,9 @@ public final class FreebieDm {
 
     /** The consent DM; the subscription is only saved once Discord accepts it. */
     public static MessageCreateData consent(Set<FreebieSection> sections) {
-        return org.bunnys.handler.cards.Card.builder().heading("Free-game DMs are on")
-                .text("You'll get a DM when a new free game is posted in **" + labels(sections) + "**.")
-                .text("-# At most " + DAILY_CAP + " a day. Use the button below to stop.")
+        return org.bunnys.handler.cards.Card.builder().heading("Your free-game DMs")
+                .text("You asked for a DM when a new free game is posted in **" + labels(sections) + "**.")
+                .text("-# At most " + DAILY_CAP + " a day. Use the button below to stop. If your DMs don't show as on, turn them on again.")
                 .buttons(unsubscribeButton()).build().message();
     }
 
@@ -133,8 +137,11 @@ public final class FreebieDm {
         return card.build();
     }
 
-    /** Step 2: are you sure? Confirm subscribes (and DMs a new subscriber once), Cancel leaves everything as it was. */
-    public static org.bunnys.handler.cards.Card confirmCard(String userId, Set<FreebieSection> chosen, boolean subscribed) {
+    /**
+     * Step 2: are you sure? Confirm subscribes (and DMs a new subscriber once), Cancel leaves everything as it was.
+     * Confirm carries {@code version}, so it does nothing once the DMs were turned off or changed somewhere else.
+     */
+    public static org.bunnys.handler.cards.Card confirmCard(String userId, Set<FreebieSection> chosen, boolean subscribed, String version) {
         String codes = FreebieSection.encode(chosen);
         return org.bunnys.handler.cards.Card.builder()
                 .heading(subscribed ? "Update your free-game DMs?" : "Turn on free-game DMs?")
@@ -142,7 +149,7 @@ public final class FreebieDm {
                 .text(subscribed ? "-# The change applies right away. No DM is sent for it."
                         : "-# When you confirm, I send you one DM to check I can reach you. If Discord blocks it, nothing is saved.")
                 .rows(picker(userId, chosen))
-                .buttons(Button.success(CONFIRM_PREFIX + ":" + YES + ":" + userId + ":" + codes, subscribed ? "Save" : "Confirm"),
+                .buttons(Button.success(CONFIRM_PREFIX + ":" + YES + ":" + userId + ":" + codes + ":" + version, subscribed ? "Save" : "Confirm"),
                         Button.secondary(CONFIRM_PREFIX + ":" + NO + ":" + userId, "Cancel"))
                 .build();
     }

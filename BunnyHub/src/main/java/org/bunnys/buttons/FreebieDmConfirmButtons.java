@@ -2,17 +2,17 @@ package org.bunnys.buttons;
 
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import org.bunnys.bunnynexus.freebies.FreebieDm;
-import org.bunnys.bunnynexus.freebies.FreebieDmService;
+import org.bunnys.bunnynexus.freebies.FreebieDmDelivery;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
 import org.bunnys.bunnynexus.freebies.FreebieSystem;
 import org.bunnys.handler.BunnyHub;
 import org.bunnys.handler.cards.Card;
 import org.bunnys.handler.router.buttons.BunnyButton;
-import org.bunnys.selects.FreebieDmSubscribeSelect;
 
 /**
- * Confirm or Cancel on the {@code /free-games dms} confirm step: {@code freebie_dmok:yes:<userId>:<codes>} or
- * {@code freebie_dmok:no:<userId>}. Only that user may click. Confirm shows progress at once, then the result.
+ * Confirm or Cancel on the {@code /free-games dms} confirm step: {@code freebie_dmok:yes:<userId>:<codes>:<version>} or
+ * {@code freebie_dmok:no:<userId>}. Only that user may click. Confirm shows progress at once, then the result,
+ * and changes nothing when the DMs were turned off or changed since the step was shown.
  */
 @SuppressWarnings("unused") // Discovered reflectively by ButtonRouter.
 public class FreebieDmConfirmButtons extends BunnyButton {
@@ -31,14 +31,16 @@ public class FreebieDmConfirmButtons extends BunnyButton {
             event.editMessage(Card.builder().text("Cancelled. Nothing changed.").build().edit()).queue();
             return;
         }
-        var sections = args.length == 4 ? FreebieSection.decode(args[3]) : java.util.Set.<FreebieSection>of();
+        var sections = args.length >= 4 ? FreebieSection.decode(args[3]) : java.util.Set.<FreebieSection>of();
         if (sections.isEmpty()) { event.editMessage(Card.builder().text(org.bunnys.handler.commands.CommandLinks.render("Pick at least one section with `/free-games dms`.")).build().edit()).queue(); return; }
 
         // Answer the click straight away so it never looks stuck while the check DM and the save run.
         event.editMessage(FreebieDm.sendingCard().edit()).complete();
-        var result = org.bunnys.bunnynexus.settings.DmSettings.subscribe(system.dms(), event.getUser().getId(), sections,
-                data -> FreebieDmSubscribeSelect.consent(event.getUser(), data));
+        // A step from before versions were on it has none, and asks for a new one.
+        String userId = event.getUser().getId();
+        var result = org.bunnys.bunnynexus.settings.DmSettings.subscribe(system.dms(), userId, args.length == 5 ? args[4] : "", sections,
+                (data, ticket) -> FreebieDmDelivery.send(event.getJDA(), userId, data, ticket));
         event.getHook().editOriginal(FreebieDm.resultCard(result.text(),
-                result instanceof org.bunnys.bunnynexus.settings.SettingResult.Saved).edit()).queue();
+                result.outcome() == org.bunnys.bunnynexus.settings.DmSettings.Outcome.DONE).edit()).queue();
     }
 }

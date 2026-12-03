@@ -59,7 +59,7 @@ class FreebieDmDeletionIT {
     @Test void aListReadBeforeTheDeletionCannotPlanADmAfterIt() {
         var w = world();
         var following = w.repository().dmSubscribers().following(SECTION);
-        assertTrue(following.contains(ME));
+        assertTrue(following.contains(DmTests.follower(ME)));
         w.data().delete(ME);
         w.repository().dmJobs().plan(OFFER, following, now);
         assertEquals(1, w.repository().dmJobs().dropUnsubscribed(OFFER, following, w.repository().dmSubscribers()));
@@ -88,9 +88,10 @@ class FreebieDmDeletionIT {
     @Test void aConsentDmStillOnItsWayDoesNotSubscribe() {
         var w = world();
         String person = "400000000000000003";
-        assertEquals(FreebieDmSubscribers.Reserve.RESERVED, w.repository().dmSubscribers().reserve(person, EnumSet.of(SECTION), 50, now));
+        var held = w.repository().dmSubscribers().reserve(person, EnumSet.of(SECTION), 50, now);
+        assertEquals(FreebieDmSubscribers.Reserve.RESERVED, held.result());
         w.data().delete(person);
-        assertFalse(w.repository().dmSubscribers().activate(person, now));
+        assertFalse(w.repository().dmSubscribers().activate(person, held.sub(), now));
         assertEquals(0, w.db().getCollection(FreebieDmSubscribers.COLLECTION).countDocuments(eq("_id", person)));
     }
 

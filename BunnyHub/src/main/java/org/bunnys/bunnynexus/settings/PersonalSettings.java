@@ -1,18 +1,16 @@
 package org.bunnys.bunnynexus.settings;
 
 import net.dv8tion.jda.api.JDA;
-import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import org.bunnys.bunnynexus.freebies.FreebieDmDelivery;
+import org.bunnys.bunnynexus.freebies.FreebieDmGate;
+import org.bunnys.bunnynexus.freebies.FreebieDmService;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
 import org.bunnys.bunnynexus.freebies.FreebieSystem;
 import org.bunnys.handler.cards.Card;
-import org.bunnys.utils.BunnyLog;
-import org.bunnys.utils.FailureDiagnostics;
 
-import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
@@ -21,53 +19,51 @@ import java.util.function.Supplier;
  * own subscription. Each answer is empty while free-game alerts are starting.
  */
 public interface PersonalSettings {
-    Optional<DmSettings.Status> status(String userId);
+    Optional<FreebieDmService.Status> status(String userId);
 
-    /** Subscribes, changes the sections, or (no sections) turns DMs off. A new subscription needs the consent DM to arrive. */
-    Optional<SettingResult> setAlerts(String userId, Set<FreebieSection> sections);
+    /** Subscribes or changes the sections, if the DMs are still what {@code version} says. */
+    Optional<DmSettings.Answer> setAlerts(String userId, String version, Set<FreebieSection> sections);
 
-    /** Sends a test DM; {@link SettingResult.Saved} when Discord took it. */
-    Optional<SettingResult> testDm(String userId);
+    /** Turns DMs off. Needs no turn of the person's: it waits for nothing else of theirs. */
+    Optional<DmSettings.TurnedOff> turnOff(String userId);
 
-    String TEST_SENT = "Test DM sent. Check your DMs from BunnyNexus.";
-    String TEST_REFUSED = "I couldn't DM you. Allow direct messages from server members (Privacy Settings for a server we share), "
-            + "or join the support server or any server with BunnyNexus, then try again.";
+    /** What a test DM asked for now belongs to ({@link FreebieDmGate#round}); taken when the request arrives. */
+    String round(String userId);
 
-    /** How long one Discord call of a DM may take (two of them, under the route's 25 s budget). */
-    Duration DM_TIMEOUT = Duration.ofSeconds(10);
+    /** Sends a test DM; {@link DmSettings.Outcome#DONE} only when Discord took it. */
+    Optional<DmSettings.Answer> testDm(String userId, String round);
 
     static MessageCreateData testMessage() {
         return Card.builder().text("**This is a test DM from the BunnyNexus website.**")
                 .text("Free-game DMs can reach you. You can turn them on or off on the website or with `/free-games dms`.").build().message();
     }
 
-    static PersonalSettings live(Supplier<JDA> jda) {
+    static PersonalSettings live(Supplier<JDA> jda) { return live(jda, FreebieDmGate.PROCESS, () -> FreebieSystem.current().map(FreebieSystem::dms)); }
+
+    static PersonalSettings live(Supplier<JDA> jda, FreebieDmGate gate, Supplier<Optional<FreebieDmService>> dms) {
         return new PersonalSettings() {
-            boolean send(String userId, MessageCreateData data) {
+            @Override public Optional<FreebieDmService.Status> status(String userId) { return dms.get().map(d -> d.status(userId)); }
+
+            @Override public Optional<DmSettings.Answer> setAlerts(String userId, String version, Set<FreebieSection> sections) {
                 JDA j = jda.get();
-                if (j == null) return false;
-                try {
-                    User user = j.retrieveUserById(userId).timeout(DM_TIMEOUT.toSeconds(), TimeUnit.SECONDS).complete();
-                    user.openPrivateChannel().timeout(DM_TIMEOUT.toSeconds(), TimeUnit.SECONDS).complete()
-                            .sendMessage(data).timeout(DM_TIMEOUT.toSeconds(), TimeUnit.SECONDS).complete();
-                    return true;
-                } catch (RuntimeException refused) {
-                    BunnyLog.warning("[BotApi] DM not delivered | " + FailureDiagnostics.describe(refused));
-                    return false;
+                if (j == null) return Optional.empty();
+                return dms.get().map(d -> DmSettings.subscribe(d, userId, version, sections,
+                        (data, ticket) -> FreebieDmDelivery.send(j, userId, data, ticket)));
+            }
+
+            @Override public Optional<DmSettings.TurnedOff> turnOff(String userId) { return dms.get().map(d -> DmSettings.unsubscribe(d, userId)); }
+
+            @Override public String round(String userId) { return gate.round(userId); }
+
+            @Override public Optional<DmSettings.Answer> testDm(String userId, String round) {
+                JDA j = jda.get();
+                var service = dms.get();
+                if (j == null || service.isEmpty()) return Optional.empty();
+                if (!service.get().enabled()) return Optional.of(DmSettings.answer(FreebieDmService.Subscribed.DISABLED, Set.of()));
+                try (var ticket = gate.test(userId, round, service.get()::enabled)) {
+                    return Optional.of(DmSettings.tested(ticket.ended() ? FreebieDmDelivery.Delivery.STOPPED
+                            : FreebieDmDelivery.send(j, userId, testMessage(), ticket)));
                 }
-            }
-
-            @Override public Optional<DmSettings.Status> status(String userId) {
-                return FreebieSystem.current().map(f -> DmSettings.status(f.dms(), userId));
-            }
-
-            @Override public Optional<SettingResult> setAlerts(String userId, Set<FreebieSection> sections) {
-                return FreebieSystem.current().map(f -> sections.isEmpty() ? DmSettings.unsubscribe(f.dms(), userId)
-                        : DmSettings.subscribe(f.dms(), userId, sections, data -> send(userId, data)));
-            }
-
-            @Override public Optional<SettingResult> testDm(String userId) {
-                return Optional.of(send(userId, testMessage()) ? new SettingResult.Saved(TEST_SENT, false) : new SettingResult.Refused(TEST_REFUSED));
             }
         };
     }

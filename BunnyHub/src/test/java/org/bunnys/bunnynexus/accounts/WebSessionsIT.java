@@ -60,6 +60,30 @@ class WebSessionsIT {
         assertEquals(Date.from(clock.now.plus(WebSessions.IDLE)), stored.getDate("expiresAt"));
     }
 
+    @Test void loginsAreOnlyTheCallersOwnNewestFirstAndCapped() {
+        var c = collection();
+        var clock = new Moving();
+        var store = new WebSessions(c, clock);
+        store.create("2", "Someone else", Optional.empty(), GUILDS);
+        var oldest = store.create("1", "Bunny", Optional.empty(), GUILDS);
+        Instant first = clock.now;
+        for (int i = 0; i < WebSessions.LOGINS_SHOWN + 5; i++) {
+            clock.now = clock.now.plusSeconds(60);
+            store.create("1", "Bunny", Optional.empty(), GUILDS);
+        }
+        var logins = store.logins("1", WebSessions.hash(oldest.token()));
+        assertEquals(WebSessions.LOGINS_SHOWN, logins.size(), "capped");
+        assertEquals(logins.stream().sorted(Comparator.comparing(WebSessions.Login::loggedInAt).reversed()).toList(), logins, "newest first");
+        assertEquals(clock.now, logins.getFirst().loggedInAt());
+        assertEquals(new WebSessions.Login(first, first, true), logins.getLast(), "this browser is always listed, however old");
+        assertEquals(1, logins.stream().filter(WebSessions.Login::current).count());
+        assertEquals(1, store.logins("2", "nothing").size(), "nobody else's");
+        assertEquals(Set.of("loggedInAt", "lastSeen", "current"), new HashSet<>(Arrays.stream(WebSessions.Login.class.getRecordComponents())
+                .map(java.lang.reflect.RecordComponent::getName).toList()), "no IDs, tokens or hashes");
+        clock.now = clock.now.plus(WebSessions.IDLE).plusSeconds(1);
+        assertEquals(List.of(), store.logins("1", WebSessions.hash(oldest.token())), "ended logins aren't listed");
+    }
+
     @Test void idleSessionsEndAfterThreeDays() {
         var clock = new Moving();
         var c = collection();

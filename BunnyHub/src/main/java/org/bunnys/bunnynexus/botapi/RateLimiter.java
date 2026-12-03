@@ -31,6 +31,8 @@ public class RateLimiter {
         USER_WRITE(20, Duration.ofMinutes(1), 10),
         GUILD_WRITE(30, Duration.ofMinutes(1), 10),
         SETUP_EVERYTHING(1, Duration.ofMinutes(10), 1),
+        /** Turning your own DMs off: its own allowance, so saves and test DMs can't use it up. */
+        TURN_OFF(10, Duration.ofMinutes(1), 10),
         TEST_DM(3, Duration.ofHours(1), 3),
         DISCORD_REST(5, Duration.ofSeconds(1), 10),
         /** Member lookups per user (audit finding 6), so a few accounts cycling through servers can't starve {@code discord-rest}. */

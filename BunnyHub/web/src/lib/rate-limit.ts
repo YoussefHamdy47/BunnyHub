@@ -2,7 +2,7 @@
  * Section 10.1: the website's own token buckets, per visitor. In memory (one instance), bounded LRU, a bucket
  * forgotten after 10 idle minutes. "Rate" is tokens per minute, refilled continuously; "burst" is the bucket size.
  */
-export type LimitClass = "page" | "api" | "auth" | "auth-global" | "dash-read" | "dash-write";
+export type LimitClass = "page" | "api" | "auth" | "auth-global" | "dash-read" | "dash-write" | "alerts-off";
 
 export const LIMITS: Record<LimitClass, { perMinute: number; burst: number }> = {
   page: { perMinute: 120, burst: 40 },
@@ -11,6 +11,8 @@ export const LIMITS: Record<LimitClass, { perMinute: number; burst: number }> = 
   "auth-global": { perMinute: 60, burst: 30 },
   "dash-read": { perMinute: 60, burst: 20 },
   "dash-write": { perMinute: 10, burst: 5 },
+  /** Turning your own DMs off; nothing else uses it up. */
+  "alerts-off": { perMinute: 10, burst: 10 },
 };
 
 export const IDLE_MS = 10 * 60_000;

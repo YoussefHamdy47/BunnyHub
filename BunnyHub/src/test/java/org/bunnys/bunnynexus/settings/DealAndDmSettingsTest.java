@@ -91,20 +91,23 @@ class DealAndDmSettingsTest {
     @Test void dmSubscriptionsKeepTheirWording() {
         var dms = mock(FreebieDmService.class);
         Set<FreebieSection> sections = EnumSet.of(FreebieSection.CONSOLE);
-        when(dms.subscribe(eq("7"), eq(sections), any())).thenReturn(FreebieDmService.Subscribed.SUBSCRIBED);
-        var on = DmSettings.subscribe(dms, "7", sections, data -> true);
-        assertInstanceOf(SettingResult.Saved.class, on);
+        when(dms.subscribe(eq("7"), eq("v"), eq(sections), any())).thenReturn(FreebieDmService.Subscribed.SUBSCRIBED);
+        var on = DmSettings.subscribe(dms, "7", "v", sections, (data, ticket) -> null);
+        assertEquals(DmSettings.Outcome.DONE, on.outcome());
         assertTrue(on.text().startsWith("**Free-game DMs are on** for **"), on.text());
         for (var refusal : new FreebieDmService.Subscribed[]{FreebieDmService.Subscribed.FULL, FreebieDmService.Subscribed.DISABLED,
-                FreebieDmService.Subscribed.BUSY, FreebieDmService.Subscribed.DM_REFUSED}) {
-            when(dms.subscribe(any(), any(), any())).thenReturn(refusal);
-            var r = DmSettings.subscribe(dms, "7", sections, data -> false);
-            assertInstanceOf(SettingResult.Refused.class, r, refusal.name());
+                FreebieDmService.Subscribed.BUSY, FreebieDmService.Subscribed.DM_CLOSED, FreebieDmService.Subscribed.NO_SHARED_SERVER,
+                FreebieDmService.Subscribed.DM_UNKNOWN, FreebieDmService.Subscribed.CONFLICT}) {
+            when(dms.subscribe(any(), any(), any(), any())).thenReturn(refusal);
+            var r = DmSettings.subscribe(dms, "7", "v", sections, (data, ticket) -> null);
+            assertNotEquals(DmSettings.Outcome.DONE, r.outcome(), refusal.name());
             assertEquals(DmSettings.text(refusal, sections), r.text());
         }
-        when(dms.unsubscribe("7")).thenReturn(false);
-        assertEquals(new SettingResult.Saved("You aren't subscribed to free-game DMs.", false), DmSettings.unsubscribe(dms, "7"));
-        when(dms.unsubscribe("7")).thenReturn(true);
+        when(dms.turnOff("7")).thenReturn(new FreebieDmService.Off(false, 0));
+        assertTrue(DmSettings.unsubscribe(dms, "7").text().startsWith("Free-game DMs are off for you. If you just turned them on, that didn't finish"));
+        when(dms.turnOff("7")).thenReturn(new FreebieDmService.Off(true, 1));
+        assertEquals("DMs are off. One message already being sent may still arrive.", DmSettings.unsubscribe(dms, "7").text());
+        when(dms.turnOff("7")).thenReturn(new FreebieDmService.Off(true, 0));
         assertTrue(DmSettings.unsubscribe(dms, "7").text().startsWith("Done. You won't get free-game DMs any more."));
     }
 }

@@ -36,11 +36,11 @@ class FreebieAudienceSystemTest {
     @AfterEach void close() { if (system != null) system.close(); }
 
     @Test void fanOutPlansOneDmPerFollowerOfTheSection() {
-        when(dmSubscribers.following(FreebieSection.MAJOR_PC)).thenReturn(List.of("u1", "u2"));
+        when(dmSubscribers.following(FreebieSection.MAJOR_PC)).thenReturn(DmTests.followers("u1", "u2"));
         when(subscriptions.forStore(any())).thenReturn(List.of());
         when(repository.offer(live.id())).thenReturn(Optional.of(live));
         system(100).fanOut(live);
-        verify(dmJobs).plan(live.id(), List.of("u1", "u2"), now);
+        verify(dmJobs).plan(live.id(), DmTests.followers("u1", "u2"), now);
         var order = inOrder(dmJobs, repository);
         order.verify(dmJobs).plan(any(), any(), any());
         order.verify(repository).setFanoutDone(eq(live.id()), anyInt());

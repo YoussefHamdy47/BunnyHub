@@ -84,42 +84,43 @@ class FreebieDmTest {
 
     @Test void aNewSubscriptionIsSavedOnlyAfterTheConsentDmIsAccepted() {
         var dms = service(100);
-        when(subscribers.reserve(eq("u"), any(), eq(100), eq(now))).thenReturn(FreebieDmSubscribers.Reserve.RESERVED);
-        when(subscribers.activate("u", now)).thenReturn(true);
+        when(subscribers.reserve(eq("u"), any(), eq(100), eq(now))).thenReturn(new FreebieDmSubscribers.Held(FreebieDmSubscribers.Reserve.RESERVED, "s"));
+        when(subscribers.activate("u", "s", now)).thenReturn(true);
         List<MessageCreateData> sent = new ArrayList<>();
-        assertEquals(FreebieDmService.Subscribed.SUBSCRIBED, dms.subscribe("u", EnumSet.of(FreebieSection.MAJOR_PC), m -> sent.add(m)));
+        assertEquals(FreebieDmService.Subscribed.SUBSCRIBED, DmTests.subscribe(dms, "u", EnumSet.of(FreebieSection.MAJOR_PC), m -> sent.add(m)));
         assertEquals(1, sent.size());
         assertTrue(sent.getFirst().getAllowedMentions().isEmpty());
         var order = inOrder(subscribers);
         order.verify(subscribers).reserve(eq("u"), any(), eq(100), eq(now));
-        order.verify(subscribers).activate("u", now);
+        order.verify(subscribers).activate("u", "s", now);
     }
 
     @Test void aRefusedConsentDmSavesNothingAndFreesTheSlot() {
         var dms = service(100);
-        when(subscribers.reserve(eq("u"), any(), anyInt(), any())).thenReturn(FreebieDmSubscribers.Reserve.RESERVED);
-        assertEquals(FreebieDmService.Subscribed.DM_REFUSED, dms.subscribe("u", EnumSet.of(FreebieSection.MOBILE), m -> false));
-        verify(subscribers).release("u");
-        verify(subscribers, never()).activate(any(), any());
-        assertThrows(IllegalStateException.class, () -> dms.subscribe("u", EnumSet.of(FreebieSection.MOBILE), m -> { throw new IllegalStateException(); }));
-        verify(subscribers, times(2)).release("u");
+        when(subscribers.reserve(eq("u"), any(), anyInt(), any())).thenReturn(new FreebieDmSubscribers.Held(FreebieDmSubscribers.Reserve.RESERVED, "s"));
+        assertEquals(FreebieDmService.Subscribed.DM_CLOSED, DmTests.subscribe(dms, "u", EnumSet.of(FreebieSection.MOBILE), m -> false));
+        verify(subscribers).release("u", "s");
+        verify(subscribers, never()).activate(any(), any(), any());
+        assertThrows(IllegalStateException.class, () -> DmTests.subscribe(dms, "u", EnumSet.of(FreebieSection.MOBILE), m -> { throw new IllegalStateException(); }));
+        verify(subscribers, times(2)).release("u", "s");
     }
 
     @Test void editingFullAndDisabledNeverSendAConsentDm() {
         var dms = service(100);
-        when(subscribers.reserve(eq("edit"), any(), anyInt(), any())).thenReturn(FreebieDmSubscribers.Reserve.EDITED);
-        when(subscribers.reserve(eq("full"), any(), anyInt(), any())).thenReturn(FreebieDmSubscribers.Reserve.FULL);
-        assertEquals(FreebieDmService.Subscribed.EDITED, dms.subscribe("edit", EnumSet.of(FreebieSection.CONSOLE), m -> fail("no DM")));
-        assertEquals(FreebieDmService.Subscribed.FULL, dms.subscribe("full", EnumSet.of(FreebieSection.CONSOLE), m -> fail("no DM")));
+        when(subscribers.find("edit", now)).thenReturn(Optional.of(DmTests.row("edit", FreebieSection.MOBILE)));
+        when(subscribers.edit(any(), any(), any())).thenReturn(true);
+        when(subscribers.reserve(eq("full"), any(), anyInt(), any())).thenReturn(new FreebieDmSubscribers.Held(FreebieDmSubscribers.Reserve.FULL, null));
+        assertEquals(FreebieDmService.Subscribed.EDITED, DmTests.subscribe(dms, "edit", EnumSet.of(FreebieSection.CONSOLE), m -> fail("no DM")));
+        assertEquals(FreebieDmService.Subscribed.FULL, DmTests.subscribe(dms, "full", EnumSet.of(FreebieSection.CONSOLE), m -> fail("no DM")));
         assertFalse(service(0).enabled());
     }
 
     @Test void unsubscribingRemovesOnlyThatUserAndEndsTheirQueuedDms() {
         var dms = service(100);
         when(subscribers.unsubscribe("me")).thenReturn(true);
-        assertTrue(dms.unsubscribe("me"));
+        assertEquals(new FreebieDmService.Off(true, 0), dms.turnOff("me"));
         verify(subscribers).unsubscribe("me");
-        verify(jobs).cancelForUser("me", FreebieDm.Cancel.UNSUBSCRIBED, now);
+        verify(jobs).stopForUser("me", now);
         verifyNoMoreInteractions(subscribers);
     }
 
@@ -155,13 +156,13 @@ class FreebieDmTest {
         assertEquals(List.of(FreebieDm.UNSUBSCRIBE_PREFIX), V2.buttons(subscribed.getComponents()).stream().map(Button::getCustomId).toList());
 
         var sections = EnumSet.of(FreebieSection.MAJOR_PC);
-        var ask = FreebieDm.confirmCard(user, sections, false).message();
+        var ask = FreebieDm.confirmCard(user, sections, false, "a".repeat(32)).message();
         assertTrue(V2.text(ask.getComponents()).contains("I send you one DM to check I can reach you"));
         var ids = V2.buttons(ask.getComponents()).stream().map(Button::getCustomId).toList();
-        assertEquals(List.of(FreebieDm.CONFIRM_PREFIX + ":yes:" + user + ":" + FreebieSection.encode(sections),
+        assertEquals(List.of(FreebieDm.CONFIRM_PREFIX + ":yes:" + user + ":" + FreebieSection.encode(sections) + ":" + "a".repeat(32),
                 FreebieDm.CONFIRM_PREFIX + ":no:" + user), ids);
         assertTrue(ids.stream().allMatch(id -> id.length() <= 100), "Discord custom ID limit");
-        var change = FreebieDm.confirmCard(user, sections, true).message();
+        var change = FreebieDm.confirmCard(user, sections, true, "a".repeat(32)).message();
         assertEquals("Save", V2.buttons(change.getComponents()).getFirst().getLabel());
         assertTrue(V2.text(change.getComponents()).contains("No DM is sent"));
     }

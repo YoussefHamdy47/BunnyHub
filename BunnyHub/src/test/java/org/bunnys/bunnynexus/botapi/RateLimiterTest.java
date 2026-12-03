@@ -25,7 +25,8 @@ class RateLimiterTest {
         assertLimit(RateLimiter.Limit.MEMBER_LOOKUP, 1, Duration.ofSeconds(1), 3);
         assertLimit(RateLimiter.Limit.SIGNED, 1200, Duration.ofMinutes(1), 300);
         assertLimit(RateLimiter.Limit.STATS, 6, Duration.ofMinutes(1), 3);
-        assertEquals(11, RateLimiter.Limit.values().length);
+        assertLimit(RateLimiter.Limit.TURN_OFF, 10, Duration.ofMinutes(1), 10);
+        assertEquals(12, RateLimiter.Limit.values().length);
     }
 
     private static void assertLimit(RateLimiter.Limit l, int amount, Duration per, int burst) {

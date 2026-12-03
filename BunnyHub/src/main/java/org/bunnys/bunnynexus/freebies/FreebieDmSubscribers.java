@@ -14,8 +14,8 @@ import static com.mongodb.client.model.Updates.*;
 
 /**
  * Users who asked for personal DM alerts ({@code FreebieDmSubscribers}): {@code _id} is the user ID, plus
- * {@code sections} (section codes), {@code state}, {@code slot}, timestamps and the daily counter. Nothing else
- * about the user is stored.
+ * {@code sections} (section codes), {@code state}, {@code slot}, timestamps, the daily counter and two random
+ * values ({@code sub}, {@code rev}). Nothing else about the user is stored.
  *
  * <p>The subscriber cap is enforced by slots: a new subscriber takes the lowest free {@code slot} below the cap,
  * and a unique index on {@code slot} lets at most one document hold each, so concurrent subscribes can never
@@ -27,7 +27,7 @@ public final class FreebieDmSubscribers {
     /** A consent DM that never got an answer (crash, timeout) frees its slot after this. */
     static final Duration PENDING_FOR = Duration.ofMinutes(10);
 
-    public enum Reserve { RESERVED, EDITED, FULL, DISABLED, BUSY }
+    enum Reserve { RESERVED, FULL, DISABLED, BUSY }
 
     private final MongoCollection<Document> rows;
 
@@ -40,46 +40,109 @@ public final class FreebieDmSubscribers {
     }
 
     /**
-     * An existing active subscriber has their sections replaced ({@code EDITED}); anyone else gets a slot held
-     * for the consent DM ({@code RESERVED}), unless every slot below {@code cap} is taken ({@code FULL}).
+     * One person's row. {@code sub} is random and belongs to this one subscription; {@code rev} is random and new with
+     * every change. Rows from before both have neither and go by their times.
      */
-    public Reserve reserve(String userId, Set<FreebieSection> sections, int cap, Instant now) {
-        if (cap <= 0) return Reserve.DISABLED;
-        List<String> codes = codes(sections);
-        if (rows.updateOne(and(eq("_id", userId), eq("state", "ACTIVE")),
-                combine(set("sections", codes), set("updatedAt", Date.from(now)))).getModifiedCount() == 1
-                || rows.countDocuments(and(eq("_id", userId), eq("state", "ACTIVE"))) == 1) return Reserve.EDITED;
+    record Row(String userId, boolean active, Set<FreebieSection> sections, String sub, String rev, Instant activatedAt, Instant updatedAt,
+               Instant pendingUntil, String dayKey, Integer dayCount) {
+        static Row of(Document d) {
+            return new Row(d.getString("_id"), "ACTIVE".equals(d.getString("state")), FreebieDmSubscribers.sections(d), d.getString("sub"),
+                    d.getString("rev"), at(d, "activatedAt"), at(d, "updatedAt"), at(d, "pendingUntil"), d.getString("dayKey"), d.getInteger("dayCount"));
+        }
+
+        private static Instant at(Document d, String field) { return d.getDate(field) == null ? null : d.getDate(field).toInstant(); }
+
+        /** Which subscription this is: never the same after turning off and on again. */
+        String identity() { return sub != null ? sub : "since:" + (activatedAt == null ? "" : activatedAt.toEpochMilli()); }
+
+        /** What the person is looking at: changes with every change and is never the same again. */
+        String version() {
+            String all = String.join("|", identity(), String.valueOf(rev), String.valueOf(active), String.valueOf(updatedAt), codes(sections).toString());
+            try {
+                return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(all.getBytes(java.nio.charset.StandardCharsets.UTF_8)), 0, 16);
+            } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        }
+
+        /** Today's count, as {@link #countToday} keeps it; nothing counted yet is 0. */
+        OptionalInt sentToday(Instant now) {
+            if (dayKey == null && dayCount == null) return OptionalInt.of(0);
+            if (dayKey == null || dayCount == null) return OptionalInt.empty();
+            return OptionalInt.of(dayKey.equals(FreebieDm.day(now)) ? dayCount : 0);
+        }
+
+        /** Whether a DM planned for subscription {@code planned} (before that was recorded: at {@code plannedAt}) is this one's. */
+        boolean planned(String planned, Instant plannedAt) {
+            if (planned != null) return planned.equals(identity());
+            return activatedAt == null || plannedAt == null || !plannedAt.isBefore(activatedAt);
+        }
+
+        private org.bson.conversions.Bson same() {
+            return and(eq("_id", userId), eq("state", active ? "ACTIVE" : "PENDING"), eq("sub", sub), eq("rev", rev),
+                    eq("updatedAt", updatedAt == null ? null : Date.from(updatedAt)),
+                    eq("activatedAt", activatedAt == null ? null : Date.from(activatedAt)));
+        }
+    }
+
+    /** @param sub the new subscription's own id; null unless {@code RESERVED} */
+    record Held(Reserve result, String sub) {}
+
+    /** A subscriber and which subscription of theirs is meant. */
+    record Follower(String userId, String sub) {}
+
+    /** The person's subscription or unfinished setup; a setup past its time counts as none. */
+    Optional<Row> find(String userId, Instant now) {
+        return Optional.ofNullable(rows.find(and(eq("_id", userId), or(eq("state", "ACTIVE"), gt("pendingUntil", Date.from(now))))).first()).map(Row::of);
+    }
+
+    /** No slot below {@code cap} is free. */
+    boolean full(int cap) { return rows.countDocuments(lt("slot", cap)) >= cap; }
+
+    /** Replaces the sections of exactly the subscription {@code seen} is; false when it changed or is gone. */
+    boolean edit(Row seen, Set<FreebieSection> sections, Instant now) {
+        return rows.updateOne(seen.same(), combine(set("sections", codes(sections)), set("updatedAt", Date.from(now)),
+                set("rev", FreebieDmGate.random()))).getMatchedCount() == 1;
+    }
+
+    /**
+     * Someone not subscribed gets a slot held for the consent DM ({@code RESERVED}), unless every slot below
+     * {@code cap} is taken ({@code FULL}). Never touches a subscription that is there ({@code BUSY}).
+     */
+    Held reserve(String userId, Set<FreebieSection> sections, int cap, Instant now) {
+        if (cap <= 0) return new Held(Reserve.DISABLED, null);
         // An abandoned consent attempt (crash, timeout) no longer holds its slot.
         rows.deleteOne(and(eq("_id", userId), eq("state", "PENDING"), lte("pendingUntil", Date.from(now))));
         for (int attempt = 0; attempt < 20; attempt++) {
-            if (rows.countDocuments(eq("_id", userId)) > 0) return Reserve.BUSY;
+            if (rows.countDocuments(eq("_id", userId)) > 0) return new Held(Reserve.BUSY, null);
             Set<Integer> taken = rows.distinct("slot", lt("slot", cap), Integer.class).into(new HashSet<>());
-            if (taken.size() >= cap) return Reserve.FULL;
+            if (taken.size() >= cap) return new Held(Reserve.FULL, null);
             int slot = 0;
             while (taken.contains(slot)) slot++;
+            String sub = FreebieDmGate.random();
             try {
                 rows.insertOne(new Document("_id", userId).append("schemaVersion", 1).append("state", "PENDING")
-                        .append("slot", slot).append("sections", codes).append("createdAt", Date.from(now))
-                        .append("updatedAt", Date.from(now)).append("pendingUntil", Date.from(now.plus(PENDING_FOR))));
-                return Reserve.RESERVED;
+                        .append("slot", slot).append("sections", codes(sections)).append("sub", sub).append("rev", FreebieDmGate.random())
+                        .append("createdAt", Date.from(now)).append("updatedAt", Date.from(now))
+                        .append("pendingUntil", Date.from(now.plus(PENDING_FOR))));
+                return new Held(Reserve.RESERVED, sub);
             } catch (MongoWriteException conflict) {
                 if (ErrorCategory.fromErrorCode(conflict.getCode()) != ErrorCategory.DUPLICATE_KEY) throw conflict;
                 // Either this user (another click) or someone else took that slot first; look again.
             }
         }
-        return Reserve.FULL;
+        return new Held(Reserve.FULL, null);
     }
 
     /** The consent DM was accepted: the subscription becomes real. */
-    public boolean activate(String userId, Instant now) {
-        return rows.updateOne(and(eq("_id", userId), eq("state", "PENDING")),
+    boolean activate(String userId, String sub, Instant now) {
+        return rows.updateOne(and(eq("_id", userId), eq("state", "PENDING"), eq("sub", sub)),
                 combine(set("state", "ACTIVE"), set("activatedAt", Date.from(now)), set("updatedAt", Date.from(now)),
-                        unset("pendingUntil"))).getModifiedCount() == 1;
+                        set("rev", FreebieDmGate.random()), unset("pendingUntil"))).getModifiedCount() == 1;
     }
 
     /** The consent DM failed: free the slot again. */
-    public boolean release(String userId) {
-        return rows.deleteOne(and(eq("_id", userId), eq("state", "PENDING"))).getDeletedCount() == 1;
+    boolean release(String userId, String sub) {
+        return rows.deleteOne(and(eq("_id", userId), eq("state", "PENDING"), eq("sub", sub))).getDeletedCount() == 1;
     }
 
     /** Consent attempts that never finished (crash between reserve and answer) free their slots. */
@@ -97,17 +160,30 @@ public final class FreebieDmSubscribers {
         return d == null ? Optional.empty() : Optional.of(sections(d));
     }
 
-    /** Active subscribers following {@code section}, as user IDs. */
-    List<String> following(FreebieSection section) {
-        return rows.find(and(eq("state", "ACTIVE"), eq("sections", String.valueOf(section.code()))))
-                .projection(Projections.include("_id")).sort(Sorts.ascending("_id"))
-                .map(d -> d.getString("_id")).into(new ArrayList<>());
+    /** The subscription a DM was planned for, if it is still that one; not a later one of the same person. */
+    Optional<Row> planned(FreebieDmJobs.Job job) {
+        return Optional.ofNullable(rows.find(and(eq("_id", job.userId()), eq("state", "ACTIVE"))).first()).map(Row::of)
+                .filter(row -> row.planned(job.sub(), job.createdAt()));
     }
 
-    /** Those of {@code userIds} who are subscribed now. */
-    Set<String> active(Collection<String> userIds) {
-        return rows.find(and(in("_id", userIds), eq("state", "ACTIVE"))).projection(Projections.include("_id"))
-                .map(d -> d.getString("_id")).into(new HashSet<>());
+    /** Discord will never deliver to this person: removes exactly this subscription. */
+    boolean drop(Row row) {
+        return rows.deleteOne(and(eq("_id", row.userId()), eq("sub", row.sub()),
+                eq("activatedAt", row.activatedAt() == null ? null : Date.from(row.activatedAt())))).getDeletedCount() == 1;
+    }
+
+    /** Active subscribers following {@code section}. */
+    List<Follower> following(FreebieSection section) {
+        return rows.find(and(eq("state", "ACTIVE"), eq("sections", String.valueOf(section.code()))))
+                .sort(Sorts.ascending("_id")).map(d -> { Row r = Row.of(d); return new Follower(r.userId(), r.identity()); }).into(new ArrayList<>());
+    }
+
+    /** Those of {@code followers} whose same subscription is still there. */
+    Set<Follower> active(Collection<Follower> followers) {
+        Set<Follower> wanted = new HashSet<>(followers);
+        return rows.find(and(in("_id", followers.stream().map(Follower::userId).toList()), eq("state", "ACTIVE")))
+                .map(d -> { Row r = Row.of(d); return new Follower(r.userId(), r.identity()); }).into(new ArrayList<>())
+                .stream().filter(wanted::contains).collect(java.util.stream.Collectors.toSet());
     }
 
     long active() { return rows.countDocuments(eq("state", "ACTIVE")); }

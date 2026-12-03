@@ -24,9 +24,11 @@ final class FreebieDmJobs {
     static final String COLLECTION = "FreebieDmJobs";
     static final List<String> OPEN = List.of("PENDING", "SENDING"), FINAL = List.of("SENT", "SKIPPED", "FAILED", "CANCELLED");
     private static final int INSERT_BATCH = 500;
+    /** {@link FreebieDmWorker#TIMEOUT} is the last moment an attempt may start; the rest is for it to end. */
+    static final Duration LEAVES_WITHIN = FreebieDmWorker.TIMEOUT.plusSeconds(15);
 
     record Job(String id, String offerId, String userId, int attempts, boolean verifyFirst, boolean counted,
-               String channelId, String token) {}
+               String channelId, String token, String sub, Instant createdAt) {}
     record Stats(long pending, long failed, long skipped, Instant oldest) {}
     record Totals(long sent, long skipped, long failed, long cancelled, long open) {}
 
@@ -47,12 +49,12 @@ final class FreebieDmJobs {
     }
 
     /** One job per subscriber for this offer; returns how many were new. Safe to run concurrently and repeatedly. */
-    int plan(String offerId, List<String> userIds, Instant now) {
+    int plan(String offerId, List<FreebieDmSubscribers.Follower> followers, Instant now) {
         int planned = 0;
         List<Document> batch = new ArrayList<>();
-        for (String user : userIds) {
-            batch.add(new Document("_id", FreebieDm.jobId(offerId, user)).append("schemaVersion", 1).append("offerId", offerId)
-                    .append("userId", user).append("state", "PENDING").append("attempts", 0).append("verifyFirst", false)
+        for (var follower : followers) {
+            batch.add(new Document("_id", FreebieDm.jobId(offerId, follower.userId())).append("schemaVersion", 1).append("offerId", offerId)
+                    .append("userId", follower.userId()).append("sub", follower.sub()).append("state", "PENDING").append("attempts", 0).append("verifyFirst", false)
                     .append("nextAttemptAt", Date.from(now)).append("createdAt", Date.from(now)));
             if (batch.size() == INSERT_BATCH) { planned += insert(batch); batch.clear(); }
         }
@@ -63,11 +65,13 @@ final class FreebieDmJobs {
      * Drops this offer's jobs of people who unsubscribed (or deleted their data) while it was being planned. The
      * subscription always goes before the jobs, so whichever of the two ran last leaves nothing behind.
      */
-    long dropUnsubscribed(String offerId, List<String> userIds, FreebieDmSubscribers subscribers) {
-        if (userIds.isEmpty()) return 0;
-        Set<String> gone = new HashSet<>(userIds);
-        gone.removeAll(subscribers.active(userIds));
-        return gone.isEmpty() ? 0 : jobs.deleteMany(and(eq("offerId", offerId), in("userId", gone))).getDeletedCount();
+    long dropUnsubscribed(String offerId, List<FreebieDmSubscribers.Follower> followers, FreebieDmSubscribers subscribers) {
+        if (followers.isEmpty()) return 0;
+        var gone = new HashSet<>(followers);
+        gone.removeAll(subscribers.active(followers));
+        return gone.isEmpty() ? 0 : jobs.deleteMany(and(eq("offerId", offerId), eq("state", "PENDING"),
+                in("userId", gone.stream().map(FreebieDmSubscribers.Follower::userId).toList()),
+                in("sub", gone.stream().map(FreebieDmSubscribers.Follower::sub).toList()))).getDeletedCount();
     }
 
     private int insert(List<Document> batch) {
@@ -91,6 +95,30 @@ final class FreebieDmJobs {
         return jobs.updateMany(and(eq("userId", userId), eq("state", "PENDING")), cancel(reason, now)).getModifiedCount();
     }
 
+    private static Bson notSubmitted(String userId) {
+        return and(eq("userId", userId), eq("state", "SENDING"), exists("submittedAt", false));
+    }
+
+    /**
+     * Turn Off: queued DMs end, and so do those another worker (or process) is preparing; it finds its lease gone before
+     * it asks Discord. A DM already submitted keeps its row until its answer is known.
+     */
+    void stopForUser(String userId, Instant now) {
+        jobs.updateMany(or(and(eq("userId", userId), eq("state", "PENDING")), notSubmitted(userId)),
+                combine(cancel(FreebieDm.Cancel.UNSUBSCRIBED, now), unset("leaseToken"), unset("leaseUntil")));
+    }
+
+    /** The sections changed: DMs being prepared are looked at again from the start. */
+    void recheckForUser(String userId, Instant now) {
+        jobs.updateMany(notSubmitted(userId), combine(set("state", "PENDING"), set("nextAttemptAt", Date.from(now)),
+                unset("leaseToken"), unset("leaseUntil")));
+    }
+
+    /** DMs submitted to Discord whose answer isn't recorded; older ones have passed their deadline and can't leave any more. */
+    long leaving(String userId, Instant now) {
+        return jobs.countDocuments(and(eq("userId", userId), eq("state", "SENDING"), gt("submittedAt", Date.from(now.minus(LEAVES_WITHIN)))));
+    }
+
     private static Bson cancel(FreebieDm.Cancel reason, Instant now) {
         return combine(set("state", "CANCELLED"), set("cancelReason", reason.name()), set("finishedAt", Date.from(now)));
     }
@@ -108,11 +136,12 @@ final class FreebieDmJobs {
         String token = UUID.randomUUID().toString();
         var d = jobs.findOneAndUpdate(and(eq("state", "PENDING"), lte("nextAttemptAt", Date.from(now))),
                 combine(set("state", "SENDING"), set("leaseToken", token), set("leaseUntil", Date.from(now.plus(lease))),
-                        inc("attempts", 1), set("lastAttemptAt", Date.from(now))),
+                        inc("attempts", 1), set("lastAttemptAt", Date.from(now)), unset("submittedAt")),
                 new FindOneAndUpdateOptions().sort(Sorts.ascending("nextAttemptAt", "_id")).returnDocument(ReturnDocument.AFTER));
         if (d == null) return Optional.empty();
         return Optional.of(new Job(d.getString("_id"), d.getString("offerId"), d.getString("userId"), d.getInteger("attempts", 1),
-                d.getBoolean("verifyFirst", false), d.getBoolean("counted", false), d.getString("channelId"), token));
+                d.getBoolean("verifyFirst", false), d.getBoolean("counted", false), d.getString("channelId"), token,
+                d.getString("sub"), d.getDate("createdAt") == null ? null : d.getDate("createdAt").toInstant()));
     }
 
     static Bson owned(Job job, Instant now) {
@@ -153,6 +182,11 @@ final class FreebieDmJobs {
     boolean retry(Job job, Instant next, boolean verifyFirst, String detail, Instant now) {
         return finish(job, now, set("state", "PENDING"), set("nextAttemptAt", Date.from(next)), set("verifyFirst", verifyFirst),
                 set("failureDetail", truncate(detail)));
+    }
+
+    /** Sending is paused: not an attempt, and looked at again later. */
+    boolean held(Job job, Instant next, Instant now) {
+        return finish(job, now, set("state", "PENDING"), set("nextAttemptAt", Date.from(next)), inc("attempts", -1));
     }
 
     boolean failed(Job job, String detail, Instant now) {

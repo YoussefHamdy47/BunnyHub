@@ -193,6 +193,32 @@ public class WebSessions {
         return store(() -> sessions.deleteMany(Filters.eq("userId", userId))).getDeletedCount();
     }
 
+    /** One login, as its owner sees it: no id, token or hash, and no device (none is stored). */
+    public record Login(Instant loggedInAt, Instant lastSeen, boolean current) {}
+
+    public static final int LOGINS_SHOWN = 20;
+
+    /** The user's logins that still work, newest first, at most {@link #LOGINS_SHOWN}; the caller's own is always among them. */
+    public List<Login> logins(String userId, String currentHash) {
+        var mine = Filters.and(Filters.eq("userId", userId), Filters.gt("expiresAt", Date.from(clock.instant())));
+        var fields = Projections.include("createdAt", "seenAt", "authAt");
+        return store(() -> {
+            List<Document> rows = sessions.find(mine).projection(fields).sort(com.mongodb.client.model.Sorts.descending("createdAt"))
+                    .limit(LOGINS_SHOWN).into(new ArrayList<>());
+            if (rows.stream().noneMatch(d -> d.getString("_id").equals(currentHash))) {
+                Document own = sessions.find(Filters.and(mine, Filters.eq("_id", currentHash))).projection(fields).first();
+                if (own != null) {
+                    if (rows.size() == LOGINS_SHOWN) rows.removeLast();
+                    rows.add(own);
+                }
+            }
+            return rows.stream().map(d -> {
+                Date at = d.getDate("authAt") == null ? d.getDate("createdAt") : d.getDate("authAt");
+                return new Login(at.toInstant(), d.getDate("seenAt").toInstant(), d.getString("_id").equals(currentHash));
+            }).sorted(Comparator.comparing(Login::loggedInAt).reversed()).toList();
+        });
+    }
+
     /** How many sessions the user has (the data page, section 12.2). */
     public long count(String userId) { return store(() -> sessions.countDocuments(Filters.eq("userId", userId))); }
 

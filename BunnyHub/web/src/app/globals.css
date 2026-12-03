@@ -122,6 +122,10 @@
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 8rem;
   }
+  /* The save bar at the bottom covers what is under it. */
+  html[data-unsaved] {
+    scroll-padding-bottom: min(11rem, 30vh);
+  }
   body {
     background-color: var(--background);
     color: var(--foreground);
@@ -182,6 +186,12 @@
     --cap-hover: var(--primary-hover);
     --edge: var(--primary-edge);
   }
+  /* Waits for something to be chosen first; readable, unlike other disabled keys. */
+  .key-wait {
+    --cap: var(--surface-2);
+    --cap-hover: var(--surface-2);
+    --edge: var(--border-strong);
+  }
   .key-danger {
     --cap: var(--danger);
     --cap-hover: var(--danger-hover);
@@ -233,6 +243,12 @@
   }
   .key[aria-busy="true"] {
     cursor: progress;
+  }
+  .key[aria-disabled="true"] {
+    cursor: default;
+  }
+  .key[aria-disabled="true"]:not([aria-busy="true"]) {
+    opacity: 0.55;
   }
   .key:disabled {
     opacity: 0.55;

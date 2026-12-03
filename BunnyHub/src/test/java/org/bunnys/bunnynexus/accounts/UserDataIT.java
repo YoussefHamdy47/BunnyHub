@@ -108,7 +108,7 @@ class UserDataIT {
         List<String> others = holding(OTHER);
         long third = holding(THIRD).size();
         var done = data(db).delete(ME);
-        assertEquals(new UserData.Deleted(true, true, 2, true, 1, 2, done.renamed()), done);
+        assertEquals(new UserData.Deleted(true, true, 2, true, 1, 2, done.renamed(), 0), done);
         assertEquals(UserData.MENTIONS.size(), done.renamed());
         assertEquals(List.of(), holding(ME), "no record anywhere names the person");
         assertEquals(others, holding(OTHER), "other people's records are exactly the same");
@@ -130,7 +130,7 @@ class UserDataIT {
 
     @Test void deletingAgainIsHarmless() {
         data(db).delete(ME);
-        assertEquals(new UserData.Deleted(false, false, 0, false, 0, 0, 0), data(db).delete(ME));
+        assertEquals(new UserData.Deleted(false, false, 0, false, 0, 0, 0, 0), data(db).delete(ME));
     }
 
     @Test void aPartialFailureIsNeverReportedAsDoneAndKeepsTheLoginForARetry() {

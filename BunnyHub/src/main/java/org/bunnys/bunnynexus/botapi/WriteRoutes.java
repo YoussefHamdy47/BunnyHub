@@ -9,7 +9,7 @@ import org.bunnys.bunnynexus.freebies.FreebieSection;
 import org.bunnys.bunnynexus.freebies.FreebieStore;
 import org.bunnys.bunnynexus.freebies.FreebieSubscriptions;
 import org.bunnys.bunnynexus.settings.PersonalSettings;
-import org.bunnys.bunnynexus.settings.SettingResult;
+import org.bunnys.bunnynexus.settings.DmSettings;
 import org.bunnys.bunnynexus.settings.SettingsForms;
 import org.bunnys.bunnynexus.settings.WebSettings;
 import org.bunnys.utils.BunnyLog;
@@ -58,7 +58,7 @@ final class WriteRoutes {
     record PingBody(String v, String launcher, String roleId) {}
     record DealsBody(String v, String channelId, String style, String roleId, List<String> pingStores, Integer pingEveryHours) {}
     record SetupBody(String v, Boolean reuseExisting) {}
-    record AlertsBody(List<String> sections) {}
+    record AlertsBody(String v, List<String> sections) {}
     record StatsRow(String hour, String path, Long views, Map<String, Long> refs, Long clicks) {}
     record StatsBody(List<StatsRow> rows) {}
 
@@ -70,10 +70,22 @@ final class WriteRoutes {
     record PartialDto(String error, String message, AccountRoutes.GuildDto guild) {}
     record AlertsWriteDto(String message, AccountRoutes.AlertsDto alerts) {}
     record MessageDto(String message) {}
+    record AlertsConflictDto(String error, String message, AccountRoutes.AlertsDto alerts) {}
+    /**
+     * @param alerts       null when they couldn't be read back
+     * @param stillSending messages that had already left for Discord and may still arrive; DMs are off either way
+     */
+    record AlertsOffDto(String message, AccountRoutes.AlertsDto alerts, int stillSending) {}
+    record LoginDto(String loggedInAt, String lastSeen, boolean current) {}
+    /** @param dmAlerts null while free-game alerts are starting */
     record DataDto(AccountRoutes.UserDto user, AccountRoutes.AlertsDto dmAlerts, boolean studyTimer, long pastSemesters, boolean promoPrefs,
-                   long sessions, String kept) {}
-    /** @param renamed records of servers that now say "Deleted user" */
-    record DeletedDto(boolean dmAlerts, boolean studyTimer, long pastSemesters, boolean promoPrefs, long sessions, long dmMessages, long renamed) {}
+                   long sessions, List<LoginDto> logins, String kept) {}
+    /**
+     * @param renamed      records of servers that now say "Deleted user"
+     * @param stillSending DMs that had already left for Discord and may still arrive
+     */
+    record DeletedDto(boolean dmAlerts, boolean studyTimer, long pastSemesters, boolean promoPrefs, long sessions, long dmMessages, long renamed,
+                      int stillSending) {}
 
     /** A body that broke a rule of its shape; {@code message} names the field. */
     static final class Invalid extends Exception {
@@ -114,6 +126,8 @@ final class WriteRoutes {
         router.change("POST", guild + "/deals-board/auto-setup", write, LONG_BUDGET, this::dealsAutoSetup);
         router.change("POST", guild + "/setup-everything", write, LONG_BUDGET, this::setUpEverything);
         router.change("PUT", "/internal/v1/me/alerts", write, LONG_BUDGET, this::setAlerts);
+        // Off works during maintenance, and neither saves nor test DMs can use up its allowance.
+        router.alwaysChange("DELETE", "/internal/v1/me/alerts", RateLimiter.Limit.TURN_OFF, WRITE_BUDGET, this::turnOffAlerts);
         router.change("POST", "/internal/v1/me/alerts/test", write, LONG_BUDGET, this::testDm);
         router.session("GET", "/internal/v1/me/data", Router.Kind.SESSION, RateLimiter.Limit.USER_READ, WRITE_BUDGET, this::myData);
         router.session("GET", "/internal/v1/me/export", Router.Kind.SESSION, RateLimiter.Limit.USER_READ, LONG_BUDGET, this::export);
@@ -324,25 +338,57 @@ final class WriteRoutes {
     // ---- your own things ----
 
     ApiResponse setAlerts(ApiRequest request) {
+        String v;
         Set<FreebieSection> sections;
         try {
-            sections = distinct("sections", body(request, AlertsBody.class).sections(), id -> Optional.ofNullable(SECTIONS.get(id)), SECTIONS.size());
+            AlertsBody b = body(request, AlertsBody.class);
+            v = version(b.v());
+            sections = distinct("sections", b.sections(), id -> Optional.ofNullable(SECTIONS.get(id)), SECTIONS.size());
+            // Nothing chosen never means off: that is DELETE, and only DELETE.
+            if (sections.isEmpty()) throw new Invalid("Bad value: sections needs at least one value");
         } catch (Invalid e) {
             return ApiErrors.badRequest(e.getMessage());
         }
         String userId = request.sessionUser().userId();
-        Optional<SettingResult> result;
+        Optional<DmSettings.Answer> result;
         try {
-            result = own(request, () -> personal.setAlerts(userId, sections));
+            result = own(request, () -> personal.setAlerts(userId, v, sections));
         } catch (UserLane.Busy busy) {
             return ApiErrors.busy(OWN_BUSY);
         } catch (LoggedOut gone) {
             return ApiErrors.noSession();
         }
-        if (result.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
-        if (result.get() instanceof SettingResult.Refused refused) return ApiErrors.refused(plain(refused.reason()));
+        if (result.isEmpty()) return starting();
+        if (result.get().outcome() != DmSettings.Outcome.DONE) return notDone(userId, result.get(), ALERTS_CONFLICT);
         var status = personal.status(userId);
-        return ok(new AlertsWriteDto(plain(result.get().text()), alerts(status.orElse(null))));
+        // Saved, and what it is now couldn't be read: the page reads it again.
+        if (status.isEmpty()) return ApiErrors.stillSaving();
+        return ok(new AlertsWriteDto(plain(result.get().text()), AccountRoutes.alerts(status.get())));
+    }
+
+    static final String ALERTS_CONFLICT = "Your DMs changed since you opened this page. Here they are now.";
+
+    private static ApiResponse starting() { return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds."); }
+
+    private ApiResponse notDone(String userId, DmSettings.Answer answer, String conflict) {
+        if (answer.outcome() != DmSettings.Outcome.CONFLICT) return ApiErrors.refused(answer.outcome().reason(), plain(answer.text()));
+        var status = personal.status(userId);
+        return status.isEmpty() ? starting() : ApiResponse.json(409, Json.bytes(new AlertsConflictDto("conflict", conflict, AccountRoutes.alerts(status.get()))));
+    }
+
+    /** Not in the person's lane: it must not wait behind a save or a test DM it is there to stop. It writes no id anywhere. */
+    ApiResponse turnOffAlerts(ApiRequest request) {
+        if (request.body().length > 0) return ApiErrors.badRequest("This request takes no body.");
+        var bad = request.unexpectedQuery(Set.of());
+        if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
+        String userId = request.sessionUser().userId();
+        var off = personal.turnOff(userId);
+        if (off.isEmpty()) return starting();
+        // Off is saved; not being able to read it back doesn't make it a failure.
+        AccountRoutes.AlertsDto now = null;
+        try { now = personal.status(userId).map(AccountRoutes::alerts).orElse(null); }
+        catch (RuntimeException unread) { BunnyLog.warning("[BotApi] DMs turned off; not read back | " + FailureDiagnostics.describe(unread)); }
+        return ok(new AlertsOffDto(plain(off.get().text()), now, off.get().stillSending()));
     }
 
     ApiResponse testDm(ApiRequest request) {
@@ -350,21 +396,23 @@ final class WriteRoutes {
         var bad = request.unexpectedQuery(Set.of());
         if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
         String userId = request.sessionUser().userId();
+        // Before the wait for their turn: a Turn Off meanwhile stops it.
+        String round = personal.round(userId);
         RateLimiter.Decision allowed = limiter.take(RateLimiter.Limit.TEST_DM, userId);
         if (!allowed.allowed()) {
             Pipeline.strike(limiter, userId);
             return ApiErrors.limited(allowed.retryAfter());
         }
-        Optional<SettingResult> result;
+        Optional<DmSettings.Answer> result;
         try {
-            result = own(request, () -> personal.testDm(userId));
+            result = own(request, () -> personal.testDm(userId, round));
         } catch (UserLane.Busy busy) {
             return ApiErrors.busy(OWN_BUSY);
         } catch (LoggedOut gone) {
             return ApiErrors.noSession();
         }
-        if (result.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
-        if (result.get() instanceof SettingResult.Refused refused) return ApiErrors.refused(refused.reason());
+        if (result.isEmpty()) return starting();
+        if (result.get().outcome() != DmSettings.Outcome.DONE) return notDone(userId, result.get(), result.get().text());
         return ok(new MessageDto(result.get().text()));
     }
 
@@ -372,10 +420,11 @@ final class WriteRoutes {
         var bad = request.unexpectedQuery(Set.of());
         if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
         var user = request.sessionUser();
-        var v = data.view(user.userId());
+        var v = data.view(user.userId(), user.hash());
         var status = personal.status(user.userId());
-        return ok(new DataDto(AccountRoutes.user(user), alerts(status.map(s -> new org.bunnys.bunnynexus.settings.DmSettings.Status(s.enabled(), v.dmAlerts()))
-                .orElse(null)), v.timerAccount(), v.pastSemesters(), v.promoPrefs(), v.sessions(), UserData.KEPT));
+        return ok(new DataDto(AccountRoutes.user(user), status.map(AccountRoutes::alerts).orElse(null), v.timerAccount(), v.pastSemesters(),
+                v.promoPrefs(), v.sessions(), v.logins().stream().map(l -> new LoginDto(AccountRoutes.time(l.loggedInAt()),
+                        AccountRoutes.time(l.lastSeen()), l.current())).toList(), UserData.KEPT));
     }
 
     ApiResponse deleteMyData(ApiRequest request) {
@@ -386,7 +435,7 @@ final class WriteRoutes {
         String userId = request.sessionUser().userId();
         try {
             var d = lane.last(userId, () -> data.delete(userId));
-            return ok(new DeletedDto(d.dmAlerts(), d.timerAccount(), d.pastSemesters(), d.promoPrefs(), d.sessions(), d.dmMessages(), d.renamed()));
+            return ok(new DeletedDto(d.dmAlerts(), d.timerAccount(), d.pastSemesters(), d.promoPrefs(), d.sessions(), d.dmMessages(), d.renamed(), d.stillSending()));
         } catch (UserData.Incomplete | UserLane.Busy notDone) {
             BunnyLog.warning("[BotApi] Deleting someone's data did not finish | " + FailureDiagnostics.describe(notDone));
             return ApiErrors.busy(NOT_ALL_DELETED);
@@ -417,13 +466,6 @@ final class WriteRoutes {
         if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
         var user = request.sessionUser();
         return ok(data.export(user.userId(), user.name()));
-    }
-
-    static AccountRoutes.AlertsDto alerts(org.bunnys.bunnynexus.settings.DmSettings.Status status) {
-        if (status == null) return new AccountRoutes.AlertsDto(false, false, List.of());
-        var sections = status.sections();
-        return new AccountRoutes.AlertsDto(status.enabled(), sections.isPresent(),
-                sections.map(set -> Arrays.stream(FreebieSection.values()).filter(set::contains).map(PublicReads::section).toList()).orElse(List.of()));
     }
 
     /** The DM replies' Discord markup removed (bold, and command links as plain {@code /free-games dms}). */

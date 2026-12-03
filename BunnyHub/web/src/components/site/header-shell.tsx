@@ -195,10 +195,13 @@ export function HeaderShell(p: HeaderProps) {
   );
 }
 
+/** The person's picture, or their initial when there is none or it couldn't be loaded. */
 function Avatar({ user, className }: { user: HeaderUser; className?: string }) {
+  const shown = isDiscordImage(user.avatar);
   return (
-    <span className={cn("grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-2 font-cond text-lg font-bold", className)}>
-      {isDiscordImage(user.avatar) ? <Img src={user.avatar} alt="" width={40} height={40} className="size-full" /> : user.name.slice(0, 1).toUpperCase()}
+    <span className={cn("relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-2 font-cond text-lg font-bold", className)}>
+      {shown && <Img src={user.avatar!} alt="" width={40} height={40} className="size-full" />}
+      <span className={shown ? "icon-failed" : undefined} aria-hidden>{(Array.from(user.name.trim())[0] ?? "?").toUpperCase()}</span>
     </span>
   );
 }

@@ -1,7 +1,7 @@
 {
-  "version" : 4,
-  "frozen" : "2026-12-02",
-  "rule" : "Every fixture below is part of contract v4. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
+  "version" : 5,
+  "frozen" : "2026-12-03",
+  "rule" : "Every fixture below is part of contract v5. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
   "changes" : [ {
     "version" : 1,
     "date" : "2026-12-01",
@@ -18,9 +18,15 @@
     "version" : 4,
     "date" : "2026-12-02",
     "note" : "GET /me/export: everything stored about the logged-in person, theirs only. DELETE /me/data: dmMessages and renamed added, 503 unavailable when not everything could be deleted. GET /me/data: new kept text. In a server's history a deleted person has the id and name Deleted user."
+  }, {
+    "version" : 5,
+    "date" : "2026-12-03",
+    "note" : "Your own DM alerts. GET /me/alerts: subscribed is replaced by state (off, pending or on), and v, full, perDay, sentToday and pendingUntil are added. PUT /me/alerts needs v and at least one section (an empty list is a 400 and never unsubscribes); a stale v is a 409 with the alerts now. New DELETE /me/alerts: off, repeatable, works while writes are off, with its own allowance; stillSending counts messages that had already left. A refusal of PUT and of the test has reason: full, disabled, pending, dm_closed, no_shared_server or dm_unknown. GET /me/data: dmAlerts as GET /me/alerts (null while alerts start) and logins. DELETE /me/data: stillSending."
   } ],
   "fixtures" : {
     "auth-exchange.json" : "1d6b8eb3d1525956f28c74180054e511ebdf6b0ac34279e5ea3d4fe012eb4a69",
+    "error-alerts-conflict.json" : "96f39a044c42d4e993a140d444d92e7617dc2f4c7f7d604b7d9949cf0792273e",
+    "error-alerts-refused.json" : "12bea659b76cf708611cde1665ed074c351d91e3f2e61e42edf63b92a6320f5e",
     "error-bad-details-id.json" : "cca26aaa9984b3f70dfd3ae3aeb68ca1d7bf59f1644a63f53fdfc3f36c64b8f4",
     "error-bad-request.json" : "43dd8a0537584c0e4d8e6d7cb214f19f49c7d3f0a2c0f0eee6a1f0e3f5615d51",
     "error-conflict.json" : "723b504afd39de053fd45f839ed9564b37c2f3574c9e82527a440eab9cdb42c3",
@@ -37,11 +43,14 @@
     "guild.json" : "35cb7d8f775bba2d3222d0420f5bf872dd3a9597096817381ef95c4b8e5b5b48",
     "guilds.json" : "770fc89dffed5b397cd13b4519c41e90f23833049e39a5f1b75d9c5366c14469",
     "health.json" : "774851009ebbb2bf0d33005226cd26f8f37d8313eee40dfeff9568a353acf77c",
+    "me-alerts-off.json" : "d3a40948a84c2cf38fff727658746596b82d23331d6d3c77f4ec4040f9afdae0",
+    "me-alerts-pending.json" : "b7d51ecfaeae5b3a0ec0e33ac6b7d7a74a2f51fafa5c267b5acd888acb37df69",
     "me-alerts-test.json" : "d97c96455a2ebdccbca46cd199813ed445fbab1909060f409b4bfe0582ca4701",
-    "me-alerts-write.json" : "ae12f8cdd681f494c6d130b0fa706eab8a8d3e87f147246fdd32ce396fc6e17f",
-    "me-alerts.json" : "d465eab93c36140f783905446746a12d74558f9da7cc84ab02a10d45eb7186fd",
-    "me-data-deleted.json" : "12e0d0af460dadbe64472c4b7ba63201f8c2c9294cdb35520d1c03fb6cc59761",
-    "me-data.json" : "1f78a8491475f32d56d9e480878dabb6e422e1bb98843ae29b1d6fe0a20ee0bf",
+    "me-alerts-turned-off.json" : "19dda598fa338460242890d52510bfdb7663d434eff3bdd30c18bbbaabc1a5c6",
+    "me-alerts-write.json" : "6055160a41cd18ebaab3d699b4cf45f3552f56c964c4a9474454266b6e1b9b1e",
+    "me-alerts.json" : "a3ac56e44c688f16959ad525cc959517af121a45ae80e1a268671e2cd478929f",
+    "me-data-deleted.json" : "f6ec76e34f6b5b7be867f6447eed46329dec67d670b9616a8618d9a5fec5e5fb",
+    "me-data.json" : "a4fe52dd7021ec4d1568bdb3ae8642994611696fc2d915a217decf5124b84fc7",
     "me-export.json" : "8dde0d0bce1bf6519d6c2adc9dc9e2275e727727bbe6690a12a952df980b21b1",
     "media-hosts.json" : "5a5d294c515f4092cfb76e0af704ba78ed5424a9fb97c1d9756d4d18277a464e",
     "public-commands.json" : "7ac29264dccf2e1e6bae4a3c2b7eaa32ddc8d924296479ea99006d45acea08a3",

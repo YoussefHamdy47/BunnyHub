@@ -97,11 +97,23 @@ class AccountRoutesTest {
         @Override public Optional<GuildSettingsView.Snapshot> settings(String guildId, String userId) { return guildId.equals(OWNED) ? Optional.of(snapshot()) : Optional.empty(); }
     }
 
+    static org.bunnys.bunnynexus.freebies.FreebieDmService.Status on(FreebieSection... sections) {
+        return new org.bunnys.bunnynexus.freebies.FreebieDmService.Status(true, org.bunnys.bunnynexus.freebies.FreebieDmService.State.ON,
+                new HashSet<>(List.of(sections)), "a".repeat(32), false, OptionalInt.of(2), Optional.empty());
+    }
+    static org.bunnys.bunnynexus.freebies.FreebieDmService.Status off() {
+        return new org.bunnys.bunnynexus.freebies.FreebieDmService.Status(true, org.bunnys.bunnynexus.freebies.FreebieDmService.State.OFF,
+                Set.of(), "b".repeat(32), false, OptionalInt.empty(), Optional.empty());
+    }
+    static org.bunnys.bunnynexus.freebies.FreebieDmService.Status pending(Instant until) {
+        return new org.bunnys.bunnynexus.freebies.FreebieDmService.Status(true, org.bunnys.bunnynexus.freebies.FreebieDmService.State.PENDING,
+                Set.of(FreebieSection.CONSOLE), "c".repeat(32), false, OptionalInt.empty(), Optional.of(until));
+    }
+
     Pipeline pipeline() {
         Router router = BotApi.routes(FakePublicData.standard(), List.of(), () -> new Health.Status(true, true));
         new AccountRoutes(logins, sessions, discord, new GuildAccess(discord, clock),
-                user -> Optional.of(new DmSettings.Status(true, user.equals(USER) ? Optional.of(EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.MOBILE))
-                        : Optional.empty())), guildId -> changes).register(router);
+                user -> Optional.of(user.equals(USER) ? on(FreebieSection.MAJOR_PC, FreebieSection.MOBILE) : off()), guildId -> changes).register(router);
         var p = new Pipeline(router, new Signatures(TestRequests.KEYS, clock, clock.instant().minusSeconds(60)), new RateLimiter(clock), o -> {},
                 Pipeline.MAX_IN_FLIGHT, Pipeline.READ_BUDGET, false, clock,
                 token -> { lookups.incrementAndGet(); return sessions.find(token); }, claimedNonces::add);
@@ -114,6 +126,8 @@ class AccountRoutesTest {
     ApiResponse get(Pipeline p, String target, String token) {
         return p.handle(TestRequests.signed(clock).target(target).session(token).build());
     }
+
+    static ApiResponse ok(Object dto) { return ApiResponse.json(200, Json.bytes(dto)); }
 
     static JsonNode json(ApiResponse r) throws IOException { return new ObjectMapper().readTree(r.bodyText()); }
 
@@ -226,9 +240,9 @@ class AccountRoutesTest {
 
     @Test void myAlerts() throws IOException {
         JsonNode body = json(get(pipeline(), "/internal/v1/me/alerts", TOKEN));
-        assertEquals(Set.of("enabled", "subscribed", "sections"), keys(body));
+        assertEquals(Set.of("v", "enabled", "state", "sections", "full", "perDay", "sentToday", "pendingUntil"), keys(body));
         assertEquals("[\"major-pc\",\"mobile\"]", body.get("sections").toString());
-        assertFalse(json(get(pipeline(), "/internal/v1/me/alerts", OTHER_TOKEN)).get("subscribed").asBoolean());
+        assertEquals("off", json(get(pipeline(), "/internal/v1/me/alerts", OTHER_TOKEN)).get("state").asText());
     }
 
     // ---- exchange ----
@@ -270,6 +284,8 @@ class AccountRoutesTest {
         check("guilds.json", get(p, "/internal/v1/guilds", TOKEN), 200);
         check("guild.json", get(p, "/internal/v1/guilds/" + OWNED, TOKEN), 200);
         check("me-alerts.json", get(p, "/internal/v1/me/alerts", TOKEN), 200);
+        check("me-alerts-off.json", ok(AccountRoutes.alerts(off())), 200);
+        check("me-alerts-pending.json", ok(AccountRoutes.alerts(pending(Instant.parse("2026-12-01T12:10:00Z")))), 200);
         check("error-no-session.json", get(p, "/internal/v1/session", null), 401);
         check("error-forbidden.json", get(p, "/internal/v1/guilds/" + NO_MANAGE, TOKEN), 403);
         var created = new WebSessions.Created("T".repeat(43), session(USER, WebSessions.hash("T".repeat(43))));

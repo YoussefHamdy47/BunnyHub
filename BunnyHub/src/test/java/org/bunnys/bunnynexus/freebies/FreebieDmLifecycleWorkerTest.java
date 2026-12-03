@@ -60,7 +60,44 @@ class FreebieDmLifecycleWorkerTest {
         var edit = mock(MessageEditAction.class, RETURNS_SELF);
         when(edit.submit()).thenReturn(CompletableFuture.completedFuture(message));
         when(message.editMessage(any(MessageEditData.class))).thenReturn(edit);
-        worker = new FreebieLifecycleWorker(repository, mock(FreebieSubscriptions.class), tasks::add, Clock.fixed(now, ZoneOffset.UTC));
+        when(repository.dmSubscribers()).thenReturn(subscribers);
+        when(subscribers.sections(job.recipientId())).thenReturn(Optional.of(EnumSet.of(FreebieSection.MAJOR_PC)));
+        worker = new FreebieLifecycleWorker(repository, mock(FreebieSubscriptions.class), tasks::add, Clock.fixed(now, ZoneOffset.UTC))
+                .withGate(gate, () -> dmsOn);
+    }
+    final FreebieDmSubscribers subscribers = mock(FreebieDmSubscribers.class);
+    final FreebieDmGate gate = new FreebieDmGate();
+    boolean dmsOn = true;
+
+    @Test void theDmOfSomeoneWhoTurnedOffIsLeftAlone() {
+        when(subscribers.sections(job.recipientId())).thenReturn(Optional.empty());
+        run();
+        verify(jobs).skipped(job, FreebieLifecycle.Skip.UNSUBSCRIBED, now);
+        verify(client, never()).openPrivateChannelById(anyString());
+        assertEquals(0, gate.people());
+    }
+
+    @Test void noDmIsEditedWhileDmsAreOffForEveryone() {
+        dmsOn = false;
+        run();
+        verify(message, never()).editMessage(any(MessageEditData.class));
+    }
+
+    @Test void theEditIsAskedAboutRightBeforeItLeaves() {
+        var check = org.mockito.ArgumentCaptor.forClass(java.util.function.BooleanSupplier.class);
+        var edit = mock(MessageEditAction.class, RETURNS_SELF);
+        var answer = new CompletableFuture<Message>();
+        when(edit.submit()).thenReturn(answer);
+        when(message.editMessage(any(MessageEditData.class))).thenReturn(edit);
+        run();
+        verify(edit).setCheck(check.capture());
+        assertTrue(check.getValue().getAsBoolean());
+        assertTrue(gate.turnedOff(job.recipientId()).isEmpty(), "an edit is not a message that may still arrive");
+        assertFalse(check.getValue().getAsBoolean(), "not retried after Turn Off");
+        answer.completeExceptionally(new CancellationException());
+        drain();
+        verify(jobs).skipped(job, FreebieLifecycle.Skip.UNSUBSCRIBED, now);
+        assertEquals(0, gate.people());
     }
 
     @SuppressWarnings("unchecked")

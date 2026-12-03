@@ -1,0 +1,5 @@
+{
+  "error" : "refused",
+  "reason" : "dm_closed",
+  "message" : "I couldn't DM you, so nothing was saved. Allow direct messages from server members (Privacy Settings for a server we share), then run `/free-games dms` again."
+}

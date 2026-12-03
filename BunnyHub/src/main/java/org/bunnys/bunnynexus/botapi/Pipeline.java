@@ -287,7 +287,7 @@ public final class Pipeline {
         // Rate limit (section 10.2): per user on session routes, global otherwise. A user who keeps tripping the write
         // limits is blocked from writes for an hour.
         String userId = user.map(u -> u.userId()).orElse("");
-        boolean userWrite = route.change();
+        boolean userWrite = route.change() && !router.always(route);
         if (userWrite) {
             long blocked = limiter.writeBlocked(userId);
             if (blocked > 0) return ApiErrors.limited(blocked);

@@ -3,8 +3,9 @@ package org.bunnys.bunnynexus.botapi;
 import org.bunnys.bunnynexus.accounts.Logins;
 import org.bunnys.bunnynexus.accounts.WebSessions;
 import org.bunnys.bunnynexus.deals.DealStore;
+import org.bunnys.bunnynexus.freebies.FreebieDm;
+import org.bunnys.bunnynexus.freebies.FreebieDmService;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
-import org.bunnys.bunnynexus.settings.DmSettings;
 import org.bunnys.bunnynexus.settings.GuildSettingsView;
 import org.bunnys.bunnynexus.settings.WebAudit;
 
@@ -48,16 +49,27 @@ final class AccountRoutes {
                     List<ChannelDto> channels, List<RoleDto> roles, List<ChangeDto> changes) {}
     /** One of the last 10 website changes (sections 5.4 and 7.6). */
     record ChangeDto(String at, String userId, String name, String action, String summary) {}
-    record AlertsDto(boolean enabled, boolean subscribed, List<String> sections) {}
+    /**
+     * Your own DM alerts. {@code v} changes with every change. {@code full} is advice: the bot decides when you save.
+     * {@code sentToday} is null when off or unreadable; {@code pendingUntil} only while a setup is unfinished.
+     */
+    record AlertsDto(String v, boolean enabled, String state, List<String> sections, boolean full, int perDay, Integer sentToday, String pendingUntil) {}
+
+    static AlertsDto alerts(FreebieDmService.Status s) {
+        return new AlertsDto(s.version(), s.enabled(), s.state().name().toLowerCase(Locale.ROOT),
+                Arrays.stream(FreebieSection.values()).filter(s.sections()::contains).map(PublicReads::section).toList(), s.full(),
+                FreebieDm.DAILY_CAP, s.sentToday().isPresent() ? s.sentToday().getAsInt() : null,
+                s.pendingUntil().map(AccountRoutes::time).orElse(null));
+    }
 
     private final Logins logins;
     private final WebSessions sessions;
     private final DiscordView discord;
     private final GuildAccess access;
-    private final Function<String, Optional<DmSettings.Status>> alerts;
+    private final Function<String, Optional<FreebieDmService.Status>> alerts;
     private final Function<String, List<WebAudit.Change>> changes;
 
-    AccountRoutes(Logins logins, WebSessions sessions, DiscordView discord, GuildAccess access, Function<String, Optional<DmSettings.Status>> alerts,
+    AccountRoutes(Logins logins, WebSessions sessions, DiscordView discord, GuildAccess access, Function<String, Optional<FreebieDmService.Status>> alerts,
                   Function<String, List<WebAudit.Change>> changes) {
         this.logins = logins; this.sessions = sessions; this.discord = discord; this.access = access; this.alerts = alerts; this.changes = changes;
     }
@@ -124,9 +136,7 @@ final class AccountRoutes {
         if (bad.isPresent()) return bad.get();
         var status = alerts.apply(request.sessionUser().userId());
         if (status.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
-        var sections = status.get().sections();
-        return ok(new AlertsDto(status.get().enabled(), sections.isPresent(),
-                sections.map(set -> Arrays.stream(FreebieSection.values()).filter(set::contains).map(PublicReads::section).toList()).orElse(List.of())));
+        return ok(alerts(status.get()));
     }
 
     ApiResponse guilds(ApiRequest request) {

@@ -70,6 +70,16 @@ public final class Router {
         return this;
     }
 
+    /** As {@link #unpausableChange}, and a user blocked from changing settings may still do it (turning their own DMs off). */
+    public Router alwaysChange(String method, String pattern, RateLimiter.Limit limit, java.time.Duration budget, Handler handler) {
+        unpausableChange(method, pattern, limit, budget, handler);
+        always.add(method + " " + pattern);
+        return this;
+    }
+
+    boolean always(Route route) { return always.contains(route.method() + " " + route.pattern()); }
+    private final Set<String> always = new HashSet<>();
+
     public Router add(String method, String pattern, Kind kind, RateLimiter.Limit limit, boolean session, java.time.Duration budget, Handler handler) {
         return add(method, pattern, kind, limit, session, budget, false, handler);
     }

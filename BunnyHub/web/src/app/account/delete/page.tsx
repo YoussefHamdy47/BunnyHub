@@ -80,7 +80,7 @@ export default async function DeleteData({ searchParams }: PageProps<"/account/d
               className="h-12 w-full rounded-md border border-border-strong bg-background px-3 text-lg"
             />
             <div className="flex flex-wrap gap-3">
-              <SubmitButton variant="danger">Delete my data</SubmitButton>
+              <SubmitButton variant="danger">Delete My Data</SubmitButton>
               <LinkButton href="/account" variant="ghost">
                 Cancel
               </LinkButton>

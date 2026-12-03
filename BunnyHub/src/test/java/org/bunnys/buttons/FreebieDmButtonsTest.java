@@ -13,12 +13,12 @@ class FreebieDmButtonsTest {
         var dms = mock(FreebieDmService.class);
         var clicker = mock(User.class);
         when(clicker.getId()).thenReturn("400000000000000001");
-        when(dms.unsubscribe("400000000000000001")).thenReturn(true);
+        when(dms.turnOff("400000000000000001")).thenReturn(new FreebieDmService.Off(true, 0));
         assertTrue(FreebieDmButtons.unsubscribe(dms, clicker).startsWith("Done."));
-        verify(dms).unsubscribe("400000000000000001");
+        verify(dms).turnOff("400000000000000001");
         verifyNoMoreInteractions(dms);
-        when(dms.unsubscribe("400000000000000001")).thenReturn(false);
-        assertEquals("You aren't subscribed to free-game DMs.", FreebieDmButtons.unsubscribe(dms, clicker));
+        when(dms.turnOff("400000000000000001")).thenReturn(new FreebieDmService.Off(false, 0));
+        assertTrue(FreebieDmButtons.unsubscribe(dms, clicker).startsWith("Free-game DMs are off for you."));
     }
 
     @Test void theButtonIdCarriesNoUserSoItCannotTargetSomeoneElse() {

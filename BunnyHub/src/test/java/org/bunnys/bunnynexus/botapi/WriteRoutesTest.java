@@ -53,7 +53,9 @@ class WriteRoutesTest {
     WriteRoutesTest() {
         when(sessions.find(TOKEN)).thenAnswer(a -> Optional.of(loggedIn(session(USER, WebSessions.hash(TOKEN)))));
         when(sessions.find(OTHER_TOKEN)).thenAnswer(a -> Optional.of(loggedIn(session(OTHER_USER, WebSessions.hash(OTHER_TOKEN)))));
-        when(data.view(USER)).thenReturn(new UserData.View(Optional.of(EnumSet.of(FreebieSection.MAJOR_PC)), true, 2, false, 1));
+        when(data.view(eq(USER), any())).thenReturn(new UserData.View(true, 2, false, 2, List.of(
+                new org.bunnys.bunnynexus.accounts.WebSessions.Login(java.time.Instant.parse("2026-11-30T10:00:00Z"), java.time.Instant.parse("2026-12-01T09:00:00Z"), true),
+                new org.bunnys.bunnynexus.accounts.WebSessions.Login(java.time.Instant.parse("2026-11-28T18:30:00Z"), java.time.Instant.parse("2026-11-29T07:00:00Z"), false))));
         Map<String, Object> export = new LinkedHashMap<>();
         export.put("exportedAt", "2026-12-01T12:00:00Z");
         export.put("user", Map.of("id", USER));
@@ -68,7 +70,7 @@ class WriteRoutesTest {
         export.put("serverChanges", List.of());
         export.put("otherRecords", List.of());
         when(data.export(eq(USER), any())).thenReturn(export);
-        when(data.delete(USER)).thenReturn(new UserData.Deleted(true, true, 2, false, 1, 3, 4));
+        when(data.delete(USER)).thenReturn(new UserData.Deleted(true, true, 2, false, 1, 3, 4, 0));
     }
 
     /** How long ago the session's Discord login was (audit finding 5). */
@@ -102,17 +104,28 @@ class WriteRoutesTest {
         @Override public List<WebAudit.Change> recent(String g) { return AccountRoutesTest.changes; }
     }
 
+    static final String ALERTS = "{\"v\":\"" + "a".repeat(32) + "\",\"sections\":[\"major-pc\"]}";
+
     static final class FakePersonal implements PersonalSettings {
         final List<String> calls = new ArrayList<>();
-        SettingResult alerts = new SettingResult.Saved("**Free-game DMs are on** for **Major PC launchers**. Check your DMs for the confirmation.", true);
-        boolean dmArrives = true;
+        DmSettings.Answer alerts = new DmSettings.Answer(DmSettings.Outcome.DONE, "**Free-game DMs are on** for **Major PC launchers**. Check your DMs for the confirmation.");
+        DmSettings.Answer test = new DmSettings.Answer(DmSettings.Outcome.DONE, DmSettings.TEST_SENT);
+        Optional<DmSettings.TurnedOff> off = Optional.of(new DmSettings.TurnedOff("Done. You won't get free-game DMs any more. `/free-games dms` turns them back on.", 0));
+        org.bunnys.bunnynexus.freebies.FreebieDmService.Status status = AccountRoutesTest.on(FreebieSection.MAJOR_PC);
+        boolean unreadable, starting;
 
-        @Override public Optional<DmSettings.Status> status(String userId) { return Optional.of(new DmSettings.Status(true, Optional.of(EnumSet.of(FreebieSection.MAJOR_PC)))); }
-        @Override public Optional<SettingResult> setAlerts(String userId, Set<FreebieSection> sections) { calls.add("alerts " + userId + " " + sections); return Optional.of(alerts); }
-        @Override public Optional<SettingResult> testDm(String userId) {
-            calls.add("test " + userId);
-            return Optional.of(dmArrives ? new SettingResult.Saved(TEST_SENT, false) : new SettingResult.Refused(TEST_REFUSED));
+        @Override public Optional<org.bunnys.bunnynexus.freebies.FreebieDmService.Status> status(String userId) {
+            if (unreadable) throw new com.mongodb.MongoException("down");
+            return starting ? Optional.empty() : Optional.of(status);
         }
+        @Override public Optional<DmSettings.Answer> setAlerts(String userId, String v, Set<FreebieSection> sections) {
+            calls.add("alerts " + userId + " " + v + " " + sections); return Optional.of(alerts);
+        }
+        @Override public Optional<DmSettings.TurnedOff> turnOff(String userId) {
+            calls.add("off " + userId); status = AccountRoutesTest.off(); return off;
+        }
+        @Override public String round(String userId) { return "r"; }
+        @Override public Optional<DmSettings.Answer> testDm(String userId, String round) { calls.add("test " + userId); return Optional.of(test); }
     }
 
     RateLimiter limiter;
@@ -189,29 +202,115 @@ class WriteRoutesTest {
         assertEquals(new WebSettings.DealsChange(CHANNEL, DealRepository.Style.POSTS, Optional.empty(), Set.of(DealStore.STEAM), 24), settings.lastChange);
     }
 
+    @Test void aSaveNeedsAVersionAndAtLeastOneChoice() throws IOException {
+        var p = pipeline();
+        for (String body : List.of("{\"sections\":[\"major-pc\"]}", "{\"v\":null,\"sections\":[\"major-pc\"]}", "{\"v\":\"1\",\"sections\":[\"major-pc\"]}",
+                "{\"sections\":[]}", "{\"v\":\"" + "a".repeat(32) + "\",\"sections\":[]}", "{\"v\":\"" + "a".repeat(32) + "\"}"))
+            assertEquals(400, send(p, "PUT", "/internal/v1/me/alerts", body).status(), body);
+        assertTrue(personal.calls.isEmpty(), "nothing reached the subscription, least of all a Turn Off");
+    }
+
+    @Test void everyReasonAndTheConflictAreNamed() throws IOException {
+        var p = pipeline();
+        for (var outcome : DmSettings.Outcome.values()) {
+            if (outcome == DmSettings.Outcome.DONE) continue;
+            limiter = new RateLimiter(clock); p = pipeline();
+            personal.alerts = personal.test = new DmSettings.Answer(outcome, "Why.");
+            for (var answer : List.of(send(p, "PUT", "/internal/v1/me/alerts", ALERTS), send(p, "POST", "/internal/v1/me/alerts/test", null))) {
+                if (outcome == DmSettings.Outcome.CONFLICT) {
+                    assertEquals(409, answer.status());
+                    assertEquals(Set.of("error", "message", "alerts"), keys(json(answer)));
+                } else {
+                    assertEquals(422, answer.status());
+                    assertEquals(outcome.name().toLowerCase(Locale.ROOT), json(answer).get("reason").asText());
+                }
+            }
+        }
+    }
+
+    @Test void turningOffHasItsOwnAllowanceAndIsNeverBlockedOrPaused() throws IOException {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        // Far past the write limit and its strikes: changes are blocked for an hour.
+        for (int i = 0; i < 60; i++) send(p, "PUT", "/internal/v1/me/alerts", ALERTS);
+        for (int i = 0; i < 6; i++) send(p, "POST", "/internal/v1/me/alerts/test", null);
+        assertEquals(429, send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status());
+        assertEquals(200, send(p, "DELETE", "/internal/v1/me/alerts", null).status());
+        int ok = 1;
+        for (int i = 0; i < 20; i++) if (send(p, "DELETE", "/internal/v1/me/alerts", null).status() == 200) ok++;
+        assertEquals(RateLimiter.Limit.TURN_OFF.burst, ok);
+        clock.advance(Duration.ofMinutes(1));
+        assertEquals(200, send(p, "DELETE", "/internal/v1/me/alerts", null).status());
+        assertEquals(429, send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status(), "still blocked");
+    }
+
+    @Test void tooManyTurnOffsDoNotBlockSaves() throws IOException {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        for (int i = 0; i < 60; i++) send(p, "DELETE", "/internal/v1/me/alerts", null);
+        assertEquals(200, send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status());
+    }
+
+    @Test void turningOffWaitsForNothingElseOfThePersons() throws IOException {
+        lane = UserLane.of((user, run) -> { throw new java.util.concurrent.RejectedExecutionException(); }, (user, run) -> { throw new java.util.concurrent.RejectedExecutionException(); });
+        var p = pipeline();
+        assertEquals(503, send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status());
+        assertEquals(200, send(p, "DELETE", "/internal/v1/me/alerts", null).status());
+    }
+
+    @Test void offIsNeverReportedAsAFailureAndWhatMayStillArriveIsSaidEveryTime() throws IOException {
+        var p = pipeline();
+        personal.off = Optional.of(new DmSettings.TurnedOff("DMs are off. One message already being sent may still arrive.", 1));
+        for (int i = 0; i < 2; i++) {
+            JsonNode off = json(send(p, "DELETE", "/internal/v1/me/alerts", null));
+            assertEquals(Set.of("message", "alerts", "stillSending"), keys(off));
+            assertEquals(1, off.get("stillSending").asInt());
+            assertEquals("off", off.get("alerts").get("state").asText());
+        }
+        personal.unreadable = true;
+        ApiResponse unread = send(p, "DELETE", "/internal/v1/me/alerts", null);
+        assertEquals(200, unread.status(), "saved, though it couldn't be read back");
+        assertTrue(json(unread).get("alerts").isNull());
+        personal.unreadable = false;
+        personal.off = Optional.empty();
+        assertEquals(503, send(p, "DELETE", "/internal/v1/me/alerts", null).status(), "the bot is starting: not turned off yet, and it says so");
+        assertEquals(400, send(p, "DELETE", "/internal/v1/me/alerts", "{\"userId\":\"" + OTHER_USER + "\"}").status());
+    }
+
+    @Test void whileAlertsStartTheDataPageDoesNotSayOff() throws IOException {
+        personal.starting = true;
+        assertTrue(json(send(pipeline(), "GET", "/internal/v1/me/data", null)).get("dmAlerts").isNull());
+    }
+
+    @Test void theLoginsCarryNothingButDates() throws IOException {
+        JsonNode logins = json(send(pipeline(), "GET", "/internal/v1/me/data", null)).get("logins");
+        for (JsonNode login : logins) assertEquals(Set.of("loggedInAt", "lastSeen", "current"), keys(login));
+        assertTrue(logins.get(0).get("current").asBoolean());
+    }
+
     @Test void myAlertsTestDmAndData() throws IOException {
         var p = pipeline();
-        ApiResponse alerts = send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[\"major-pc\"]}");
+        ApiResponse alerts = send(p, "PUT", "/internal/v1/me/alerts", ALERTS);
         assertEquals(200, alerts.status(), alerts.bodyText());
         assertEquals(Set.of("message", "alerts"), keys(json(alerts)));
         assertEquals("Free-game DMs are on for Major PC launchers. Check your DMs for the confirmation.", json(alerts).get("message").asText());
-        assertEquals(200, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status(), "no sections: DMs off");
-        assertEquals(List.of("alerts " + USER + " [MAJOR_PC]", "alerts " + USER + " []"), personal.calls);
+        assertEquals(List.of("alerts " + USER + " " + "a".repeat(32) + " [MAJOR_PC]"), personal.calls);
 
         ApiResponse test = send(p, "POST", "/internal/v1/me/alerts/test", null);
         assertEquals(200, test.status());
-        assertEquals(PersonalSettings.TEST_SENT, json(test).get("message").asText());
-        personal.dmArrives = false;
+        assertEquals(DmSettings.TEST_SENT, json(test).get("message").asText());
+        personal.test = new DmSettings.Answer(DmSettings.Outcome.DM_CLOSED, "Closed.");
         ApiResponse failed = send(p, "POST", "/internal/v1/me/alerts/test", null);
         assertEquals(422, failed.status());
         assertEquals("refused", json(failed).get("error").asText());
+        assertEquals("dm_closed", json(failed).get("reason").asText());
 
         ApiResponse view = send(p, "GET", "/internal/v1/me/data", null);
         assertEquals(200, view.status());
-        assertEquals(Set.of("user", "dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions", "kept"), keys(json(view)));
+        assertEquals(Set.of("user", "dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions", "logins", "kept"), keys(json(view)));
         ApiResponse deleted = send(p, "DELETE", "/internal/v1/me/data", null);
         assertEquals(200, deleted.status());
-        assertEquals(Set.of("dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions", "dmMessages", "renamed"), keys(json(deleted)));
+        assertEquals(Set.of("dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions", "dmMessages", "renamed", "stillSending"), keys(json(deleted)));
         verify(data).delete(USER);
         verify(data, never()).delete(OTHER_USER);
     }
@@ -219,7 +318,7 @@ class WriteRoutesTest {
     @Test void aDeletionThatDidNotFinishIsNeverReportedAsDone() throws Exception {
         pace = Duration.ZERO;
         var p = pipeline();
-        doThrow(new UserData.Incomplete("half", null)).doThrow(new UserLane.Busy()).doReturn(new UserData.Deleted(false, false, 0, false, 1, 0, 0)).when(data).delete(USER);
+        doThrow(new UserData.Incomplete("half", null)).doThrow(new UserLane.Busy()).doReturn(new UserData.Deleted(false, false, 0, false, 1, 0, 0, 0)).when(data).delete(USER);
         for (int i = 0; i < 2; i++) {
             ApiResponse half = send(p, "DELETE", "/internal/v1/me/data", null);
             assertEquals(503, half.status());
@@ -237,7 +336,7 @@ class WriteRoutesTest {
         var p = pipeline();
         Map<String, String> changes = new LinkedHashMap<>();
         changes.put("PUT " + GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}");
-        changes.put("PUT /internal/v1/me/alerts", "{\"sections\":[\"major-pc\"]}");
+        changes.put("PUT /internal/v1/me/alerts", ALERTS);
         changes.put("POST /internal/v1/me/alerts/test", null);
         for (var change : changes.entrySet()) {
             ended.set(false);
@@ -256,7 +355,7 @@ class WriteRoutesTest {
         var answer = send(p, "PUT", GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}");
         assertEquals(503, answer.status());
         assertEquals("busy", json(answer).get("error").asText());
-        assertEquals(503, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status());
+        assertEquals(503, send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status());
         assertEquals(List.of(), settings.calls);
         assertEquals(List.of(), personal.calls);
         assertEquals(200, send(p, "DELETE", "/internal/v1/me/data", null).status());
@@ -376,7 +475,7 @@ class WriteRoutesTest {
             assertEquals(400, send(p, "PUT", GUILD + "/deals-board", bad).status(), bad);
         assertEquals(400, send(p, "PUT", GUILD + "/channel-pings", "{\"v\":\"" + V + "\",\"launcher\":\"nope\",\"roleId\":null}").status());
         assertEquals(400, send(p, "POST", GUILD + "/setup-everything", "{\"v\":\"" + V + "\"}").status(), "reuseExisting is required");
-        assertEquals(400, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[\"major-pc\",\"major-pc\"]}").status());
+        assertEquals(400, send(p, "PUT", "/internal/v1/me/alerts", "{\"v\":\"" + "a".repeat(32) + "\",\"sections\":[\"major-pc\",\"major-pc\"]}").status());
         assertEquals(400, send(p, "POST", "/internal/v1/me/alerts/test", "{\"to\":\"" + OTHER_USER + "\"}").status(), "the test DM goes only to you");
         assertEquals(400, send(p, "DELETE", "/internal/v1/me/data", "{\"userId\":\"" + OTHER_USER + "\"}").status(), "only your own data");
         assertEquals(404, send(p, "PUT", GUILD + "/free-games/everything", SECTION).status(), "unknown section");
@@ -426,7 +525,7 @@ class WriteRoutesTest {
             assertEquals(503, r.status(), w[1]);
             assertEquals("writes_off", json(r).get("error").asText());
         }
-        assertEquals(503, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status());
+        assertEquals(503, send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status());
         assertEquals(503, send(p, "POST", "/internal/v1/me/alerts/test", null).status());
         assertTrue(settings.calls.isEmpty());
         assertTrue(personal.calls.isEmpty());
@@ -443,9 +542,9 @@ class WriteRoutesTest {
         var p = pipeline();
         int ok = 0;
         for (int i = 0; i < RateLimiter.Limit.USER_WRITE.burst + 3; i++)
-            if (send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status() == 200) ok++;
+            if (send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status() == 200) ok++;
         assertEquals(RateLimiter.Limit.USER_WRITE.burst, ok);
-        assertEquals(200, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}", OTHER_TOKEN).status());
+        assertEquals(200, send(p, "PUT", "/internal/v1/me/alerts", ALERTS, OTHER_TOKEN).status());
     }
 
     @Test void guildWriteIsPerServer() {
@@ -500,9 +599,9 @@ class WriteRoutesTest {
         pace = Duration.ZERO;
         var p = pipeline();
         for (int i = 0; i < RateLimiter.Limit.USER_WRITE.burst + RateLimiter.STRIKES + 1; i++)
-            send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}");
+            send(p, "PUT", "/internal/v1/me/alerts", ALERTS);
         clock.advance(Duration.ofMinutes(5));
-        ApiResponse blocked = send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}");
+        ApiResponse blocked = send(p, "PUT", "/internal/v1/me/alerts", ALERTS);
         assertEquals(429, blocked.status(), "tokens refilled, but the user is blocked");
         assertTrue(Long.parseLong(blocked.headerValue("Retry-After")) > 3000);
         assertEquals(200, send(p, "GET", "/internal/v1/session", null).status(), "reads are not blocked");
@@ -530,7 +629,7 @@ class WriteRoutesTest {
         System.setOut(new java.io.PrintStream(out, true, java.nio.charset.StandardCharsets.UTF_8));
         try {
             var p = pipeline();
-            for (int i = 0; i < 40; i++) send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}");
+            for (int i = 0; i < 40; i++) send(p, "PUT", "/internal/v1/me/alerts", ALERTS);
             send(p, "PUT", GUILD + "/free-games/major-pc", SECTION, "C".repeat(43));
             var request = TestRequests.signed(clock).method("PUT").target(GUILD + "/free-games/major-pc").session(OTHER_TOKEN).body(SECTION);
             p.handle(request.build());
@@ -559,7 +658,15 @@ class WriteRoutesTest {
         reads.check("error-conflict.json", send(p, "PUT", GUILD + "/free-games/major-pc", SECTION), 409);
         settings.next = new WebSettings.Refused("I need View Channel, Send Messages and Embed Links in #announcements.");
         reads.check("error-refused.json", send(p, "PUT", GUILD + "/free-games/major-pc", SECTION), 422);
-        reads.check("me-alerts-write.json", send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[\"major-pc\"]}"), 200);
+        reads.check("me-alerts-write.json", send(p, "PUT", "/internal/v1/me/alerts", ALERTS), 200);
+        personal.alerts = new DmSettings.Answer(DmSettings.Outcome.CONFLICT, "Changed.");
+        reads.check("error-alerts-conflict.json", send(p, "PUT", "/internal/v1/me/alerts", ALERTS), 409);
+        personal.alerts = DmSettings.answer(org.bunnys.bunnynexus.freebies.FreebieDmService.Subscribed.DM_CLOSED, Set.of());
+        reads.check("error-alerts-refused.json", send(p, "PUT", "/internal/v1/me/alerts", ALERTS), 422);
+        var on = personal.status;
+        personal.off = Optional.of(new DmSettings.TurnedOff("DMs are off. One message already being sent may still arrive.", 1));
+        reads.check("me-alerts-turned-off.json", send(p, "DELETE", "/internal/v1/me/alerts", null), 200);
+        personal.status = on;
         reads.check("me-alerts-test.json", send(p, "POST", "/internal/v1/me/alerts/test", null), 200);
         reads.check("me-data.json", send(p, "GET", "/internal/v1/me/data", null), 200);
         reads.check("me-export.json", send(p, "GET", "/internal/v1/me/export", null), 200);

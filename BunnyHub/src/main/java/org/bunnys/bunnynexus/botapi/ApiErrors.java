@@ -83,5 +83,10 @@ public final class ApiErrors {
     /** Section 5.3: a Discord rule said no; {@code reason} is the shared settings service's text. */
     public static ApiResponse refused(String reason) { return of(422, "refused", reason); }
 
+    /** The caller's own DM alerts: which rule said no, so the page can show the matching fix. */
+    public record RefusedWhy(String error, String reason, String message) {}
+
+    public static ApiResponse refused(String reason, String text) { return ApiResponse.json(422, Json.bytes(new RefusedWhy("refused", reason, text))); }
+
     public static ApiResponse serverError() { return of(500, "server_error", "Something went wrong on our side."); }
 }

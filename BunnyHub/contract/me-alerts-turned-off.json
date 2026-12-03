@@ -1,0 +1,14 @@
+{
+  "message" : "DMs are off. One message already being sent may still arrive.",
+  "alerts" : {
+    "v" : "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "enabled" : true,
+    "state" : "off",
+    "sections" : [ ],
+    "full" : false,
+    "perDay" : 5,
+    "sentToday" : null,
+    "pendingUntil" : null
+  },
+  "stillSending" : 1
+}

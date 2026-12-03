@@ -22,6 +22,7 @@ function limitClass(pathname: string): LimitClass[] {
   if (pathname === "/auth/callback") return ["auth", "auth-global"];
   if (pathname === "/auth/login") return ["auth"];
   if (pathname.startsWith("/auth/")) return ["dash-write"];
+  if (pathname === "/account/alerts/off") return ["alerts-off"];
   // Saves are Server Actions posted to these pages; they also take a dash-write token (server/guild-writes.ts).
   if (/^\/(dashboard|account)(\/|$)/.test(pathname)) return ["dash-read"];
   return ["page"];
@@ -64,7 +65,7 @@ export function proxy(request: NextRequest) {
 
   const key = clientKey(request.headers, process.env.TRUST_CLOUDFLARE === "true");
   for (const cls of limitClass(pathname)) {
-    const d = limiter.take(cls, cls === "auth-global" ? "all" : cls.startsWith("dash") ? sessionKey(request, key) : key);
+    const d = limiter.take(cls, cls === "auth-global" ? "all" : cls.startsWith("dash") || cls === "alerts-off" ? sessionKey(request, key) : key);
     if (!d.allowed) return tooMany(pathname, d.retryAfter);
   }
 

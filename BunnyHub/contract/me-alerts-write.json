@@ -1,8 +1,13 @@
 {
   "message" : "Free-game DMs are on for Major PC launchers. Check your DMs for the confirmation.",
   "alerts" : {
+    "v" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "enabled" : true,
-    "subscribed" : true,
-    "sections" : [ "major-pc" ]
+    "state" : "on",
+    "sections" : [ "major-pc" ],
+    "full" : false,
+    "perDay" : 5,
+    "sentToday" : 2,
+    "pendingUntil" : null
   }
 }

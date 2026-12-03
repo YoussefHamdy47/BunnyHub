@@ -1,31 +1,42 @@
 import type { Metadata } from "next";
-import { DashPage, DashPanel, Fact } from "@/components/dash/dash-page";
+import { redirect } from "next/navigation";
+import { AlertsPage } from "@/components/alerts/alerts-page";
+import { DashPage } from "@/components/dash/dash-page";
 import { Restarting } from "@/components/site/restarting";
 import { botApi } from "@/server/bot-api/client";
 import { Alerts } from "@/server/bot-api/schemas";
+import { serverEnv } from "@/server/env";
+import { writeState } from "@/server/guild-writes";
+import { csrfToken } from "@/server/login";
+import { renderTime } from "@/server/public-data";
+import { typeSamples } from "@/server/samples";
 import { requireLogin } from "@/server/session";
 
 export const metadata: Metadata = { title: "My Alerts", robots: { index: false } };
 
-const SECTIONS: Record<string, string> = { "major-pc": "Major PC launchers", "other-pc": "Indie & other PC", console: "Console", mobile: "Mobile" };
+const PATH = "/account/alerts";
 
 export default async function MyAlerts() {
-  const w = await requireLogin("/account/alerts");
+  const w = await requireLogin(PATH);
+  const env = serverEnv();
+  const now = renderTime();
   const r = w.kind === "in" ? await botApi().call({ path: "/me/alerts", session: w.token, schema: Alerts }) : null;
+  if (r && !r.ok && r.failure.kind === "api" && r.failure.error.error === "no_session") redirect(`/auth/login?next=${encodeURIComponent(PATH)}`);
   return (
-    <DashPage title="My Alerts" note="Free games BunnyNexus sends you in a DM.">
-      {!r || !r.ok ? (
+    <DashPage title="My Alerts" note="BunnyNexus sends you a Discord DM when a game you picked becomes free." edges>
+      {w.kind !== "in" || !r || !r.ok || !env.login ? (
         <Restarting again />
       ) : (
-        <DashPanel>
-          <dl className="text-lg">
-            <Fact term="DMs">{!r.data.enabled ? "Off for everyone right now" : r.data.subscribed ? "On" : "Off"}</Fact>
-            {r.data.subscribed && <Fact term="Games">{r.data.sections.map((s) => SECTIONS[s] ?? s).join(", ") || "None"}</Fact>}
-            <Fact term="Change">
-              Use <code className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-[0.9em]">/free-games dms</code> in Discord.
-            </Fact>
-          </dl>
-          </DashPanel>
+        <AlertsPage
+          initial={r.data}
+          userId={w.session.user.id}
+          csrf={csrfToken(env.login.cookieKey, w.token)}
+          paused={writeState().paused()}
+          samples={await typeSamples(now)}
+          now={now}
+          inviteUrl={env.inviteUrl}
+          supportUrl={env.supportUrl}
+        />
       )}
     </DashPage>
   );

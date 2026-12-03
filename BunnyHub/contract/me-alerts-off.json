@@ -1,0 +1,10 @@
+{
+  "v" : "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "enabled" : true,
+  "state" : "off",
+  "sections" : [ ],
+  "full" : false,
+  "perDay" : 5,
+  "sentToday" : null,
+  "pendingUntil" : null
+}

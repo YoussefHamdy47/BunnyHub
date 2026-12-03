@@ -95,8 +95,8 @@ public final class FreebieSystem {
             discovery.afterPoll(new FreebieClaimLinks(repository, new GamerPowerLinks(), clock));
         notifier = new FreebieNotifier(repository, jda, clock, sendingThread);
         lifecycle = new FreebieLifecyclePlanner(repository, subscriptions);
-        lifecycleWorker = new FreebieLifecycleWorker(repository, subscriptions, sendingThread, clock).withPings(pings);
-        dmWorker = new FreebieDmWorker(repository, sendingThread, clock);
+        lifecycleWorker = new FreebieLifecycleWorker(repository, subscriptions, sendingThread, clock).withPings(pings).withGate(FreebieDmGate.PROCESS, config::dmEnabled);
+        dmWorker = new FreebieDmWorker(repository, FreebieDmGate.PROCESS, config::dmEnabled, sendingThread, clock);
         approvals = new FreebieApprovals(repository, subscriptions, reviews, features, this::fanOut, clock);
         announcementWorker = new FreebieAnnouncementWorker(repository, features, sendingThread, clock);
         broadcasts = new FreebieBroadcasts(repository, subscriptions, clock, reviews::notifyOwners);
@@ -131,7 +131,7 @@ public final class FreebieSystem {
     public FreebieSubscriptions subscriptions() { return subscriptions; }
     private FreebieCleanup cleanup() { return new FreebieCleanup(subscriptions, repository.deliveries(), repository.notices()); }
     /** Personal DM alerts: subscribe, unsubscribe, consent. */
-    public FreebieDmService dms() { return new FreebieDmService(config, repository, clock, sender::wake); }
+    public FreebieDmService dms() { return new FreebieDmService(config, repository, FreebieDmGate.PROCESS, clock, sender::wake, FreebieDmService.SETTLE); }
     public FreebieDeliveryAdmin deliveryAdmin() { return new FreebieDeliveryAdmin(config, repository, subscriptions, jda, clock, sender::wake); }
 
     /**

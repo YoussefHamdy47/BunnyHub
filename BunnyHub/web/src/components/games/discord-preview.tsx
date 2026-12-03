@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { BellOff, ExternalLink } from "lucide-react";
 import { Img } from "@/components/ui/img";
 import { postTime, relative, starQuarters, starCount } from "@/lib/discord-text";
 import { isEmojiUrl } from "@/lib/media";
@@ -21,12 +21,12 @@ const ROLES: Record<string, string> = {
 };
 
 export type Pinged = { name: string; color: number } | null;
-type Props = { game: FreeGame; art: Art; now: number; reference: string; inviteUrl: string | null; supportUrl: string | null; /** The role it pings; left out, the one auto-setup makes. */ mention?: Pinged; /** The art uncropped, as in Discord. */ whole?: boolean };
+type Props = { game: FreeGame; art: Art; now: number; reference: string; inviteUrl: string | null; supportUrl: string | null; /** The role it pings; left out, the one auto-setup makes. */ mention?: Pinged; /** The art uncropped, as in Discord. */ whole?: boolean; /** As a DM: no role is pinged, and Unsubscribe is below. */ dm?: boolean; /** Not free now. */ past?: boolean };
 
-export function DiscordPreview({ game: g, art, now, reference, inviteUrl, supportUrl, mention = { name: ROLES[g.section] ?? "Free Games", color: 0 }, whole }: Props) {
+export function DiscordPreview({ game: g, art, now, reference, inviteUrl, supportUrl, mention = { name: ROLES[g.section] ?? "Free Games", color: 0 }, whole, dm, past }: Props) {
   const posted = g.postedAt ? postTime(g.postedAt, now) : null;
   return (
-    <Message label={`How ${g.title} is posted in Discord`} at={posted} above={mention && <Mention name={mention.name} />}>
+    <Message label={dm ? `How ${g.title} looks in a DM` : `How ${g.title} is posted in Discord`} at={posted} above={!dm && mention && <Mention name={mention.name} />}>
       <Card>
             <GameArt title={g.postTitle} art={art} horror={g.horror} sizes="(min-width: 1024px) 566px, 90vw" whole={whole} className="aspect-[16/9] rounded-lg" />
             <div className="min-w-0">
@@ -59,7 +59,7 @@ export function DiscordPreview({ game: g, art, now, reference, inviteUrl, suppor
                 <B>Claim window</B>{" "}
                 {g.endsAt ? (
                   <>
-                    Ends <Time>{relative(g.endsAt, now)}</Time> · <Time>{postTime(g.endsAt, now, true)}</Time>
+                    {past ? "Ended" : "Ends"} <Time>{relative(g.endsAt, now)}</Time> · <Time>{postTime(g.endsAt, now, true)}</Time>
                     {g.endEstimated && " (estimated)"}
                   </>
                 ) : (
@@ -114,7 +114,7 @@ export function DiscordPreview({ game: g, art, now, reference, inviteUrl, suppor
                   Claim {m.label} Version
                 </LinkKey>
               ))}
-              <Key>Ping Me for Free Games</Key>
+              {!dm && <Key>Ping Me for Free Games</Key>}
             </div>
             <p className="text-[0.8125rem] leading-[1.125rem] text-[#949ba4]">
               Powered by {g.poweredBy} • ref {reference}
@@ -132,6 +132,11 @@ export function DiscordPreview({ game: g, art, now, reference, inviteUrl, suppor
               )}
             </p>
       </Card>
+      {dm && (
+        <div className="mt-2">
+          <Key icon={<BellOff className="size-4" aria-hidden />}>Unsubscribe</Key>
+        </div>
+      )}
     </Message>
   );
 }
@@ -193,7 +198,7 @@ function LinkKey({ href, emoji, children }: { href: string | null; emoji?: strin
     <>
       {isEmojiUrl(emoji) && <Img src={emoji} alt="" width={20} height={20} className="size-5" />}
       {children}
-      <ExternalLink className="size-4" aria-hidden />
+      {href && <ExternalLink className="size-4" aria-hidden />}
     </>
   );
   return href ? (
