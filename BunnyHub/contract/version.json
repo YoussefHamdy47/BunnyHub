@@ -1,7 +1,7 @@
 {
-  "version" : 3,
+  "version" : 4,
   "frozen" : "2026-12-02",
-  "rule" : "Every fixture below is part of contract v3. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
+  "rule" : "Every fixture below is part of contract v4. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
   "changes" : [ {
     "version" : 1,
     "date" : "2026-12-01",
@@ -14,6 +14,10 @@
     "version" : 3,
     "date" : "2026-12-02",
     "note" : "Additive. GET /guilds: permission (owner, administrator or manage_server), for display only; access checks are unchanged. Sessions from before this show manage_server until the next login."
+  }, {
+    "version" : 4,
+    "date" : "2026-12-02",
+    "note" : "GET /me/export: everything stored about the logged-in person, theirs only. DELETE /me/data: dmMessages and renamed added, 503 unavailable when not everything could be deleted. GET /me/data: new kept text. In a server's history a deleted person has the id and name Deleted user."
   } ],
   "fixtures" : {
     "auth-exchange.json" : "1d6b8eb3d1525956f28c74180054e511ebdf6b0ac34279e5ea3d4fe012eb4a69",
@@ -36,8 +40,9 @@
     "me-alerts-test.json" : "d97c96455a2ebdccbca46cd199813ed445fbab1909060f409b4bfe0582ca4701",
     "me-alerts-write.json" : "ae12f8cdd681f494c6d130b0fa706eab8a8d3e87f147246fdd32ce396fc6e17f",
     "me-alerts.json" : "d465eab93c36140f783905446746a12d74558f9da7cc84ab02a10d45eb7186fd",
-    "me-data-deleted.json" : "a1aef5499efb86260ef85a8e3666182e58a10b6a24a1ed1f8df8ce3f6b362ffe",
-    "me-data.json" : "7d933a4e39d30b35c77a9ca6770ae84cf4b67070c2a1b71870d29bf339811c05",
+    "me-data-deleted.json" : "12e0d0af460dadbe64472c4b7ba63201f8c2c9294cdb35520d1c03fb6cc59761",
+    "me-data.json" : "1f78a8491475f32d56d9e480878dabb6e422e1bb98843ae29b1d6fe0a20ee0bf",
+    "me-export.json" : "8dde0d0bce1bf6519d6c2adc9dc9e2275e727727bbe6690a12a952df980b21b1",
     "media-hosts.json" : "5a5d294c515f4092cfb76e0af704ba78ed5424a9fb97c1d9756d4d18277a464e",
     "public-commands.json" : "7ac29264dccf2e1e6bae4a3c2b7eaa32ddc8d924296479ea99006d45acea08a3",
     "public-console.json" : "28bd05f4f368dd7bf49f297e84254f37e7ea4697803eeb77fd998ae8527456b4",

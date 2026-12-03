@@ -104,6 +104,12 @@ public final class FreebieDmSubscribers {
                 .map(d -> d.getString("_id")).into(new ArrayList<>());
     }
 
+    /** Those of {@code userIds} who are subscribed now. */
+    Set<String> active(Collection<String> userIds) {
+        return rows.find(and(in("_id", userIds), eq("state", "ACTIVE"))).projection(Projections.include("_id"))
+                .map(d -> d.getString("_id")).into(new HashSet<>());
+    }
+
     long active() { return rows.countDocuments(eq("state", "ACTIVE")); }
 
     /**

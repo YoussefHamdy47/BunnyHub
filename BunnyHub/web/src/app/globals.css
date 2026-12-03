@@ -9,6 +9,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --background: #f3f3f1;
   --surface: #ffffff;
   --surface-2: #e9e9e6;
@@ -16,6 +17,10 @@
   --muted-foreground: #56575d;
   --border: #dcdcd8;
   --border-strong: #b9b9b4;
+  --danger: #b3261e;
+  --danger-hover: #c22d24;
+  --danger-edge: #76150f;
+  --danger-foreground: #ffffff;
   --primary: #0b4a99;
   --primary-hover: #0d55af;
   --primary-edge: #06305f;
@@ -46,6 +51,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0c0c0e;
   --surface: #151518;
   --surface-2: #1e1e22;
@@ -53,6 +59,10 @@
   --muted-foreground: #9d9da5;
   --border: #26262b;
   --border-strong: #3a3a41;
+  --danger: #c5362d;
+  --danger-hover: #d13e34;
+  --danger-edge: #7a1a14;
+  --danger-foreground: #ffffff;
   --primary: #3f8cf0;
   --primary-hover: #559af3;
   --primary-edge: #1d5aa8;
@@ -90,6 +100,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-danger-foreground: var(--danger-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-text: var(--primary-text);
@@ -170,6 +181,11 @@
     --cap: var(--primary);
     --cap-hover: var(--primary-hover);
     --edge: var(--primary-edge);
+  }
+  .key-danger {
+    --cap: var(--danger);
+    --cap-hover: var(--danger-hover);
+    --edge: var(--danger-edge);
   }
   .key:hover {
     background: var(--cap-hover);
@@ -745,5 +761,26 @@ dialog::backdrop {
   .server-card .card-key,
   .big-choice {
     transform: none !important;
+  }
+}
+
+/* The Privacy Policy and Terms on paper: text only. */
+@media print {
+  body:has(.legal) > header,
+  body:has(.legal) > footer,
+  .legal-contents {
+    display: none;
+  }
+  .legal,
+  .legal * {
+    color: #000;
+    background: none;
+  }
+  .legal section,
+  .legal tr {
+    break-inside: avoid-page;
+  }
+  body:has(.legal) {
+    background: #fff;
   }
 }

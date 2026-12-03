@@ -9,7 +9,6 @@ export function ThemeToggle({ label }: { label?: string }) {
     const root = document.documentElement;
     const dark = !root.classList.contains("dark");
     root.classList.toggle("dark", dark);
-    root.style.colorScheme = dark ? "dark" : "light";
     try {
       localStorage.setItem("theme", dark ? "dark" : "light");
     } catch {

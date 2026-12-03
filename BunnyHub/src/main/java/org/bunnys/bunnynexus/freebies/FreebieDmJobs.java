@@ -59,6 +59,17 @@ final class FreebieDmJobs {
         return planned + insert(batch);
     }
 
+    /**
+     * Drops this offer's jobs of people who unsubscribed (or deleted their data) while it was being planned. The
+     * subscription always goes before the jobs, so whichever of the two ran last leaves nothing behind.
+     */
+    long dropUnsubscribed(String offerId, List<String> userIds, FreebieDmSubscribers subscribers) {
+        if (userIds.isEmpty()) return 0;
+        Set<String> gone = new HashSet<>(userIds);
+        gone.removeAll(subscribers.active(userIds));
+        return gone.isEmpty() ? 0 : jobs.deleteMany(and(eq("offerId", offerId), in("userId", gone))).getDeletedCount();
+    }
+
     private int insert(List<Document> batch) {
         if (batch.isEmpty()) return 0;
         try {

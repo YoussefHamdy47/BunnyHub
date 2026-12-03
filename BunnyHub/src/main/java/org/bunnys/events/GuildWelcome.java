@@ -47,7 +47,7 @@ public class GuildWelcome extends BunnyEvent {
         var card = Card.builder()
                 .title("Thanks for adding BunnyNexus")
                 .text("Free games from Epic, Steam, GOG, PlayStation, Xbox and mobile, posted the moment they go live. "
-                        + "Plus big PC and console deals, and study timers.")
+                        + "Plus big PC and console deals.")
                 .text(CommandLinks.render("**Admins:** `/free-games setup` → **Set Up Everything** does it all in one click.\n"
                         + "**Everyone:** `/free-games list` shows what's free now, `/deals` the best sales, `/help` everything else."));
         if (!freeNow.isEmpty()) card.text("**Free right now:** " + String.join(" · ", freeNow));

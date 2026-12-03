@@ -53,8 +53,22 @@ class WriteRoutesTest {
     WriteRoutesTest() {
         when(sessions.find(TOKEN)).thenAnswer(a -> Optional.of(loggedIn(session(USER, WebSessions.hash(TOKEN)))));
         when(sessions.find(OTHER_TOKEN)).thenAnswer(a -> Optional.of(loggedIn(session(OTHER_USER, WebSessions.hash(OTHER_TOKEN)))));
-        when(data.view(USER)).thenReturn(Optional.of(new UserData.View(Optional.of(EnumSet.of(FreebieSection.MAJOR_PC)), true, 2, false, 1)));
-        when(data.delete(USER)).thenReturn(Optional.of(new UserData.Deleted(true, true, 2, false, 1)));
+        when(data.view(USER)).thenReturn(new UserData.View(Optional.of(EnumSet.of(FreebieSection.MAJOR_PC)), true, 2, false, 1));
+        Map<String, Object> export = new LinkedHashMap<>();
+        export.put("exportedAt", "2026-12-01T12:00:00Z");
+        export.put("user", Map.of("id", USER));
+        export.put("dmAlerts", Map.of("state", "ACTIVE"));
+        export.put("dmMessages", List.of());
+        export.put("dmMessageEdits", List.of());
+        export.put("studyAccount", null);
+        export.put("studyTimer", null);
+        export.put("pastSemesters", List.of(Map.of("archivedAt", "2026-06-01T12:00:00Z")));
+        export.put("promoPreferences", null);
+        export.put("sessions", List.of());
+        export.put("serverChanges", List.of());
+        export.put("otherRecords", List.of());
+        when(data.export(eq(USER), any())).thenReturn(export);
+        when(data.delete(USER)).thenReturn(new UserData.Deleted(true, true, 2, false, 1, 3, 4));
     }
 
     /** How long ago the session's Discord login was (audit finding 5). */
@@ -102,6 +116,7 @@ class WriteRoutesTest {
     }
 
     RateLimiter limiter;
+    UserLane lane = UserLane.of((user, run) -> run.run(), (user, run) -> run.run());
 
     Pipeline pipeline() {
         Router router = BotApi.routes(FakePublicData.standard(), List.of(), () -> new Health.Status(true, true));
@@ -109,7 +124,7 @@ class WriteRoutesTest {
         var access = new GuildAccess(discord, clock);
         RateLimiter limiter = this.limiter = new RateLimiter(clock);
         new AccountRoutes(mock(Logins.class), sessions, discord, access, personal::status, settings::recent).register(router);
-        new WriteRoutes(settings, personal, data, stats, discord, access, limiter, clock).register(router);
+        new WriteRoutes(settings, personal, data, stats, discord, access, limiter, lane, sessions::find, clock).register(router);
         var p = new Pipeline(router, new Signatures(TestRequests.KEYS, clock, clock.instant().minusSeconds(60)), limiter, o -> {},
                 Pipeline.MAX_IN_FLIGHT, Pipeline.READ_BUDGET, false, clock, sessions::find, claimedNonces::add, writesOn::get);
         opened.add(p);
@@ -196,9 +211,63 @@ class WriteRoutesTest {
         assertEquals(Set.of("user", "dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions", "kept"), keys(json(view)));
         ApiResponse deleted = send(p, "DELETE", "/internal/v1/me/data", null);
         assertEquals(200, deleted.status());
-        assertEquals(Set.of("dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions"), keys(json(deleted)));
+        assertEquals(Set.of("dmAlerts", "studyTimer", "pastSemesters", "promoPrefs", "sessions", "dmMessages", "renamed"), keys(json(deleted)));
         verify(data).delete(USER);
         verify(data, never()).delete(OTHER_USER);
+    }
+
+    @Test void aDeletionThatDidNotFinishIsNeverReportedAsDone() throws Exception {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        doThrow(new UserData.Incomplete("half", null)).doThrow(new UserLane.Busy()).doReturn(new UserData.Deleted(false, false, 0, false, 1, 0, 0)).when(data).delete(USER);
+        for (int i = 0; i < 2; i++) {
+            ApiResponse half = send(p, "DELETE", "/internal/v1/me/data", null);
+            assertEquals(503, half.status());
+            assertTrue(json(half).get("message").asText().startsWith("Not everything could be deleted."));
+        }
+        assertEquals(200, send(p, "DELETE", "/internal/v1/me/data", null).status(), "trying again works");
+    }
+
+    /** The session is there when the request comes in, and ended by a deletion before it is the change's turn. */
+    @Test void aChangeThatWaitedBehindADeletionWritesNothing() throws Exception {
+        pace = Duration.ZERO;
+        var ended = new AtomicBoolean();
+        when(sessions.find(TOKEN)).thenAnswer(a -> ended.get() ? Optional.empty() : Optional.of(loggedIn(session(USER, WebSessions.hash(TOKEN)))));
+        lane = UserLane.of((user, run) -> { ended.set(true); run.run(); }, (user, run) -> run.run());
+        var p = pipeline();
+        Map<String, String> changes = new LinkedHashMap<>();
+        changes.put("PUT " + GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}");
+        changes.put("PUT /internal/v1/me/alerts", "{\"sections\":[\"major-pc\"]}");
+        changes.put("POST /internal/v1/me/alerts/test", null);
+        for (var change : changes.entrySet()) {
+            ended.set(false);
+            String[] to = change.getKey().split(" ");
+            var answer = send(p, to[0], to[1], change.getValue());
+            assertEquals(401, answer.status(), change.getKey() + " " + answer.bodyText());
+        }
+        assertEquals(List.of(), settings.calls);
+        assertEquals(List.of(), personal.calls);
+    }
+
+    @Test void aChangeDuringADeletionIsRefused() throws Exception {
+        pace = Duration.ZERO;
+        lane = UserLane.of((user, run) -> { throw new java.util.concurrent.RejectedExecutionException(); }, (user, run) -> run.run());
+        var p = pipeline();
+        var answer = send(p, "PUT", GUILD + "/role-picker", "{\"v\":\"" + V + "\",\"channelId\":\"" + CHANNEL + "\"}");
+        assertEquals(503, answer.status());
+        assertEquals("busy", json(answer).get("error").asText());
+        assertEquals(503, send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[]}").status());
+        assertEquals(List.of(), settings.calls);
+        assertEquals(List.of(), personal.calls);
+        assertEquals(200, send(p, "DELETE", "/internal/v1/me/data", null).status());
+    }
+
+    @Test void theDownloadIsOnlyYourOwn() {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        assertEquals(200, send(p, "GET", "/internal/v1/me/export", null).status());
+        assertEquals(400, send(p, "GET", "/internal/v1/me/export?userId=" + OTHER_USER, null).status());
+        verify(data, never()).export(eq(OTHER_USER), any());
     }
 
     @Test void pageCountsAreAddedCountsOnly() {
@@ -493,6 +562,7 @@ class WriteRoutesTest {
         reads.check("me-alerts-write.json", send(p, "PUT", "/internal/v1/me/alerts", "{\"sections\":[\"major-pc\"]}"), 200);
         reads.check("me-alerts-test.json", send(p, "POST", "/internal/v1/me/alerts/test", null), 200);
         reads.check("me-data.json", send(p, "GET", "/internal/v1/me/data", null), 200);
+        reads.check("me-export.json", send(p, "GET", "/internal/v1/me/export", null), 200);
         reads.check("me-data-deleted.json", send(p, "DELETE", "/internal/v1/me/data", null), 200);
         settings.next = new WebSettings.DiscordFailed("Discord stopped answering partway. Created so far: #free-games, @Free Games: Major PC; "
                 + "no settings were changed. Try again in a moment: what exists now is reused.", Optional.of(snapshot()));

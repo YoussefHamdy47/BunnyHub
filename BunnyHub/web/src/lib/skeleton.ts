@@ -7,7 +7,7 @@ export function skeletonFor(path: string): SkeletonKind | null {
   if (/^\/dashboard\/[0-9]{17,20}(\/[a-z-]+)?$/.test(path)) return "server";
   if (/^\/account(\/|$)/.test(path)) return "panel";
   if (/^\/(free-games|deals|game-pass-ps-plus)$/.test(path)) return "games";
-  if (/^\/(about|commands)$/.test(path)) return "text";
+  if (/^\/(about|commands|privacy|terms)$/.test(path)) return "text";
   return null;
 }
 
@@ -18,9 +18,12 @@ const PAGES: Record<string, string> = {
   "/game-pass-ps-plus": "Game Pass & PS Plus",
   "/commands": "Commands",
   "/about": "About",
+  "/privacy": "Privacy Policy",
+  "/terms": "Terms of Service",
   "/dashboard": "My Servers",
   "/account": "Account",
   "/account/alerts": "My Alerts",
+  "/account/delete": "Delete My Data",
 };
 
 /** What the loading screen says. */

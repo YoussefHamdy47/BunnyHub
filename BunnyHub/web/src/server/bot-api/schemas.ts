@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 /**
- * zod schemas for Bot API contract v2 (contract/, section 5.4.1), one per response shape. Objects are strict: a
+ * zod schemas for Bot API contract v4 (contract/, section 5.4.1), one per response shape. Objects are strict: a
  * field the contract doesn't have, a missing one or a wrong type makes the whole response an error, never a
  * half-parsed page. Every URL must be https (section 9.1: no javascript: links). test/contract.test.ts parses every
  * fixture and some hostile variants.
  */
-export const CONTRACT_VERSION = 3;
+export const CONTRACT_VERSION = 4;
 
 const httpsUrl = z.string().max(2048).refine((v) => {
   try {
@@ -20,6 +20,8 @@ const httpsUrl = z.string().max(2048).refine((v) => {
 const instant = z.iso.datetime({ offset: false });
 const id = z.string().min(1).max(200);
 const snowflake = z.string().regex(/^[0-9]{17,20}$/);
+/** What a deleted person is called in a server's history. */
+const DELETED_USER = "Deleted user";
 const slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/);
 const text = z.string().max(10_000);
 const count = z.number().int().nonnegative();
@@ -161,7 +163,7 @@ export const Guild = z.strictObject({
   }),
   channels: z.array(z.strictObject({ id: snowflake, name: text, announcement: z.boolean(), canPost: z.boolean(), reason: text.nullable() })),
   roles: z.array(z.strictObject({ id: snowflake, name: text, color: z.number().int().nonnegative(), pickable: z.boolean(), canPing: z.boolean(), reason: text.nullable() })),
-  changes: z.array(z.strictObject({ at: instant, userId: snowflake, name: text, action: z.string().regex(/^[a-z0-9.-]{1,64}$/), summary: text })),
+  changes: z.array(z.strictObject({ at: instant, userId: z.union([snowflake, z.literal(DELETED_USER)]), name: text, action: z.string().regex(/^[a-z0-9.-]{1,64}$/), summary: text })),
 });
 export type Guild = z.infer<typeof Guild>;
 
@@ -181,7 +183,23 @@ export const MeData = z.strictObject({
   sessions: count,
   kept: text,
 });
-export const MeDataDeleted = z.strictObject({ dmAlerts: z.boolean(), studyTimer: z.boolean(), pastSemesters: count, promoPrefs: z.boolean(), sessions: count });
+export const MeDataDeleted = z.strictObject({ dmAlerts: z.boolean(), studyTimer: z.boolean(), pastSemesters: count, promoPrefs: z.boolean(), sessions: count, dmMessages: count, renamed: count });
+/** Everything stored about the person, for their own file; only its outline is fixed. */
+const record = z.record(z.string(), z.unknown());
+export const MeExport = z.strictObject({
+  exportedAt: instant,
+  user: record,
+  dmAlerts: record.nullable(),
+  dmMessages: z.array(record),
+  dmMessageEdits: z.array(record),
+  studyAccount: record.nullable(),
+  studyTimer: record.nullable(),
+  pastSemesters: z.array(record),
+  promoPreferences: record.nullable(),
+  sessions: z.array(record),
+  serverChanges: z.array(record),
+  otherRecords: z.array(record),
+});
 
 // ---- errors (section 5.3): one shape; 409 and Discord failures mid-write carry the settings now ----
 

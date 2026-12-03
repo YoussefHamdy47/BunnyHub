@@ -16,6 +16,7 @@ import java.util.OptionalDouble;
  */
 @SuppressWarnings("unused") // Discovered reflectively by ButtonRouter.
 public class LongSessionButtons extends BunnyButton {
+    @Override public boolean developersInTestServersOnly() { return true; }
     @Override public String getPrefix() { return LongSessionPrompt.BUTTON_PREFIX; }
     @Override public long cooldownMillis() { return ECONOMY_COOLDOWN; }
 

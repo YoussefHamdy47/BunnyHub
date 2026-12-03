@@ -8,6 +8,7 @@ import org.bunnys.bunnynexus.timers.buttons.SessionMenuManager;
 /** Pause, resume, switch and stop buttons on a live study session card. */
 @SuppressWarnings("unused") // Discovered reflectively by ButtonRouter.
 public class SessionMenuButtons extends BunnyButton {
+    @Override public boolean developersInTestServersOnly() { return true; }
     @Override public boolean deferEditBeforeDispatch() { return true; }
 
     @Override

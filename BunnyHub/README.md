@@ -18,26 +18,13 @@
 
 </div>
 
-A Discord bot for free-game alerts, game deals, study tracking and server moderation, built on the **BunnyHub**
+A Discord bot for free-game alerts, game deals and server moderation, built on the **BunnyHub**
 command framework. Java 21, JDA 6 and MongoDB.
 
 ## Commands
 
 Run `/help` in Discord for the full, always-current list with options and examples. `/help command:<name>`
 jumps straight to one command.
-
-### Study
-
-| Command | What it does |
-| --- | --- |
-| `/timer register` | Start a semester and begin tracking study time |
-| `/timer start` | Start a study session for a course, with pause, resume and stop controls |
-| `/timer switch` | Switch course without stopping the timer |
-| `/timer end-session` | End a session even if its menu is gone |
-| `/timer stats` | Study statistics, streaks and progress |
-| `/timer gpa` | Academic record and cumulative GPA |
-| `/timer add-subject`, `remove-subject`, `update-subject` | Manage courses and grades (retakes keep study history) |
-| `/timer end_semester` | Archive the current semester |
 
 ### Free games
 
@@ -89,7 +76,7 @@ jumps straight to one command.
 | `/help` | Every command, grouped by category |
 
 Most commands also work by mentioning the bot, for example `@BunnyNexus avatar` or `@BunnyNexus info server`.
-Timer, moderation and free-game setup commands are slash-only.
+Moderation and free-game setup commands are slash-only.
 
 ### Owner only
 
@@ -102,8 +89,6 @@ server, in its alert channel (the major PC one when set). Run it in a review cha
 with the server count, and nothing is sent until you press **Send with ping** (each server's free-game role) or
 **Send without ping** within 15 minutes. @everyone and @here are never pinged. Add `section:` (for example Indie & other PC) to reach only servers with
 that section's channel; `if-missing: Use its main channel` sends the rest to their main channel instead of skipping them.
-Add `image-url:` with a stable, direct HTTPS image URL to include an image in the preview and delivered announcement.
-The URL is saved with the draft for retries; omit it for text-only announcements.
 **Stop this announcement** cancels the servers not reached yet. Type `\n` in the message for a new line.
 
 Possible duplicates between GamerPower and Epic are held, not posted twice: the review channel gets one
@@ -388,9 +373,5 @@ The MongoDB integration tests (`*IT`) need a local `mongod` and run only when gi
 ```bash
 ./mvnw verify -Dtest='*IT' -Dbunny.test.mongod=/path/to/mongod
 ```
-
-## License
-
-AGPL-3.0, with two additional terms under its section 7: visible credit ("Based on BunnyNexus by Youssef Hamdy", with a link to this repository) in any bot or website that runs this code, and no use of the BunnyNexus or BunnyHub names or logos as its own branding. See [LICENSE](../LICENSE) and [NOTICE](../NOTICE).
 
 Made by .Bunnys

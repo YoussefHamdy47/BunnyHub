@@ -8,6 +8,7 @@ import org.bunnys.bunnynexus.timers.buttons.GPAPaginator;
 /** Page buttons on {@code /timer gpa} menus; see {@link org.bunnys.bunnynexus.timers.buttons.GPAPaginator}. */
 @SuppressWarnings("unused") // Discovered reflectively by ButtonRouter.
 public class GPAMenuButtons extends BunnyButton {
+    @Override public boolean developersInTestServersOnly() { return true; }
 
     @Override
     public String getPrefix() {

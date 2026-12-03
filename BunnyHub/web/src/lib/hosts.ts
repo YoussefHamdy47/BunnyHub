@@ -1,9 +1,11 @@
+import { isLegalPath, legalListed } from "./legal";
+
 /**
  * Section 8.2: one app, two hostnames. The public site and the dashboard never share routes: a dashboard route on
  * the public host is a 404 and the other way round; any other host is a 404, except REDIRECT_HOSTS (Railway's own
  * domain), which get a 308 to PUBLIC_URL. Hostnames come only from env vars (the domain isn't decided yet).
  */
-export type HostConfig = { publicUrl: URL; dashboardUrl: URL; redirectHosts: string[] };
+export type HostConfig = { publicUrl: URL; dashboardUrl: URL; redirectHosts: string[]; legal: boolean };
 
 export type HostDecision =
   | { kind: "serve"; area: "public" | "dashboard" | "any" }
@@ -44,7 +46,7 @@ export function hostConfig(env: Record<string, string | undefined> = process.env
   const dashboardUrl = checkedUrl("DASHBOARD_URL", env.DASHBOARD_URL);
   if (publicUrl.host === dashboardUrl.host) throw new Error("PUBLIC_URL and DASHBOARD_URL must be different hosts (section 8.2)");
   const redirectHosts = (env.REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
-  return { publicUrl, dashboardUrl, redirectHosts };
+  return { publicUrl, dashboardUrl, redirectHosts, legal: legalListed(publicUrl.href) };
 }
 
 export function decideHost(cfg: HostConfig, hostHeader: string | null, pathname: string, search = ""): HostDecision {
@@ -52,6 +54,7 @@ export function decideHost(cfg: HostConfig, hostHeader: string | null, pathname:
   const host = (hostHeader ?? "").trim().toLowerCase();
   if (host === cfg.publicUrl.host) {
     if (FRAMEWORK_PATHS.test(pathname)) return { kind: "serve", area: "public" };
+    if (!cfg.legal && isLegalPath(pathname)) return { kind: "not-found" };
     return DASHBOARD_PATHS.test(pathname) ? { kind: "not-found" } : { kind: "serve", area: "public" };
   }
   if (host === cfg.dashboardUrl.host) {

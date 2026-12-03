@@ -34,5 +34,14 @@ public final class Deployment {
                     + ". Set a separate test database name in the test env file.");
     }
 
+    /** The bot's own test server, used while {@code TEST_SERVERS} isn't set. */
+    static final String TEST_SERVER = "1187559385359200316";
+
+    /** The test servers ({@code TEST_SERVERS}, ids separated by commas). A value with no valid id means none at all. */
+    public static String[] testServers(String raw) {
+        if (raw == null) return new String[]{TEST_SERVER};
+        return java.util.Arrays.stream(raw.split("[,\\s]+")).filter(id -> id.matches("[0-9]{17,20}")).distinct().toArray(String[]::new);
+    }
+
     public static boolean testInstance() { return Boolean.getBoolean(TEST_INSTANCE); }
 }

@@ -31,7 +31,7 @@ public class Main {
                 .setAutocompletePool(2, 32)
                 .addIntents(GatewayIntent.GUILD_MESSAGES, GatewayIntent.DIRECT_MESSAGES)
                 .addDeveloperIds("333644367539470337")
-                .addTestServerIds("1187559385359200316")
+                .addTestServerIds(Deployment.testServers(TokenLoader.getEnvQuietly("TEST_SERVERS")))
                 .setLogActions(false);
     }
 }

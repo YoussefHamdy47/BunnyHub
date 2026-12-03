@@ -1,6 +1,7 @@
 package org.bunnys.bunnynexus.botapi;
 
 import org.bunnys.bunnynexus.accounts.UserData;
+import org.bunnys.bunnynexus.accounts.WebSessions;
 import org.bunnys.bunnynexus.commands.freebies.FreebieCatchUp;
 import org.bunnys.bunnynexus.deals.DealRepository;
 import org.bunnys.bunnynexus.deals.DealStore;
@@ -11,6 +12,8 @@ import org.bunnys.bunnynexus.settings.PersonalSettings;
 import org.bunnys.bunnynexus.settings.SettingResult;
 import org.bunnys.bunnynexus.settings.SettingsForms;
 import org.bunnys.bunnynexus.settings.WebSettings;
+import org.bunnys.utils.BunnyLog;
+import org.bunnys.utils.FailureDiagnostics;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -18,6 +21,8 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -67,7 +72,8 @@ final class WriteRoutes {
     record MessageDto(String message) {}
     record DataDto(AccountRoutes.UserDto user, AccountRoutes.AlertsDto dmAlerts, boolean studyTimer, long pastSemesters, boolean promoPrefs,
                    long sessions, String kept) {}
-    record DeletedDto(boolean dmAlerts, boolean studyTimer, long pastSemesters, boolean promoPrefs, long sessions) {}
+    /** @param renamed records of servers that now say "Deleted user" */
+    record DeletedDto(boolean dmAlerts, boolean studyTimer, long pastSemesters, boolean promoPrefs, long sessions, long dmMessages, long renamed) {}
 
     /** A body that broke a rule of its shape; {@code message} names the field. */
     static final class Invalid extends Exception {
@@ -81,12 +87,14 @@ final class WriteRoutes {
     private final DiscordView discord;
     private final GuildAccess access;
     private final RateLimiter limiter;
+    private final UserLane lane;
+    private final Function<String, Optional<WebSessions.Session>> sessions;
     private final Clock clock;
 
     WriteRoutes(WebSettings settings, PersonalSettings personal, UserData data, WebStats stats, DiscordView discord, GuildAccess access,
-                RateLimiter limiter, Clock clock) {
+                RateLimiter limiter, UserLane lane, Function<String, Optional<WebSessions.Session>> sessions, Clock clock) {
         this.settings = settings; this.personal = personal; this.data = data; this.stats = stats; this.discord = discord;
-        this.access = access; this.limiter = limiter; this.clock = clock;
+        this.access = access; this.limiter = limiter; this.lane = lane; this.sessions = sessions; this.clock = clock;
     }
 
     static final Map<String, FreebieSection> SECTIONS = new LinkedHashMap<>();
@@ -108,8 +116,9 @@ final class WriteRoutes {
         router.change("PUT", "/internal/v1/me/alerts", write, LONG_BUDGET, this::setAlerts);
         router.change("POST", "/internal/v1/me/alerts/test", write, LONG_BUDGET, this::testDm);
         router.session("GET", "/internal/v1/me/data", Router.Kind.SESSION, RateLimiter.Limit.USER_READ, WRITE_BUDGET, this::myData);
+        router.session("GET", "/internal/v1/me/export", Router.Kind.SESSION, RateLimiter.Limit.USER_READ, LONG_BUDGET, this::export);
         // Deleting your own data works during maintenance too (the kill switch pauses settings changes only).
-        router.unpausableChange("DELETE", "/internal/v1/me/data", write, WRITE_BUDGET, this::deleteMyData);
+        router.unpausableChange("DELETE", "/internal/v1/me/data", write, LONG_BUDGET, this::deleteMyData);
         router.add("POST", "/internal/v1/stats", Router.Kind.WRITE, RateLimiter.Limit.STATS, false, null, this::stats);
     }
 
@@ -223,7 +232,16 @@ final class WriteRoutes {
             RateLimiter.Decision once = limiter.take(extra, guildId);
             if (!once.allowed()) return ApiErrors.limited(once.retryAfter());
         }
-        var outcome = write.apply(new WebSettings.Actor(user.userId(), user.name()));
+        WebSettings.Outcome outcome;
+        try {
+            outcome = own(request, () -> write.apply(new WebSettings.Actor(user.userId(), user.name())));
+        } catch (UserLane.Busy busy) {
+            if (extra != null) limiter.refund(extra, guildId);
+            return ApiErrors.busy(OWN_BUSY);
+        } catch (LoggedOut gone) {
+            if (extra != null) limiter.refund(extra, guildId);
+            return ApiErrors.noSession();
+        }
         // Not done: "Set Up Everything" may be tried again at once (after fixing a permission, or after Discord failed partway).
         if (extra != null && !(outcome instanceof WebSettings.Done)) limiter.refund(extra, guildId);
         return switch (outcome) {
@@ -313,7 +331,14 @@ final class WriteRoutes {
             return ApiErrors.badRequest(e.getMessage());
         }
         String userId = request.sessionUser().userId();
-        var result = personal.setAlerts(userId, sections);
+        Optional<SettingResult> result;
+        try {
+            result = own(request, () -> personal.setAlerts(userId, sections));
+        } catch (UserLane.Busy busy) {
+            return ApiErrors.busy(OWN_BUSY);
+        } catch (LoggedOut gone) {
+            return ApiErrors.noSession();
+        }
         if (result.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
         if (result.get() instanceof SettingResult.Refused refused) return ApiErrors.refused(plain(refused.reason()));
         var status = personal.status(userId);
@@ -330,7 +355,14 @@ final class WriteRoutes {
             Pipeline.strike(limiter, userId);
             return ApiErrors.limited(allowed.retryAfter());
         }
-        var result = personal.testDm(userId);
+        Optional<SettingResult> result;
+        try {
+            result = own(request, () -> personal.testDm(userId));
+        } catch (UserLane.Busy busy) {
+            return ApiErrors.busy(OWN_BUSY);
+        } catch (LoggedOut gone) {
+            return ApiErrors.noSession();
+        }
         if (result.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
         if (result.get() instanceof SettingResult.Refused refused) return ApiErrors.refused(refused.reason());
         return ok(new MessageDto(result.get().text()));
@@ -340,9 +372,7 @@ final class WriteRoutes {
         var bad = request.unexpectedQuery(Set.of());
         if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
         var user = request.sessionUser();
-        var view = data.view(user.userId());
-        if (view.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
-        var v = view.get();
+        var v = data.view(user.userId());
         var status = personal.status(user.userId());
         return ok(new DataDto(AccountRoutes.user(user), alerts(status.map(s -> new org.bunnys.bunnynexus.settings.DmSettings.Status(s.enabled(), v.dmAlerts()))
                 .orElse(null)), v.timerAccount(), v.pastSemesters(), v.promoPrefs(), v.sessions(), UserData.KEPT));
@@ -353,10 +383,40 @@ final class WriteRoutes {
         var bad = request.unexpectedQuery(Set.of());
         if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
         if (!freshLogin(request)) return ApiErrors.reauth();
-        var deleted = data.delete(request.sessionUser().userId());
-        if (deleted.isEmpty()) return ApiErrors.busy("Free-game alerts are starting. Try again in a few seconds.");
-        var d = deleted.get();
-        return ok(new DeletedDto(d.dmAlerts(), d.timerAccount(), d.pastSemesters(), d.promoPrefs(), d.sessions()));
+        String userId = request.sessionUser().userId();
+        try {
+            var d = lane.last(userId, () -> data.delete(userId));
+            return ok(new DeletedDto(d.dmAlerts(), d.timerAccount(), d.pastSemesters(), d.promoPrefs(), d.sessions(), d.dmMessages(), d.renamed()));
+        } catch (UserData.Incomplete | UserLane.Busy notDone) {
+            BunnyLog.warning("[BotApi] Deleting someone's data did not finish | " + FailureDiagnostics.describe(notDone));
+            return ApiErrors.busy(NOT_ALL_DELETED);
+        }
+    }
+
+    static final String NOT_ALL_DELETED = "Not everything could be deleted. What was deleted stays deleted. Try again in a few seconds.";
+    static final String OWN_BUSY = "Another change of yours is still running. Try again in a few seconds.";
+
+    /** The session ended while the change waited for its turn. */
+    private static final class LoggedOut extends RuntimeException {
+        LoggedOut() { super(null, null, false, false); }
+    }
+
+    /**
+     * A change in the person's lane. The session is looked up again once it is their turn: a deletion of their data that
+     * ran since the request came in has ended it, and the change must not write their id again.
+     */
+    private <T> T own(ApiRequest request, Supplier<T> change) {
+        return lane.call(request.sessionUser().userId(), () -> {
+            if (request.session().flatMap(sessions).isEmpty()) throw new LoggedOut();
+            return change.get();
+        });
+    }
+
+    ApiResponse export(ApiRequest request) {
+        var bad = request.unexpectedQuery(Set.of());
+        if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
+        var user = request.sessionUser();
+        return ok(data.export(user.userId(), user.name()));
     }
 
     static AccountRoutes.AlertsDto alerts(org.bunnys.bunnynexus.settings.DmSettings.Status status) {

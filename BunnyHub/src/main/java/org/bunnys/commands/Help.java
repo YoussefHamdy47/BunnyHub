@@ -25,8 +25,8 @@ public final class Help extends BunnyCommand {
         addAliases("commands", "h");
         setDeferBeforeDispatch(true);
         setCooldown(3);
-        setExample("/help command:timer start");
-        addOption(new OptionData(OptionType.STRING, "command", "Jump straight to one command, e.g. timer start", false)
+        setExample("/help command:free-games setup");
+        addOption(new OptionData(OptionType.STRING, "command", "Jump straight to one command, e.g. free-games setup", false)
                 .setAutoComplete(true));
     }
 

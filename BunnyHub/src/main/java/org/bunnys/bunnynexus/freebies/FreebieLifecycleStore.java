@@ -172,10 +172,19 @@ final class FreebieLifecycleStore {
                 batch.add(edit);
             }
             queued += insertIgnoringDuplicates(batch);
+            if (dm) dropOrphans(batch);
             after = page.getLast().getString("_id");
             if (page.size() < PAGE) break;
         }
         return new Planned(queued, without);
+    }
+
+    /** The DM was deleted (the person deleted their data) while its edit was being planned: the edit goes too. */
+    private void dropOrphans(List<Document> edits) {
+        Map<String, String> editOf = new HashMap<>();
+        for (var e : edits) editOf.put(e.getString("deliveryId").substring("dm|".length()), e.getString("_id"));
+        for (var d : dmJobs.find(in("_id", editOf.keySet())).projection(Projections.include("_id"))) editOf.remove(d.getString("_id"));
+        if (!editOf.isEmpty()) jobs.deleteMany(in("_id", editOf.values()));
     }
 
     /**

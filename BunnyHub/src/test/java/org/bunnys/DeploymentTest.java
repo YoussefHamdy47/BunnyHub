@@ -40,4 +40,10 @@ class DeploymentTest {
     @Test void aTestInstanceIsOnlyThatWhenAskedFor() {
         assertFalse(Deployment.testInstance(), "the normal start script sets no test flag");
     }
+
+    @Test void testServersAreOnlyTheIdsGiven() {
+        assertArrayEquals(new String[]{"123456789012345678", "123456789012345679"}, Deployment.testServers(" 123456789012345678, 123456789012345679,123456789012345678 "));
+        assertEquals(0, Deployment.testServers("").length, "set to nothing: no test server at all");
+        assertEquals(0, Deployment.testServers("abc, 12").length);
+    }
 }

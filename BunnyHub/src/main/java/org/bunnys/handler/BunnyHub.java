@@ -199,6 +199,11 @@ public class BunnyHub implements AutoCloseable {
         interactionExecutor.submit(userId, action);
     }
 
+    /** After the user's waiting actions; new ones are refused until it is done ({@link InteractionExecutor#submitLast}). */
+    public void executeLastForUser(String userId, Runnable action) {
+        interactionExecutor.submitLast(userId, action);
+    }
+
     public void executeAutocomplete(String userId, Runnable action) { autocompleteExecutor.submit(userId, action); }
     public InteractionExecutor.Snapshot getCommandWorkload() { return interactionExecutor.snapshot(); }
     public InteractionExecutor.Snapshot getAutocompleteWorkload() { return autocompleteExecutor.snapshot(); }

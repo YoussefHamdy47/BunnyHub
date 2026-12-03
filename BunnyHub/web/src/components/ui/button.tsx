@@ -14,6 +14,7 @@ const buttonVariants = cva(
       variant: {
         primary: "key key-primary text-primary-foreground",
         secondary: "key text-foreground",
+        danger: "key key-danger text-danger-foreground",
         ghost: "text-foreground transition-colors hover:bg-foreground/10 active:bg-foreground/15",
       },
       size: {

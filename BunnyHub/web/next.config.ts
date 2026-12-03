@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 import { DISCORD_EMOJI, DISCORD_IMAGES, MEDIA_HOSTS } from "./src/lib/media";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import { legalProblem } from "./src/lib/legal";
 import { OFFLINE_CSP, STATIC_SECURITY_HEADERS } from "./src/lib/security-headers";
 
 /** A browser must always ask for the newest service worker and offline page. HSTS comes from the proxy. */
@@ -45,4 +47,9 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/** A build for a public address stops while the Privacy Policy or Terms miss a fact. */
+export default function config(phase: string): NextConfig {
+  const problem = phase === PHASE_PRODUCTION_BUILD ? legalProblem(process.env.PUBLIC_URL) : null;
+  if (problem) throw new Error(problem);
+  return nextConfig;
+}

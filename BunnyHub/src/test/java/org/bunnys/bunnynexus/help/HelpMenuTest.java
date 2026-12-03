@@ -35,10 +35,20 @@ class HelpMenuTest {
         assertTrue(describe(HelpMenu.render(bot, commands, developer, HelpMenu.OVERVIEW)).contains("freebie-admin"));
     }
 
+    @Test void studyTimersAreHiddenFromEveryoneButDevelopers() {
+        for (String view : List.of(HelpMenu.OVERVIEW, "c=Study", "d=timer", "d=timer start"))
+            assertFalse(describe(HelpMenu.render(bot, commands, member, view)).toLowerCase(java.util.Locale.ROOT).matches("(?s).*(timer|study|gpa).*"), view);
+        assertTrue(HelpMenu.paths(commands, false).stream().noneMatch(p -> p.startsWith("timer")));
+        assertTrue(HelpMenu.lookup(bot, commands, member, "timer start").card().getDescription().contains("No command matches"));
+    }
+
     @Test void theOverviewLinksSupportAndTheInviteOnceKnown() {
-        assertEquals("[Support server](https://discord.gg/gGsdHYhTFv)", HelpMenu.links(java.util.Optional.empty()));
+        assertEquals("[Support server](https://discord.gg/gGsdHYhTFv)", HelpMenu.links(java.util.Optional.empty(), k -> null));
         assertEquals("[Support server](https://discord.gg/gGsdHYhTFv) · [Add BunnyNexus to your server](https://discord.com/x)",
-                HelpMenu.links(java.util.Optional.of("https://discord.com/x")));
+                HelpMenu.links(java.util.Optional.of("https://discord.com/x"), k -> null));
+        assertEquals("[Support server](https://discord.gg/gGsdHYhTFv) · [Privacy](https://a.example/privacy) · [Terms](https://a.example/terms)",
+                HelpMenu.links(java.util.Optional.empty(), k -> "https://a.example/" + (k.equals("TERMS_URL") ? "terms" : "privacy")));
+        assertEquals("[Support server](https://discord.gg/gGsdHYhTFv)", HelpMenu.links(java.util.Optional.empty(), k -> "http://a.example"), "https only");
     }
 
     @Test void everyViewRendersWithinDiscordLimits() {
@@ -62,22 +72,22 @@ class HelpMenuTest {
     }
 
     @Test void detailUsesClickableMentionsAndOwnerScopedControls() {
-        var rendered = HelpMenu.render(bot, commands, member, "d=timer start");
+        var rendered = HelpMenu.render(bot, commands, developer, "d=timer start");
         assertEquals("/timer start", rendered.card().getTitle());
         assertTrue(describe(rendered).contains("</timer start:111>"));
         var menu = rendered.rows().getFirst().getComponents().getFirst().asStringSelectMenu();
-        assertEquals("help:cat:42", menu.getCustomId());
+        assertEquals("help:cat:7", menu.getCustomId());
         var back = rendered.rows().get(2).getComponents().getFirst().asButton();
-        assertEquals("help:go:42:d=timer:a", back.getCustomId());
+        assertEquals("help:go:7:d=timer:a", back.getCustomId());
         // Undeployed commands fall back to plain code rather than a broken mention.
         assertTrue(describe(HelpMenu.render(bot, commands, member, "d=info user")).contains("`/info user`"));
     }
 
     @Test void lookupToleratesSlashesAliasesAndPastedOptions() {
-        assertEquals("/timer start", HelpMenu.lookup(bot, commands, member, " /Timer  start subject:math ").card().getTitle());
+        assertEquals("/timer start", HelpMenu.lookup(bot, commands, developer, " /Timer  start subject:math ").card().getTitle());
         assertEquals("/avatar", HelpMenu.lookup(bot, commands, member, "pfp").card().getTitle());
-        assertEquals("/timer", HelpMenu.lookup(bot, commands, member, "timer nonsense").card().getTitle());
-        assertTrue(HelpMenu.lookup(bot, commands, member, "study").card().getTitle().contains("Study"));
+        assertEquals("/timer", HelpMenu.lookup(bot, commands, developer, "timer nonsense").card().getTitle());
+        assertTrue(HelpMenu.lookup(bot, commands, developer, "study").card().getTitle().contains("Study"));
         var missing = HelpMenu.lookup(bot, commands, member, "`nope`");
         assertTrue(missing.card().getDescription().contains("No command matches `'nope'`"));
         // Owner commands stay hidden from members even when typed exactly.
@@ -100,10 +110,10 @@ class HelpMenuTest {
 
     @Test void subcommandsAreListedEverywhereWithoutEmojiClutter() {
         // Overview: each branch is listed (and clickable once deployed) under its command.
-        String overview = describe(HelpMenu.render(bot, commands, member, HelpMenu.OVERVIEW));
+        String overview = describe(HelpMenu.render(bot, commands, developer, HelpMenu.OVERVIEW));
         assertTrue(overview.contains("</timer start:111>") && overview.contains("`/free-games setup`"), overview);
         // Category page: one line per branch, with what it does.
-        String study = describe(HelpMenu.render(bot, commands, member, "c=Study"));
+        String study = describe(HelpMenu.render(bot, commands, developer, "c=Study"));
         assertTrue(study.contains("</timer stats:111> "), study);
         // Category picker lists every subcommand, not just the commands.
         var picker = HelpMenu.render(bot, commands, member, "c=Free Games").rows().get(1).getComponents().getFirst().asStringSelectMenu();
@@ -113,7 +123,7 @@ class HelpMenuTest {
         for (String command : List.of("/moderation ban", "/moderation unban", "/moderation kick", "/moderation mute", "/moderation unmute"))
             assertTrue(moderation.contains(command), moderation);
         for (String view : List.of(HelpMenu.OVERVIEW, "c=Moderation", "d=moderation mute", "d=timer start", "d=timer")) {
-            String text = describe(HelpMenu.render(bot, commands, member, view));
+            String text = describe(HelpMenu.render(bot, commands, developer, view));
             assertTrue(text.codePoints().noneMatch(c -> Character.getType(c) == Character.OTHER_SYMBOL && c >= 0x2600),
                     view + " has emoji: " + text);
         }

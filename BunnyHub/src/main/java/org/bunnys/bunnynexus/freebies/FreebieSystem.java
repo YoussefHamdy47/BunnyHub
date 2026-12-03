@@ -396,7 +396,11 @@ public final class FreebieSystem {
         var plan = repository.plan(offer, FreebieCleanup.deliverable(jda.get(), subscriptions.forStore(offer.store())), now);
         int planned = plan.planned();
         // DMs are planned before fan-out is recorded as done, so a crash in between replans them (idempotently).
-        if (config.dmEnabled()) repository.dmJobs().plan(offer.id(), repository.dmSubscribers().following(offer.store().section()), now);
+        if (config.dmEnabled()) {
+            var following = repository.dmSubscribers().following(offer.store().section());
+            repository.dmJobs().plan(offer.id(), following, now);
+            repository.dmJobs().dropUnsubscribed(offer.id(), following, repository.dmSubscribers());
+        }
         repository.setFanoutDone(offer.id(), planned);
         if (repository.offer(offer.id()).map(FreebieOffer::state).orElse(null) == FreebieOffer.State.STOPPED) {
             repository.cancelPending(offer.id(), "stopped while sending was being planned", now);

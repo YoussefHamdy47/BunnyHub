@@ -35,7 +35,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const nonce = h.get("x-nonce") ?? undefined;
   const area = h.get("x-area") === "dashboard" ? "dashboard" : "public";
   const env = serverEnv();
-  const { publicUrl, dashboardUrl } = hostConfig();
+  const { publicUrl, dashboardUrl, legal } = hostConfig();
   // The login cookie exists on the dashboard host only; the public host never looks for one.
   const w = area === "dashboard" ? await who() : ({ kind: "out" } as const);
   const signedIn = w.kind === "in" && env.login ? w : null;
@@ -67,7 +67,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <PageLoading hosts={[publicUrl.origin, dashboardUrl.origin]} />
         <Images />
         <Offline />
-        <Footer home={to("/")} aboutUrl={to("/about")} inviteUrl={env.inviteUrl} supportUrl={env.supportUrl} voteUrl={env.voteUrl} />
+        <Footer home={to("/")} aboutUrl={to("/about")} privacyUrl={legal ? to("/privacy") : null} termsUrl={legal ? to("/terms") : null} inviteUrl={env.inviteUrl} supportUrl={env.supportUrl} voteUrl={env.voteUrl} />
       </body>
     </html>
   );

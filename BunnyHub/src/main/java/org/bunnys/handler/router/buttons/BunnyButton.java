@@ -52,4 +52,7 @@ public abstract class BunnyButton {
      * @param args the component id split on {@code ':'}, prefix included
      */
     public abstract void execute(BunnyHub client, ButtonInteractionEvent event, String[] args);
+
+    /** Only for developers in a test server; the router refuses everyone else before anything runs. */
+    public boolean developersInTestServersOnly() { return false; }
 }

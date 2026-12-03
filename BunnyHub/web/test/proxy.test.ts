@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { config } from "@/proxy";
 import { isOwnFile, methodAllowed } from "@/lib/hosts";
-import nextConfig from "../next.config";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import config_ from "../next.config";
+
+const nextConfig = config_(PHASE_DEVELOPMENT_SERVER);
 
 const guarded = (path: string) => new RegExp(`^${config.matcher[0]}$`).test(path);
 

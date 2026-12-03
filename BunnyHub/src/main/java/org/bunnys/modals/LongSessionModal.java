@@ -14,6 +14,7 @@ import java.util.OptionalDouble;
  */
 @SuppressWarnings("unused") // Discovered reflectively by ModalRouter.
 public class LongSessionModal extends BunnyModal {
+    @Override public boolean developersInTestServersOnly() { return true; }
     @Override public String getPrefix() { return LongSessionPrompt.MODAL_PREFIX; }
     @Override public boolean deferEditBeforeDispatch() { return true; }
 

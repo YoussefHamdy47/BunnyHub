@@ -29,6 +29,7 @@ const SCHEMAS: Record<string, z.ZodType | null> = {
   "me-alerts.json": S.Alerts,
   "me-data-deleted.json": S.MeDataDeleted,
   "me-data.json": S.MeData,
+  "me-export.json": S.MeExport,
   "public-commands.json": S.Commands,
   "public-console.json": S.Console,
   "public-deals.json": S.DealList,

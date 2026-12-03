@@ -13,6 +13,7 @@ import org.bunnys.utils.SystemEmbeds;
 /** The typed confirmation that archives a semester: {@code semester_end_modal:<owner>:<requestedAt>:<revision>}. */
 @SuppressWarnings("unused") // Discovered reflectively by ModalRouter.
 public class SemesterEndModal extends BunnyModal {
+    @Override public boolean developersInTestServersOnly() { return true; }
     @Override public boolean deferEditBeforeDispatch() { return true; }
 
     @Override

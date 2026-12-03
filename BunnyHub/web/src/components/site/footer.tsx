@@ -1,10 +1,10 @@
-import { Info, LifeBuoy } from "lucide-react";
+import { Info, LifeBuoy, ScrollText, ShieldCheck } from "lucide-react";
 import { DiscordIcon, TopggIcon } from "./brand-icons";
 import { Logo } from "./logo";
 
-type Links = { home: string; aboutUrl: string; inviteUrl: string | null; supportUrl: string | null; voteUrl: string | null };
+type Links = { home: string; aboutUrl: string; privacyUrl: string | null; termsUrl: string | null; inviteUrl: string | null; supportUrl: string | null; voteUrl: string | null };
 
-export function Footer({ home, aboutUrl, inviteUrl, supportUrl, voteUrl }: Links) {
+export function Footer({ home, aboutUrl, privacyUrl, termsUrl, inviteUrl, supportUrl, voteUrl }: Links) {
   const link = "inline-flex items-center gap-2 rounded-sm font-medium text-muted-foreground transition-colors hover:text-foreground";
   return (
     <footer className="mt-24 border-t">
@@ -37,6 +37,20 @@ export function Footer({ home, aboutUrl, inviteUrl, supportUrl, voteUrl }: Links
               <Info className="size-[1.15em]" aria-hidden /> About
             </a>
           </li>
+          {privacyUrl && (
+            <li>
+              <a href={privacyUrl} className={link}>
+                <ShieldCheck className="size-[1.15em]" aria-hidden /> Privacy
+              </a>
+            </li>
+          )}
+          {termsUrl && (
+            <li>
+              <a href={termsUrl} className={link}>
+                <ScrollText className="size-[1.15em]" aria-hidden /> Terms
+              </a>
+            </li>
+          )}
         </ul>
       </div>
     </footer>

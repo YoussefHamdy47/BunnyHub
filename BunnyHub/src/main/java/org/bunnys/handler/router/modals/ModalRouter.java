@@ -2,6 +2,7 @@ package org.bunnys.handler.router.modals;
 
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import org.bunnys.handler.BunnyHub;
+import org.bunnys.handler.commands.CommandGate;
 import org.bunnys.handler.ClassScanner;
 import org.bunnys.utils.BunnyLog;
 import org.bunnys.utils.ErrorReporter;
@@ -43,6 +44,11 @@ public class ModalRouter {
             String targetModal = args[0].toLowerCase(Locale.ROOT);
             BunnyModal modal = MODALS.get(targetModal);
 
+            if (modal != null && modal.developersInTestServersOnly() && !CommandGate.developerInTestServer(client.getCommandRegistry(),
+                    event.getUser().getId(), event.getGuild() == null ? null : event.getGuild().getId())) {
+                event.reply(org.bunnys.handler.cards.Card.fromEmbed(CommandGate.notPublic()).message()).setEphemeral(true).queue(null, e -> {});
+                return;
+            }
             if (modal != null) {
                 if (modal.deferEditBeforeDispatch()) {
                     // Only a modal opened from a message component has a message to edit;
@@ -71,7 +77,7 @@ public class ModalRouter {
                     }
                 });
         } catch (RejectedExecutionException rex) {
-            BunnyLog.warning("[ModalRouter] Modal interaction rejected under load: " + event.getModalId());
+            BunnyLog.warning("[ModalRouter] Modal interaction rejected under load: " + args[0]);
             if (!event.isAcknowledged()) {
                 event.reply(org.bunnys.handler.cards.Card.fromEmbed(SystemEmbeds.busy()).message())
                         .setEphemeral(true).queue(null, e -> {});
@@ -80,7 +86,7 @@ public class ModalRouter {
         } catch (Throwable e) {
             // Routing itself failed, before any handler ran. Same reporting path as a
             // handler crash: this is exactly as unhandled, and just as invisible without it.
-            ErrorReporter.reportAndReply("modal routing " + event.getModalId(), e, event);
+            ErrorReporter.reportAndReply("modal routing " + args[0], e, event);
         }
     }
 }

@@ -110,8 +110,11 @@ public class MessageListener extends BunnyEvent {
             String user = event.getAuthor().getId();
             var guild = event.isFromGuild() ? java.util.Optional.of(event.getGuild().getId()) : java.util.Optional.<String>empty();
             // The ad check reads the database, so it runs off the gateway thread; at most one per person every few days.
-            java.util.concurrent.CompletableFuture.supplyAsync(() -> org.bunnys.bunnynexus.updates.ProductUpdates.userAd(user, guild))
-                    .exceptionally(failure -> java.util.Optional.empty())
+            // In this person's own lane, so it can't write behind a deletion of their data.
+            var shown = new java.util.concurrent.CompletableFuture<java.util.Optional<net.dv8tion.jda.api.components.container.Container>>();
+            try { client.executeForUser(user, () -> shown.complete(org.bunnys.bunnynexus.updates.ProductUpdates.userAd(user, guild))); }
+            catch (RejectedExecutionException busy) { shown.complete(java.util.Optional.empty()); }
+            shown.exceptionally(failure -> java.util.Optional.empty())
                     .thenAccept(ad -> event.getMessage().reply(org.bunnys.bunnynexus.updates.AdCards.attach(hello, ad))
                             .setAllowedMentions(java.util.List.of()).mentionRepliedUser(false).queue(null, e -> {}));
             return;

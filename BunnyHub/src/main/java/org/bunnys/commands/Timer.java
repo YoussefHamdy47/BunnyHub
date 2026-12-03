@@ -16,6 +16,10 @@ public final class Timer extends BunnyCommand {
         setDescription("Track study sessions, courses, and academic progress.");
         // Several subcommands open modals or autocomplete, which a mention cannot do.
         setMentionEnabled(false);
+        // Not public: the test servers only, the bot's developers only. Its buttons and forms check the same.
+        setTestOnly(true);
+        setDeveloperOnly(true);
+        setDmEnabled(false);
         setDeferBeforeDispatch(true);
         setCooldown(3);
         addSubcommand(new UpdateSubject());

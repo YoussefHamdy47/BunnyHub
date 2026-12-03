@@ -177,12 +177,54 @@ public final class TimerSessionService {
         if (userData == null)
             throw new StateFailure("User account not found. Please register first.");
 
-        long startMs = session.getSessionStartTime().getTime();
         var clock = SessionClock.of(session, now);
         if (!confirmed && clock.activeStudy() >= CONFIRM_LONG_SESSION_SECS)
             throw new StateFailure("This session ran for " + Durations.formatSeconds(clock.activeStudy())
                     + ". Press **End Session** again to confirm how long you really studied.");
         double study = studyTime(clock, session.getSessionTime(), confirmation.reportedStudySecs());
+        OptionalDouble adjustedFrom = confirmation.reportedStudySecs().isPresent() ? OptionalDouble.of(clock.activeStudy()) : OptionalDouble.empty();
+        Ended ended = end(userId, timerData, userData, clock, now, study, adjustedFrom);
+
+        var jda = interaction.getJDA();
+        if (ended.brokeRecord())
+            jda.getEventManager().handle(new RecordBrokenEvent(jda, interaction,
+                    RecordBrokenEvent.RecordType.SESSION, clock.activeStudy(), null));
+        if (ended.rank().hasRankedUp())
+            jda.getEventManager().handle(new AccountLevelUpEvent(jda, interaction, ended.rank().addedLevels(), ended.rank().remainingRP(), userData));
+        if (ended.level().hasLeveledUp())
+            jda.getEventManager().handle(new SemesterLevelUpEvent(jda, interaction, ended.level().addedLevels(), ended.level().remainingXP(), timerData));
+        return ended.recap();
+    }
+
+    private record Ended(String recap, boolean brokeRecord, LevelEngine.RankResult rank, LevelEngine.LevelResult level) {}
+
+    /**
+     * Ends a running session with nobody there to confirm it (study timers stopped being public): its study time is
+     * credited and saved as usual, without announcements. A session nobody ended for {@link #CONFIRM_LONG_SESSION_SECS}
+     * is credited that long, or what earlier subject switches already logged if that is more.
+     *
+     * @return the ended session's channel and message, for closing its menu; empty when none was running
+     */
+    public static Optional<String[]> endUnattended(String userId) {
+        TimerData timerData = getTimerDataOrThrow(userId);
+        Session session = timerData.getSessionData();
+        if (session.getSessionStartTime() == null) return Optional.empty();
+        BunnyUser userData = DB.findOne(BunnyUser.class, USER_COLLECTION, Filters.eq(USER_ID_FIELD, userId));
+        if (userData == null) throw new StateFailure("User account not found.");
+        long now = System.currentTimeMillis();
+        if (session.getSessionBreaks().getSessionBreakStart() != null) closeOpenBreak(session, now);
+        var clock = SessionClock.of(session, now);
+        String[] menu = {session.getChannelID(), session.getMessageID()};
+        double study = Math.max(session.getSessionTime(), Math.min(clock.activeStudy(), CONFIRM_LONG_SESSION_SECS));
+        end(userId, timerData, userData, clock, now, study, OptionalDouble.empty());
+        return Optional.of(menu);
+    }
+
+    /** Credits {@code study} seconds and the rewards, clears the session and saves the account and timer together. */
+    private static Ended end(String userId, TimerData timerData, BunnyUser userData, SessionClock clock, long now, double study,
+                             OptionalDouble adjustedFrom) {
+        Session session = timerData.getSessionData();
+        long startMs = session.getSessionStartTime().getTime();
         int breakCount = session.getNumberOfBreaks();
 
         creditCurrentSubject(timerData, study - session.getSessionTime());
@@ -203,20 +245,10 @@ public final class TimerSessionService {
         var level = SessionProgress.applyLevel(timerData, points);
         SessionProgress.updateStreak(timerData, now);
 
-        OptionalDouble adjustedFrom = confirmation.reportedStudySecs().isPresent() ? OptionalDouble.of(clock.activeStudy()) : OptionalDouble.empty();
         String recap = SessionProgress.recap(startMs, clock, study, adjustedFrom, breakCount, subjectTimes, points, rewardedMinutes);
         clearSessionFields(session);
         TimerStore.saveProgress(userId, userData, timerData);
-
-        var jda = interaction.getJDA();
-        if (brokeRecord)
-            jda.getEventManager().handle(new RecordBrokenEvent(jda, interaction,
-                    RecordBrokenEvent.RecordType.SESSION, clock.activeStudy(), null));
-        if (rank.hasRankedUp())
-            jda.getEventManager().handle(new AccountLevelUpEvent(jda, interaction, rank.addedLevels(), rank.remainingRP(), userData));
-        if (level.hasLeveledUp())
-            jda.getEventManager().handle(new SemesterLevelUpEvent(jda, interaction, level.addedLevels(), level.remainingXP(), timerData));
-        return recap;
+        return new Ended(recap, brokeRecord, rank, level);
     }
 
     /** Loads the caller's timer and requires an active semester. */

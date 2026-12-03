@@ -13,5 +13,5 @@
   "pastSemesters" : 2,
   "promoPrefs" : false,
   "sessions" : 1,
-  "kept" : "Changes you made to a server's settings stay in that server's history for 180 days."
+  "kept" : "Server settings you changed stay, because they belong to the server. Your ID and name in their history become \"Deleted user\". Messages already sent in Discord stay there."
 }

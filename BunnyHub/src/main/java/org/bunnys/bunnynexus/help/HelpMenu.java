@@ -40,12 +40,18 @@ public final class HelpMenu {
 
     static final int MAX_MENU_OPTIONS = 25;
 
-    private static final String TAGLINE = "Free-game alerts, a live Deals Board, study timers and moderation tools.";
+    private static final String TAGLINE = "Free-game alerts, a live Deals Board and moderation tools.";
     static final String SUPPORT = "https://discord.gg/gGsdHYhTFv";
 
     /** Where to get help and how to add the bot, under the overview's intro. */
-    static String links(java.util.Optional<String> invite) {
-        return "[Support server](" + SUPPORT + ")" + invite.map(url -> " · [Add BunnyNexus to your server](" + url + ")").orElse("");
+    static String links(java.util.Optional<String> invite, java.util.function.Function<String, String> env) {
+        return "[Support server](" + SUPPORT + ")" + invite.map(url -> " · [Add BunnyNexus to your server](" + url + ")").orElse("")
+                + legal("Privacy", env.apply("PRIVACY_URL")) + legal("Terms", env.apply("TERMS_URL"));
+    }
+
+    /** Shown once the page's address is configured. */
+    private static String legal(String name, String url) {
+        return url != null && url.matches("https://[^\\s()<>]+") ? " · [" + name + "](" + url + ")" : "";
     }
 
     private HelpMenu() {}
@@ -141,7 +147,7 @@ public final class HelpMenu {
         if (notice != null) intro.append(notice).append("\n\n");
         intro.append(TAGLINE).append("\n")
                 .append("Type `/` to run a command, or pick one from the menu below to see how it works.\n")
-                .append(links(org.bunnys.bunnynexus.freebies.FreebieInvite.url()));
+                .append(links(org.bunnys.bunnynexus.freebies.FreebieInvite.url(), org.bunnys.handler.utils.TokenLoader::getEnvQuietly));
         embed.description(intro.toString());
 
         if (catalog.isEmpty()) {

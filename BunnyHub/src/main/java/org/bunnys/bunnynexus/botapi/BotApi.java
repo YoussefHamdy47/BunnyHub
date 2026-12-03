@@ -94,8 +94,9 @@ public final class BotApi {
         WebStats.ensureIndexes(statsDocs);
         WebStats stats = new WebStats();
         var userData = new org.bunnys.bunnynexus.accounts.UserData(db, sessions,
-                () -> org.bunnys.bunnynexus.freebies.FreebieSystem.current().map(org.bunnys.bunnynexus.freebies.FreebieSystem::dms));
-        new WriteRoutes(webSettings, personal, userData, stats, discord, access, limiter, clock).register(router);
+                org.bunnys.bunnynexus.timers.TimerMenus.local(client::getJDA), clock);
+        new WriteRoutes(webSettings, personal, userData, stats, discord, access, limiter, UserLane.of(client::executeForUser, client::executeLastForUser),
+                sessions::find, clock).register(router);
 
         Pipeline pipeline = new Pipeline(router, new Signatures(config.keys(), clock), limiter, metrics, Pipeline.MAX_IN_FLIGHT,
                 Pipeline.READ_BUDGET, config.accessLog(), clock, sessions::find, new ApiNonces(nonceDocs, clock), config::writes);

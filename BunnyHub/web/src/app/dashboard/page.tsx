@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { DashPage } from "@/components/dash/dash-page";
 import { ServerLists } from "@/components/dash/server-lists";
 import { Empty } from "@/components/site/page-head";
+import { LegalNotice } from "@/components/site/legal-notice";
 import { Restarting } from "@/components/site/restarting";
 import { LinkButton } from "@/components/ui/link-button";
 import { sortServers } from "@/lib/servers";
@@ -39,6 +40,7 @@ function Page({ children }: { children: React.ReactNode }) {
           Refresh
         </LinkButton>
       </div>
+      <LegalNotice className="mt-6 text-center" />
     </DashPage>
   );
 }

@@ -3,5 +3,7 @@
   "studyTimer" : true,
   "pastSemesters" : 2,
   "promoPrefs" : false,
-  "sessions" : 1
+  "sessions" : 1,
+  "dmMessages" : 3,
+  "renamed" : 4
 }

@@ -16,6 +16,7 @@ import java.util.List;
 /** Confirm / cancel on the {@code /timer end_semester} warning: {@code semester_end_btn:<action>:<owner>[:<revision>]}. */
 @SuppressWarnings("unused") // Discovered reflectively by ButtonRouter.
 public class SemesterEndButtons extends BunnyButton {
+    @Override public boolean developersInTestServersOnly() { return true; }
     @Override
     public String getPrefix() {
         return "semester_end_btn";
