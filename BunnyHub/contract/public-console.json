@@ -22,5 +22,199 @@
     "genre" : "Platformer",
     "url" : "https://www.xbox.com/en-US/games/store/x/9NBLGGH1Z7TW",
     "addedAt" : "2026-11-27T10:00:00Z"
-  } ]
+  } ],
+  "sources" : [ {
+    "id" : "ps_plus",
+    "updatedAt" : "2026-11-30T11:55:00Z"
+  } ],
+  "playstation" : {
+    "psPlus" : [ {
+      "tier" : "essential",
+      "month" : "December",
+      "from" : "2026-12-01",
+      "until" : "2027-01-04",
+      "url" : "https://blog.playstation.com/2026/11/25/playstation-plus-monthly-games-december/",
+      "games" : [ {
+        "name" : "Dragon Ball Xenoverse 2",
+        "platforms" : [ "PS5", "PS4" ],
+        "image" : "https://blog.playstation.com/uploads/2026/11/ps-plus-december.jpg",
+        "description" : "Build the ultimate fighter.",
+        "url" : "https://store.playstation.com/en-us/search/Dragon%20Ball%20Xenoverse%202",
+        "access" : {
+          "kind" : "subscription",
+          "service" : {
+            "id" : "ps-plus-essential",
+            "name" : "PS Plus Essential"
+          },
+          "until" : null
+        }
+      } ]
+    }, {
+      "tier" : "extra",
+      "month" : "December",
+      "from" : "2026-12-15",
+      "until" : null,
+      "url" : "https://blog.playstation.com/2026/12/09/playstation-plus-game-catalog-december/",
+      "games" : [ {
+        "name" : "Hogwarts Legacy",
+        "platforms" : [ "PS5" ],
+        "image" : null,
+        "description" : null,
+        "url" : "https://store.playstation.com/en-us/search/Hogwarts%20Legacy",
+        "access" : {
+          "kind" : "subscription",
+          "service" : {
+            "id" : "ps-plus-extra",
+            "name" : "PS Plus Extra"
+          },
+          "until" : null
+        }
+      } ]
+    } ],
+    "items" : [ {
+      "id" : "gamerpower:3412",
+      "title" : "Destiny 2 Emblem Key",
+      "platforms" : [ "PlayStation", "Xbox", "PC" ],
+      "endsAt" : "2026-12-20T02:00:00Z",
+      "image" : "https://www.gamerpower.com/offers/1/x.jpg",
+      "url" : "https://www.gamerpower.com/destiny-2-emblem-key-giveaway",
+      "access" : {
+        "kind" : "unknown",
+        "service" : null,
+        "until" : "2026-12-20T02:00:00Z"
+      }
+    } ],
+    "deals" : [ {
+      "id" : "playstation:UP0006-PPSA01284_00-ITTAKESTWO000000",
+      "title" : "It Takes Two",
+      "store" : {
+        "id" : "playstation",
+        "name" : "PlayStation"
+      },
+      "priceCents" : 1599,
+      "normalCents" : 3999,
+      "percentOff" : 60,
+      "rating" : "rated 4.8/5",
+      "endsAt" : "2026-12-17T08:00:00Z",
+      "url" : "https://store.playstation.com/en-us/product/UP0006-PPSA01284_00-ITTAKESTWO000000",
+      "detailsId" : null,
+      "genres" : [ ],
+      "image" : null,
+      "popularity" : null
+    } ]
+  },
+  "xbox" : {
+    "gamePass" : {
+      "leaving" : [ {
+        "id" : "9NBLGGH4R315",
+        "title" : "Final Fantasy",
+        "image" : "https://store-images.s-microsoft.com/image/apps.2.jpg?w=800",
+        "genre" : "Role playing",
+        "url" : "https://www.xbox.com/en-US/games/store/x/9NBLGGH4R315",
+        "leavingOn" : "2026-12-31",
+        "access" : {
+          "kind" : "subscription",
+          "service" : {
+            "id" : "game-pass",
+            "name" : "Game Pass"
+          },
+          "until" : null
+        }
+      }, {
+        "id" : "9PJ06TZX4NMH",
+        "title" : "Symphonia",
+        "image" : null,
+        "genre" : null,
+        "url" : "https://www.xbox.com/en-US/games/store/x/9PJ06TZX4NMH",
+        "leavingOn" : null,
+        "access" : {
+          "kind" : "subscription",
+          "service" : {
+            "id" : "game-pass",
+            "name" : "Game Pass"
+          },
+          "until" : null
+        }
+      } ],
+      "coming" : [ {
+        "id" : "9N8WTRRSQ5FK",
+        "title" : "Schedule I",
+        "image" : null,
+        "genre" : null,
+        "url" : "https://www.xbox.com/en-US/games/store/x/9N8WTRRSQ5FK",
+        "comingOn" : "2026-12-10",
+        "access" : {
+          "kind" : "subscription",
+          "service" : {
+            "id" : "game-pass",
+            "name" : "Game Pass"
+          },
+          "until" : null
+        }
+      } ],
+      "added" : [ {
+        "id" : "9NBLGGH1Z7TW",
+        "title" : "Ori and the Will of the Wisps",
+        "image" : "https://store-images.s-microsoft.com/image/apps.1.jpg?w=800",
+        "genre" : "Platformer",
+        "url" : "https://www.xbox.com/en-US/games/store/x/9NBLGGH1Z7TW",
+        "addedAt" : "2026-11-27T10:00:00Z",
+        "access" : {
+          "kind" : "subscription",
+          "service" : {
+            "id" : "game-pass",
+            "name" : "Game Pass"
+          },
+          "until" : null
+        }
+      } ]
+    },
+    "freePlayDays" : {
+      "from" : "2026-12-03",
+      "until" : "2026-12-06",
+      "url" : "https://news.xbox.com/en-us/2026/12/03/free-play-days-12-03-2026/",
+      "backupUrl" : "https://www.purexbox.com/news/2026/12/free-play-days-try-these-xbox-games-for-free-december-3-9",
+      "games" : [ {
+        "title" : "House Flipper 2",
+        "url" : "https://news.xbox.com/en-us/2026/12/03/free-play-days-12-03-2026/",
+        "endsAt" : "2026-12-07T07:59:00Z",
+        "endsAtExact" : false,
+        "access" : {
+          "kind" : "trial",
+          "service" : {
+            "id" : "game-pass-essential",
+            "name" : "Game Pass Essential"
+          },
+          "until" : "2026-12-07T07:59:00Z"
+        }
+      }, {
+        "title" : "Diablo IV Season 16",
+        "url" : "https://news.xbox.com/en-us/2026/12/03/free-play-days-12-03-2026/",
+        "endsAt" : "2026-12-08T18:00:00Z",
+        "endsAtExact" : true,
+        "access" : {
+          "kind" : "trial",
+          "service" : null,
+          "until" : "2026-12-08T18:00:00Z"
+        }
+      } ]
+    },
+    "items" : [ {
+      "id" : "gamerpower:3412",
+      "title" : "Destiny 2 Emblem Key",
+      "platforms" : [ "PlayStation", "Xbox", "PC" ],
+      "endsAt" : "2026-12-20T02:00:00Z",
+      "image" : "https://www.gamerpower.com/offers/1/x.jpg",
+      "url" : "https://www.gamerpower.com/destiny-2-emblem-key-giveaway",
+      "access" : {
+        "kind" : "unknown",
+        "service" : null,
+        "until" : "2026-12-20T02:00:00Z"
+      }
+    } ],
+    "deals" : [ ]
+  },
+  "switch" : {
+    "items" : [ ]
+  }
 }

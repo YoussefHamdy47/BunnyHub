@@ -58,7 +58,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         {(ps.length > 0 || gp.length > 0) && (
           <FadeIn className="mt-20">
             <section aria-labelledby="subscriptions">
-              <SectionHead id="subscriptions" title="PS Plus and Game Pass" href="/game-pass-ps-plus" more="See all" />
+              <SectionHead id="subscriptions" title="PS Plus and Game Pass" href="/console" more="See all" />
               <p className="-mt-2 mb-5 text-muted-foreground">
                 {[ps.length > 0 && `PS Plus, ${news!.data.psPlus!.month}${dates ? `: claim ${dates}` : ""}`, gp.length > 0 && "Game Pass: added in the last 30 days"].filter(Boolean).join(" · ")}
               </p>

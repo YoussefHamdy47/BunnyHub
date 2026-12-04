@@ -47,7 +47,26 @@ final class PublicReads {
     record PsGameDto(String name, List<String> platforms, String image, String description, String url) {}
     record PsPlusDto(String month, String from, String until, String url, String image, List<PsGameDto> games) {}
     record GamePassDto(String id, String title, String image, String genre, String url, String addedAt) {}
-    record ConsoleDto(String updatedAt, boolean loading, PsPlusDto psPlus, List<GamePassDto> gamePass) {}
+    /**
+     * Contract v8 added {@code sources}, {@code playstation}, {@code xbox} and {@code switch}; {@code psPlus} and
+     * {@code gamePass} (v2) are deprecated and kept for older sites.
+     */
+    record ConsoleDto(String updatedAt, boolean loading, PsPlusDto psPlus, List<GamePassDto> gamePass, List<SourceDto> sources,
+                      PlayStationDto playstation, XboxDto xbox, @com.fasterxml.jackson.annotation.JsonProperty("switch") SwitchDto nintendoSwitch) {}
+    // Contract v8: the Console page.
+    record SourceDto(String id, String updatedAt) {}
+    record TierGameDto(String name, List<String> platforms, String image, String description, String url, AccessDto access) {}
+    record TierDto(String tier, String month, String from, String until, String url, List<TierGameDto> games) {}
+    record ItemDto(String id, String title, List<String> platforms, String endsAt, String image, String url, AccessDto access) {}
+    record PlayStationDto(List<TierDto> psPlus, List<ItemDto> items, List<DealDto> deals) {}
+    record LeavingDto(String id, String title, String image, String genre, String url, String leavingOn, AccessDto access) {}
+    record ComingDto(String id, String title, String image, String genre, String url, String comingOn, AccessDto access) {}
+    record AddedDto(String id, String title, String image, String genre, String url, String addedAt, AccessDto access) {}
+    record ShelvesDto(List<LeavingDto> leaving, List<ComingDto> coming, List<AddedDto> added) {}
+    record FreePlayGameDto(String title, String url, String endsAt, boolean endsAtExact, AccessDto access) {}
+    record FreePlayDaysDto(String from, String until, String url, String backupUrl, List<FreePlayGameDto> games) {}
+    record XboxDto(ShelvesDto gamePass, FreePlayDaysDto freePlayDays, List<ItemDto> items, List<DealDto> deals) {}
+    record SwitchDto(List<ItemDto> items) {}
     record FreeDto(String updatedAt, boolean loading, List<FreeGameDto> games) {}
     record DealStoreDto(String id, String name) {}
     record DealDto(String id, String title, DealStoreDto store, long priceCents, long normalCents, int percentOff, String rating,
@@ -236,8 +255,68 @@ final class PublicReads {
         List<GamePassDto> gp = now.map(ConsoleCurrent::gamePass).orElse(List.of()).stream().map(g -> new GamePassDto(g.id(), DetailsText.line(g.title(), 200),
                 g.image().flatMap(MediaHosts::allowed).orElse(null), g.genre().map(x -> DetailsText.line(x, 60)).filter(x -> !x.isEmpty()).orElse(null),
                 link(g.link()).orElse(null), g.addedAt().toString())).filter(g -> g.url() != null).toList();
-        return new ConsoleDto(time(data.consoleUpdatedAt()), now.isEmpty(), ps, gp);
+        var page = data.consolePage().orElse(org.bunnys.bunnynexus.consoles.ConsolePage.EMPTY);
+        return new ConsoleDto(time(data.consoleUpdatedAt()), now.isEmpty(), ps, gp,
+                page.sources().entrySet().stream().map(e -> new SourceDto(e.getKey(), e.getValue().toString())).toList(),
+                new PlayStationDto(page.psPlus().stream().map(PublicReads::tier).toList(), items(page, "PlayStation"), consoleDeals(DealStore.PLAYSTATION)),
+                new XboxDto(shelves(page), page.freePlayDays().map(PublicReads::freePlayDays).orElse(null), items(page, "Xbox"), consoleDeals(DealStore.XBOX)),
+                // Switch shows only owner-reviewed items, and there are none yet.
+                new SwitchDto(List.of()));
     }
+
+    static final int CONSOLE_DEALS = 12;
+    private static final AccessDto GAME_PASS = new AccessDto("subscription", new ServiceDto("game-pass", "Game Pass"), null);
+
+    private static TierDto tier(org.bunnys.bunnynexus.consoles.ConsolePage.PsTier t) {
+        var access = new AccessDto("subscription", new ServiceDto("ps-plus-" + t.tier().id, t.tier().service), null);
+        return new TierDto(t.tier().id, DetailsText.line(t.month(), 40), t.from().map(Object::toString).orElse(null), t.until().map(Object::toString).orElse(null),
+                link(t.link()).orElse(null), t.games().stream().map(g -> new TierGameDto(DetailsText.line(g.name(), 200), g.platforms(),
+                        g.image().flatMap(MediaHosts::allowed).orElse(null), g.blurb().map(b -> DetailsText.line(b, 300)).filter(b -> !b.isEmpty()).orElse(null),
+                        link(g.link()).orElse(null), access)).toList());
+    }
+
+    /** Items listed for {@code platform} (an item on several platforms shows under each). */
+    private static List<ItemDto> items(org.bunnys.bunnynexus.consoles.ConsolePage page, String platform) {
+        return page.items().stream().filter(i -> i.platforms().contains(platform)).map(i -> new ItemDto(i.id(), DetailsText.line(i.title(), 200), i.platforms(),
+                time(i.ends()), i.image().flatMap(MediaHosts::allowed).orElse(null), link(i.link()).orElse(null),
+                new AccessDto("unknown", null, time(i.ends())))).filter(i -> i.url() != null).toList();
+    }
+
+    private static ShelvesDto shelves(org.bunnys.bunnynexus.consoles.ConsolePage page) {
+        return new ShelvesDto(
+                page.leaving().stream().map(s -> new LeavingDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), genre(s), s.game().link(),
+                        s.date().map(Object::toString).orElse(null), GAME_PASS)).toList(),
+                page.coming().stream().map(s -> new ComingDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), genre(s), s.game().link(),
+                        s.date().map(Object::toString).orElse(null), GAME_PASS)).toList(),
+                page.added().stream().map(s -> new AddedDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), genre(s), s.game().link(),
+                        time(s.addedAt()), GAME_PASS)).toList());
+    }
+
+    private static String image(org.bunnys.bunnynexus.consoles.ConsolePage.Shelved s) { return s.game().image().flatMap(MediaHosts::allowed).orElse(null); }
+
+    private static String genre(org.bunnys.bunnynexus.consoles.ConsolePage.Shelved s) {
+        return s.game().genre().map(x -> DetailsText.line(x, 60)).filter(x -> !x.isEmpty()).orElse(null);
+    }
+
+    /**
+     * Games that need a Game Pass plan are a trial with that plan as the service ("With Game Pass Essential"); games
+     * anyone can play are a trial with no service ("Free to try until …").
+     */
+    private static FreePlayDaysDto freePlayDays(org.bunnys.bunnynexus.consoles.FreePlayDays.Week w) {
+        String url = w.xboxWire().or(w::pureXbox).flatMap(PublicReads::link).orElse(null);
+        String backup = w.xboxWire().isPresent() ? w.pureXbox().flatMap(PublicReads::link).orElse(null) : null;
+        return new FreePlayDaysDto(w.from().toString(), w.until().toString(), url, backup, w.games().stream().map(g -> new FreePlayGameDto(
+                DetailsText.line(g.title(), 200), url, g.until().toString(), g.exact(), new AccessDto("trial",
+                g.gamePass().map(plan -> new ServiceDto("game-pass-" + plan.toLowerCase(Locale.ROOT), "Game Pass " + plan)).orElse(null),
+                g.until().toString()))).toList());
+    }
+
+
+    /**
+     * The platform's best deals, as {@code /public/deals} lists them. Prices that need a membership are left out
+     * when the store is read, so no console deal carries {@code access} yet.
+     */
+    private List<DealDto> consoleDeals(DealStore store) { return deals(Optional.of(store), CONSOLE_DEALS).deals(); }
 
     private static String media(String url) { return url == null ? null : MediaHosts.allowed(url).orElse(null); }
 

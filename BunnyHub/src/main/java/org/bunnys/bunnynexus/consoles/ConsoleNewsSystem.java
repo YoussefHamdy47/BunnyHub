@@ -42,6 +42,7 @@ public final class ConsoleNewsSystem {
     private final ConsoleNews news;
     private final ConsoleNewsStore store;
     private final Clock clock;
+    private final org.bunnys.bunnynexus.health.SourceHealth health;
 
     private ConsoleNewsSystem(ConsoleNewsStore store, FreebieSubscriptions subscriptions, Supplier<JDA> jda, Clock clock) {
         executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("BunnyConsoleNews").daemon().factory());
@@ -50,6 +51,9 @@ public final class ConsoleNewsSystem {
         this.store = store;
         var news = new ConsoleNews(feeds, store, new DiscordPosts(jda), subscriptions::forStore,
                 () -> FreebieSystem.current().map(s -> s.repository().sendingPaused()).orElse(false));
+        health = new org.bunnys.bunnynexus.health.SourceHealth(ConsoleNews.sources(), new org.bunnys.bunnynexus.health.SourceHealth.Mongo(DB.getDatabase()),
+                org.bunnys.bunnynexus.health.SourceHealth.discord(jda, org.bunnys.Deployment.testInstance()));
+        news.withHealth(health);
         this.news = news;
         executor.scheduleWithFixedDelay(() -> {
             try {
@@ -119,6 +123,13 @@ public final class ConsoleNewsSystem {
     public static Optional<ConsoleCurrent> current(Instant now) {
         var system = instance;
         return system == null ? Optional.empty() : Optional.of(ConsoleCurrent.of(system.store.recent(now.minus(ConsoleNews.KEEP)), now));
+    }
+
+    /** What the Console page shows (contract v8), from stored data only; empty while console news is off. */
+    public static Optional<ConsolePage> page(Instant now) {
+        var system = instance;
+        if (system == null) return Optional.empty();
+        return Optional.of(ConsolePage.of(system.store.recent(now.minus(ConsoleNews.KEEP)), system.store.page(), system.health.lastSuccesses(), now));
     }
 
     public static synchronized void shutdown() {

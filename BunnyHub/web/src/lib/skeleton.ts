@@ -6,7 +6,7 @@ export function skeletonFor(path: string): SkeletonKind | null {
   if (path === "/dashboard") return "servers";
   if (/^\/dashboard\/[0-9]{17,20}(\/[a-z-]+)?$/.test(path)) return "server";
   if (/^\/account(\/|$)/.test(path)) return "panel";
-  if (/^\/(free-games|deals|game-pass-ps-plus)$/.test(path)) return "games";
+  if (/^\/(free-games|deals|console)$/.test(path)) return "games";
   if (/^\/(about|commands|privacy|terms)$/.test(path)) return "text";
   return null;
 }
@@ -15,7 +15,7 @@ const PAGES: Record<string, string> = {
   "/": "Home",
   "/free-games": "Free Games",
   "/deals": "Deals",
-  "/game-pass-ps-plus": "Game Pass & PS Plus",
+  "/console": "Console",
   "/commands": "Commands",
   "/about": "About",
   "/privacy": "Privacy Policy",

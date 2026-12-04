@@ -103,6 +103,28 @@ final class ConsoleNewsStore implements ConsoleNews.Store {
         return open;
     }
 
+    @Override public ConsoleNews.PageData page() {
+        Document d = state.find(eq("_id", "page")).first();
+        if (d == null) return ConsoleNews.PageData.EMPTY;
+        Map<GamePass.Shelf, List<GamePass.Game>> shelves = new EnumMap<>(GamePass.Shelf.class);
+        var s = d.get("shelves", Document.class);
+        for (GamePass.Shelf shelf : GamePass.Shelf.values())
+            shelves.put(shelf, s == null ? List.of() : s.getList(shelf.id, Document.class, List.of()).stream().map(GamePass.Game::read).flatMap(Optional::stream).toList());
+        return new ConsoleNews.PageData(d.getList("wire", Document.class, List.of()).stream().map(XboxWire.Week::read).flatMap(Optional::stream).toList(),
+                d.getList("pure", Document.class, List.of()).stream().map(FreeWeekend::read).flatMap(Optional::stream).toList(),
+                XboxWire.Dates.read(d.get("dates", Document.class)), shelves, sightings(d.get("addedAt", Document.class)),
+                d.getList("items", Document.class, List.of()).stream().map(ConsoleItem::fromSaved).flatMap(Optional::stream).toList());
+    }
+
+    @Override public void savePage(ConsoleNews.PageData p) {
+        var shelves = new Document();
+        p.shelves().forEach((shelf, games) -> shelves.append(shelf.id, games.stream().map(GamePass.Game::toDocument).toList()));
+        state.replaceOne(eq("_id", "page"), new Document("_id", "page").append("wire", p.wire().stream().map(XboxWire.Week::toDocument).toList())
+                .append("pure", p.pure().stream().map(FreeWeekend::toDocument).toList()).append("dates", p.dates().toDocument())
+                .append("shelves", shelves).append("addedAt", sightings(p.addedAt()))
+                .append("items", p.items().stream().map(ConsoleItem::toDocument).toList()), new ReplaceOptions().upsert(true));
+    }
+
     @Override public boolean claim(String postId, String channelId) {
         return posts.updateOne(and(eq("_id", postId), ne("delivered", channelId)), addToSet("delivered", channelId)).getModifiedCount() == 1;
     }

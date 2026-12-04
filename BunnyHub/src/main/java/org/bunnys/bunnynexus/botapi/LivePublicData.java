@@ -112,7 +112,7 @@ final class LivePublicData implements PublicData {
         return kept.count();
     }
 
-    private record Console(ConsoleCurrent current, Instant at) {}
+    private record Console(ConsoleCurrent current, org.bunnys.bunnynexus.consoles.ConsolePage page, Instant at) {}
     /** PS Plus and Game Pass change every few hours at most. */
     static final Duration CONSOLE_KEPT = Duration.ofMinutes(5);
     private final ReentrantLock refreshingConsole = new ReentrantLock();
@@ -126,7 +126,8 @@ final class LivePublicData implements PublicData {
         if (!consoleAttempt.plus(wait).isAfter(now) && refreshingConsole.tryLock()) {
             try {
                 consoleAttempt = now;
-                ConsoleNewsSystem.current(now).ifPresent(c -> console = new Console(c, now));
+                ConsoleNewsSystem.current(now).ifPresent(c -> console = new Console(c,
+                        ConsoleNewsSystem.page(now).orElse(org.bunnys.bunnynexus.consoles.ConsolePage.EMPTY), now));
             } catch (RuntimeException failure) {
                 BunnyLog.warning("[BotApi] Console news could not be read; answering with the last good list | " + FailureDiagnostics.describe(failure));
             } finally {
@@ -134,6 +135,11 @@ final class LivePublicData implements PublicData {
             }
         }
         return Optional.ofNullable(console).map(Console::current);
+    }
+
+    @Override public Optional<org.bunnys.bunnynexus.consoles.ConsolePage> consolePage() {
+        console();
+        return Optional.ofNullable(console).map(Console::page);
     }
 
     @Override public Optional<Instant> consoleUpdatedAt() { return Optional.ofNullable(console).map(Console::at); }

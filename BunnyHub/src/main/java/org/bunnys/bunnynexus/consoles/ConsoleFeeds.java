@@ -18,7 +18,7 @@ import java.util.*;
 /** The hosts the console news reads, and nothing else. Blocking: call from the console news thread. */
 final class ConsoleFeeds implements ConsoleNews.Source, AutoCloseable {
     static final String PS_FEED = "https://" + PsPlusPost.HOST + "/feed/";
-    static final Set<String> HOSTS = Set.of(PsPlusPost.HOST, GamePass.SIGLS, GamePass.CATALOG, FreeWeekend.HOST, ConsoleItem.HOST);
+    static final Set<String> HOSTS = Set.of(PsPlusPost.HOST, GamePass.SIGLS, GamePass.CATALOG, FreeWeekend.HOST, ConsoleItem.HOST, XboxWire.HOST);
     static final int MAX_BYTES = 4 * 1024 * 1024;
     static final Duration TIMEOUT = Duration.ofSeconds(20);
 
@@ -56,13 +56,20 @@ final class ConsoleFeeds implements ConsoleNews.Source, AutoCloseable {
         return steam.forTitle(title, Optional.empty()) instanceof SteamRatings.Found found ? Optional.of(found.rating()) : Optional.empty();
     }
 
+    @Override public Optional<List<XboxWire.Week>> xboxWireFreePlay() throws IOException {
+        return fetch.ifChanged(URI.create(XboxWire.FREE_PLAY_FEED)).map(XboxWire::freePlayWeeks);
+    }
+
+    @Override public Optional<XboxWire.Dates> xboxWireGamePass() throws IOException {
+        return fetch.ifChanged(URI.create(XboxWire.GAME_PASS_FEED)).map(XboxWire::gamePassDates);
+    }
+
     @Override public void committed() { fetch.commit(); }
 
     @Override public void rolledBack() { fetch.rollback(); }
 
     @Override public List<String> shelf(GamePass.Shelf shelf) throws IOException {
         var ids = GamePass.ids(get(GamePass.siglUrl(shelf)));
-        if (ids.isEmpty()) throw new IOException("empty Game Pass list " + shelf.id);
         return ids;
     }
 

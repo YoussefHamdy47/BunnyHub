@@ -1,7 +1,7 @@
 {
-  "version" : 7,
-  "frozen" : "2026-12-04",
-  "rule" : "Every fixture below is part of contract v7. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
+  "version" : 8,
+  "frozen" : "2026-12-05",
+  "rule" : "Every fixture below is part of contract v8. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
   "changes" : [ {
     "version" : 1,
     "date" : "2026-12-01",
@@ -30,6 +30,10 @@
     "version" : 7,
     "date" : "2026-12-04",
     "note" : "Additive. Free games: repeat (null when the game is not known to have been free before; else the latest earlier giveaway of the same game in any store, other editions apart: store {id, name} and endedAt, null when it had no end date). No count: the history reaches back only to offers still stored when it began. Saved when the game is approved (by the owner or an auto-send launcher), from a lasting history of approved games that outlives retention."
+  }, {
+    "version" : 8,
+    "date" : "2026-12-05",
+    "note" : "Additive. GET /public/console, the Console page: sources (each source's last success: id, updatedAt); playstation {psPlus: one entry per tier (essential: the monthly games; extra and premium: the Game Catalog) with tier, month, from, until, url and games; items; deals}; xbox {gamePass {leaving with leavingOn, coming with comingOn (both from Xbox Wire, matched by exact normalized title, null when there is no match), added with addedAt (when the bot first saw it; null when it was listed before recording began)}, freePlayDays (null when no week is running: from, until, url, backupUrl, games with endsAt and endsAtExact, false when only a day is known), items, deals}; switch {items: owner-reviewed only, empty for now}. Every game and item carries access with the existing kinds: PS Plus subscription with service ps-plus-essential, ps-plus-extra or ps-plus-premium; Game Pass subscription game-pass; Free Play Days trial with service game-pass-essential when a plan is needed, no service when anyone can play; items unknown. Console deals are the /public/deals deal and carry access only when the price needs a membership (subscription; none yet; never unknown). Nintendo deals are not on the Console page. Deprecated: the top-level psPlus and gamePass (v2), kept for older sites until a breaking version removes them."
   } ],
   "fixtures" : {
     "auth-exchange.json" : "1d6b8eb3d1525956f28c74180054e511ebdf6b0ac34279e5ea3d4fe012eb4a69",
@@ -62,8 +66,8 @@
     "me-export.json" : "8dde0d0bce1bf6519d6c2adc9dc9e2275e727727bbe6690a12a952df980b21b1",
     "media-hosts.json" : "5a5d294c515f4092cfb76e0af704ba78ed5424a9fb97c1d9756d4d18277a464e",
     "public-commands.json" : "7ac29264dccf2e1e6bae4a3c2b7eaa32ddc8d924296479ea99006d45acea08a3",
-    "public-console.json" : "28bd05f4f368dd7bf49f297e84254f37e7ea4697803eeb77fd998ae8527456b4",
-    "public-deals.json" : "de793724b0c15546063b9f0abb17af091d94b9bd840ff5e7233eec75cb1ab1dd",
+    "public-console.json" : "415dc5322391174e5415e2106c0f5f88b4f81a66050ff213ff8abefecc05cbf1",
+    "public-deals.json" : "4204da63088670fac38a5164743aa93b4be707a029d57667ed71619787345b53",
     "public-free-epic.json" : "35128f92e79f1c0c2451fa53cb5d43102f6d6db30f2d9ec507fc1bf7c6ee1d66",
     "public-free-page-ended.json" : "4da68ea3661dc237820022d5c18d7718539f65927c928c9602b4c1c089bff425",
     "public-free-page.json" : "0e9678fb130ebe4b346bf06d6d3800dcf9672e770dde22e1963b5850da44c5ee",

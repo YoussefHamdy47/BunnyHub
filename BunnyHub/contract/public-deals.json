@@ -53,5 +53,22 @@
     "genres" : [ ],
     "image" : null,
     "popularity" : null
+  }, {
+    "id" : "playstation:UP0006-PPSA01284_00-ITTAKESTWO000000",
+    "title" : "It Takes Two",
+    "store" : {
+      "id" : "playstation",
+      "name" : "PlayStation"
+    },
+    "priceCents" : 1599,
+    "normalCents" : 3999,
+    "percentOff" : 60,
+    "rating" : "rated 4.8/5",
+    "endsAt" : "2026-12-17T08:00:00Z",
+    "url" : "https://store.playstation.com/en-us/product/UP0006-PPSA01284_00-ITTAKESTWO000000",
+    "detailsId" : null,
+    "genres" : [ ],
+    "image" : null,
+    "popularity" : null
   } ]
 }

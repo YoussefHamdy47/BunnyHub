@@ -84,10 +84,21 @@ final class DealRefresh {
         Optional<List<Deal>> xbox = Optional.empty(), playstation = Optional.empty(), nintendo = Optional.empty();
         // Console sales run for days and their pages are large (about 1 MB a check), so the consoles are read every
         // CONSOLES_EVERY; in between, their deals from the last read are kept.
+        boolean consolesRead = false;
         if (source.consoles() && (lastConsoles == null || !now.isBefore(lastConsoles.plus(CONSOLES_EVERY)))) {
+            consolesRead = true;
             xbox = xbox(); playstation = playstation(now); nintendo = nintendo(now);
             if (xbox.isPresent() || playstation.isPresent() || nintendo.isPresent()) lastConsoles = now;
         }
+        Map<DealStore, Boolean> read = new EnumMap<>(DealStore.class);
+        read.put(DealStore.STEAM, steam.isPresent());
+        read.put(DealStore.GOG, gog.isPresent());
+        if (consolesRead) {
+            read.put(DealStore.XBOX, xbox.isPresent());
+            read.put(DealStore.PLAYSTATION, playstation.isPresent());
+            read.put(DealStore.NINTENDO, nintendo.isPresent());
+        }
+        report(read, now);
         if (steam.isEmpty() && gog.isEmpty() && xbox.isEmpty() && playstation.isEmpty() && nintendo.isEmpty()) return failed();
         var before = previous.get();
         List<Deal> rows = new ArrayList<>();
@@ -100,7 +111,11 @@ final class DealRefresh {
         store.saveSnapshot(snapshot);
         publish.accept(snapshot);
         failures = 0;
-        BunnyLog.info("[Deals] Refreshed: " + snapshot.deals().size() + " good deals (" + rows.size() + " on sale) in "
+        // Printed even with action logs off, so a quiet success can be told apart from nothing running.
+        StringJoiner stores = new StringJoiner(", ");
+        for (DealStore s : DealStore.values())
+            stores.add(s.label + (read.containsKey(s) ? (read.get(s) ? " ok" : " failed (kept)") : " not due"));
+        BunnyLog.success("[Deals] Refreshed | " + snapshot.deals().size() + " good deals (" + rows.size() + " on sale) | " + stores + " | "
                 + Duration.ofNanos(System.nanoTime() - started).toMillis() + " ms");
         return rateLimited.filter(wait -> wait.compareTo(EVERY) > 0).orElse(EVERY);
     }
@@ -220,6 +235,33 @@ final class DealRefresh {
                     return Optional.empty();
                 }
             }
+        }
+    }
+
+    /** Null in tests that don't check health. */
+    private org.bunnys.bunnynexus.health.SourceHealth health;
+
+    DealRefresh withHealth(org.bunnys.bunnynexus.health.SourceHealth health) { this.health = health; return this; }
+
+    static String sourceId(DealStore store) { return "deals_" + store.choice; }
+
+    /** Every deal store, 9 h each. */
+    static List<org.bunnys.bunnynexus.health.SourceHealth.Source> sources() {
+        return Arrays.stream(DealStore.values()).map(s -> new org.bunnys.bunnynexus.health.SourceHealth.Source(sourceId(s), s.label + " deals",
+                org.bunnys.bunnynexus.health.SourceHealth.DEALS)).toList();
+    }
+
+    /** Each store read in this refresh, worked or not; then the warnings and recovery notes due. Never fails the refresh. */
+    private void report(Map<DealStore, Boolean> read, Instant now) {
+        if (health == null) return;
+        try {
+            read.forEach((store, ok) -> {
+                if (ok) health.success(sourceId(store), now, now);
+                else health.failure(sourceId(store), "the store's page could not be read", now);
+            });
+            health.check(now);
+        } catch (RuntimeException failure) {
+            BunnyLog.warning("[Deals] Health not saved | " + org.bunnys.utils.FailureDiagnostics.describe(failure));
         }
     }
 

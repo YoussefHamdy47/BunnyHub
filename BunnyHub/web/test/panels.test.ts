@@ -95,7 +95,7 @@ describe("the Deals panel", () => {
   });
   it("previews the first deals of each launcher, and counts them all", () => {
     const list = DealList.parse(fixture("public-deals.json"));
-    const many = { ...list, deals: Array.from({ length: 9 }, (_, i) => ({ ...list.deals[0]!, id: `steam:${i}` })).concat(list.deals.slice(2)) };
+    const many = { ...list, deals: Array.from({ length: 9 }, (_, i) => ({ ...list.deals[0]!, id: `steam:${i}` })).concat(list.deals.slice(2).filter((d) => d.store.id === "gog")) };
     const s = pickDeals(many);
     expect(s.deals).toHaveLength(5);
     expect([s.totals.steam, s.totals.gog, s.all]).toEqual([9, 1, 10]);

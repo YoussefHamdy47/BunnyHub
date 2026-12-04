@@ -39,6 +39,10 @@ final class ConsoleNews {
         List<GamePass.Game> games(List<String> ids) throws IOException;
         Optional<List<FreeWeekend>> freeWeekends() throws IOException;
         Optional<List<ConsoleItem>> items() throws IOException;
+        /** Xbox Wire's Free Play Days posts; empty when unchanged since the last committed read. */
+        default Optional<List<XboxWire.Week>> xboxWireFreePlay() throws IOException { return Optional.empty(); }
+        /** Game Pass leaving and arrival dates from Xbox Wire; empty when unchanged. */
+        default Optional<XboxWire.Dates> xboxWireGamePass() throws IOException { return Optional.empty(); }
         /** The Steam players' rating of the one Steam game with exactly this title, if any. */
         default Optional<org.bunnys.bunnynexus.ratings.GameRating> steamRating(String title) { return Optional.empty(); }
         /** What was read is stored: unchanged feeds may be skipped from now on. */
@@ -120,6 +124,9 @@ final class ConsoleNews {
         default void forget(Instant before) {}
         /** PS Plus and Game Pass posts created since {@code since}, open or closed, oldest first (the catch-up's candidates). */
         default List<Post> recent(Instant since) { return List.of(); }
+        /** What the Console page shows that the posts don't hold (contract v8). */
+        default PageData page() { return PageData.EMPTY; }
+        default void savePage(PageData page) {}
     }
 
     interface Discord {
@@ -133,6 +140,55 @@ final class ConsoleNews {
     private final Discord discord;
     private final Function<FreebieStore, Iterable<Subscription>> audience;
     private final BooleanSupplier paused;
+    /** Null in tests that don't check health. */
+    private org.bunnys.bunnynexus.health.SourceHealth health;
+    /** The page data while a run is in progress. */
+    private PageData page = PageData.EMPTY;
+    /** What each source did in this run, for the one success line. */
+    private final Map<String, String> status = new LinkedHashMap<>();
+
+    /** Source IDs for {@link org.bunnys.bunnynexus.health.SourceHealth}. */
+    static final String PS_PLUS = "ps_plus", XBOX_WIRE = "xbox_wire", PURE_XBOX = "pure_xbox", FREE_PLAY = "free_play_days",
+            ITEMS = "gamerpower_console";
+    static String shelfSource(GamePass.Shelf shelf) { return "game_pass_" + shelf.id; }
+
+    /** Every console source and its limit (12 h; Free Play Days: 15 days without a post). */
+    static List<org.bunnys.bunnynexus.health.SourceHealth.Source> sources() {
+        var c = org.bunnys.bunnynexus.health.SourceHealth.CONSOLE;
+        List<org.bunnys.bunnynexus.health.SourceHealth.Source> all = new ArrayList<>(List.of(
+                new org.bunnys.bunnynexus.health.SourceHealth.Source(PS_PLUS, "PS Plus (PlayStation Blog)", c)));
+        for (GamePass.Shelf shelf : GamePass.Shelf.values())
+            all.add(new org.bunnys.bunnynexus.health.SourceHealth.Source(shelfSource(shelf), "Game Pass " + shelf.id + " list", c));
+        all.add(new org.bunnys.bunnynexus.health.SourceHealth.Source(XBOX_WIRE, "Xbox Wire feeds", c));
+        all.add(new org.bunnys.bunnynexus.health.SourceHealth.Source(PURE_XBOX, "Pure Xbox feed", c));
+        all.add(new org.bunnys.bunnynexus.health.SourceHealth.Source(FREE_PLAY, "Free Play Days posts",
+                org.bunnys.bunnynexus.health.SourceHealth.FREE_PLAY_POSTS));
+        all.add(new org.bunnys.bunnynexus.health.SourceHealth.Source(ITEMS, "GamerPower console items", c));
+        return all;
+    }
+
+    ConsoleNews withHealth(org.bunnys.bunnynexus.health.SourceHealth health) { this.health = health; return this; }
+
+    /**
+     * What the Console page needs beyond the posts: Xbox Wire's and Pure Xbox's Free Play Days weeks, Xbox Wire's Game
+     * Pass dates, the three Game Pass lists as they are now (console games only), when the bot first saw each game on
+     * the Added list, and the console items listed now.
+     */
+    record PageData(List<XboxWire.Week> wire, List<FreeWeekend> pure, XboxWire.Dates dates,
+                    Map<GamePass.Shelf, List<GamePass.Game>> shelves, Map<String, Instant> addedAt, List<ConsoleItem> items) {
+        static final PageData EMPTY = new PageData(List.of(), List.of(), XboxWire.Dates.NONE, Map.of(), Map.of(), List.of());
+        static final int WEEKS_KEPT = 6;
+
+        PageData {
+            wire = List.copyOf(wire); pure = List.copyOf(pure); shelves = Map.copyOf(shelves); addedAt = Map.copyOf(addedAt); items = List.copyOf(items);
+        }
+        PageData withWire(List<XboxWire.Week> w) { return new PageData(w.stream().limit(WEEKS_KEPT).toList(), pure, dates, shelves, addedAt, items); }
+        PageData withPure(List<FreeWeekend> p) { return new PageData(wire, p.stream().limit(WEEKS_KEPT).toList(), dates, shelves, addedAt, items); }
+        PageData withDates(XboxWire.Dates d) { return new PageData(wire, pure, d, shelves, addedAt, items); }
+        PageData withShelves(Map<GamePass.Shelf, List<GamePass.Game>> s, Map<String, Instant> a) { return new PageData(wire, pure, dates, s, a, items); }
+        PageData withItems(List<ConsoleItem> i) { return new PageData(wire, pure, dates, shelves, addedAt, i); }
+        List<FreePlayDays.Week> weeks() { return FreePlayDays.merge(wire, pure); }
+    }
 
     ConsoleNews(Source source, Store store, Discord discord, Function<FreebieStore, Iterable<Subscription>> audience, BooleanSupplier paused) {
         this.source = source; this.store = store; this.discord = discord; this.audience = audience; this.paused = paused;
@@ -142,24 +198,68 @@ final class ConsoleNews {
 
     /** Checks every source (a failure of one leaves the others working), then delivers. */
     void run(Instant now) {
+        long started = System.nanoTime();
+        status.clear();
         var state = store.state();
-        state = step("PS Plus", this::psPlus, state, now);
-        state = step("Game Pass", this::gamePass, state, now);
-        state = step("Free Play Days", this::freeWeekends, state, now);
-        state = step("In-game items", this::items, state, now);
-        try { store.save(state); }
+        page = store.page();
+        state = step("PS Plus", PS_PLUS, this::psPlus, state, now);
+        state = step("Game Pass", null, this::gamePass, state, now);
+        state = step("Xbox Wire", XBOX_WIRE, this::xboxWire, state, now);
+        state = step("Pure Xbox", PURE_XBOX, this::freeWeekends, state, now);
+        state = step("In-game items", ITEMS, this::items, state, now);
+        var newest = FreePlayDays.newestPost(page.weeks());
+        if (newest.isPresent()) healthy(FREE_PLAY, newest.get(), now);
+        else unhealthy(FREE_PLAY, "no Free Play Days post read yet", now);
+        try { store.save(state); store.savePage(page); }
         catch (RuntimeException failure) { source.rolledBack(); throw failure; }
         source.committed();
         deliver(now);
         store.forget(now.minus(KEEP));
+        if (health != null) {
+            try { health.check(now); }
+            catch (RuntimeException failure) { BunnyLog.warning("[Console] Health check failed | " + FailureDiagnostics.describe(failure)); }
+        }
+        // Printed even with action logs off, so a quiet success can be told apart from nothing running.
+        StringJoiner line = new StringJoiner(", ");
+        status.forEach((what, how) -> line.add(what + " " + how));
+        BunnyLog.success("[Console] Refreshed | " + line + " | " + Duration.ofNanos(System.nanoTime() - started).toMillis() + " ms");
     }
 
-    private static State step(String what, Step step, State state, Instant now) {
-        try { return step.run(state, now); }
-        catch (IOException | RuntimeException failure) {
+    /** One source's check; {@code sourceId} null when the step reports its own sources. */
+    private State step(String what, String sourceId, Step step, State state, Instant now) {
+        try {
+            var after = step.run(state, now);
+            status.putIfAbsent(what, "ok");
+            if (sourceId != null) healthy(sourceId, now, now);
+            return after;
+        } catch (IOException | RuntimeException failure) {
             BunnyLog.warning("[Console] " + what + " check failed | " + FailureDiagnostics.describe(failure));
+            status.put(what, "failed");
+            if (sourceId != null) unhealthy(sourceId, FailureDiagnostics.describe(failure), now);
             return state;
         }
+    }
+
+    private void healthy(String id, Instant at, Instant now) {
+        if (health == null) return;
+        try { health.success(id, at, now); }
+        catch (RuntimeException failure) { BunnyLog.warning("[Console] Health not saved | " + FailureDiagnostics.describe(failure)); }
+    }
+
+    private void unhealthy(String id, String problem, Instant now) {
+        if (health == null) return;
+        try { health.failure(id, problem, now); }
+        catch (RuntimeException failure) { BunnyLog.warning("[Console] Health not saved | " + FailureDiagnostics.describe(failure)); }
+    }
+
+    /** Xbox Wire: this week's Free Play Days and the Game Pass dates, for the Console page only (no posts). */
+    State xboxWire(State state, Instant now) throws IOException {
+        var weeks = source.xboxWireFreePlay();
+        var dates = source.xboxWireGamePass();
+        weeks.ifPresent(w -> page = page.withWire(w));
+        dates.ifPresent(d -> page = page.withDates(d));
+        status.put("Xbox Wire", weeks.isEmpty() && dates.isEmpty() ? "ok (unchanged)" : "ok");
+        return state;
     }
 
     State psPlus(State state, Instant now) throws IOException {
@@ -182,7 +282,8 @@ final class ConsoleNews {
 
     State freeWeekends(State state, Instant now) throws IOException {
         var feed = source.freeWeekends();
-        if (feed.isEmpty()) return state;
+        if (feed.isEmpty()) { status.put("Pure Xbox", "ok (unchanged)"); return state; }
+        page = page.withPure(feed.get());
         var seen = once(state.weekendsSeen(), feed.get(), FreeWeekend::id, FreeWeekend::published, WEEKEND_MAX_AGE, now,
                 weekend -> {
                     store.create(Post.of(weekend.id(), FreebieStore.GAME_PASS, now, weekend));
@@ -206,7 +307,25 @@ final class ConsoleNews {
 
     State gamePass(State state, Instant now) throws IOException {
         Map<GamePass.Shelf, List<String>> current = new EnumMap<>(GamePass.Shelf.class);
-        for (GamePass.Shelf shelf : GamePass.Shelf.values()) current.put(shelf, source.shelf(shelf));
+        for (GamePass.Shelf shelf : GamePass.Shelf.values()) {
+            List<String> ids;
+            try { ids = source.shelf(shelf); }
+            catch (IOException | RuntimeException failure) { unhealthy(shelfSource(shelf), FailureDiagnostics.describe(failure), now); throw failure; }
+            // An empty Coming or Leaving list is normal; an empty Added list means the list broke.
+            if (ids.isEmpty() && shelf == GamePass.Shelf.ADDED) {
+                unhealthy(shelfSource(shelf), "empty list", now);
+                throw new IOException("empty Game Pass list " + shelf.id);
+            }
+            healthy(shelfSource(shelf), now, now);
+            current.put(shelf, ids);
+        }
+        status.put("Game Pass", "ok (" + current.get(GamePass.Shelf.ADDED).size() + " added, " + current.get(GamePass.Shelf.COMING).size()
+                + " coming, " + current.get(GamePass.Shelf.LEAVING).size() + " leaving)");
+        try { page = page.withShelves(shelves(current), addedAt(current.get(GamePass.Shelf.ADDED), now)); }
+        catch (IOException | RuntimeException failure) {
+            // The page keeps its last lists; posting goes on.
+            BunnyLog.warning("[Console] Game Pass page lists not updated | " + FailureDiagnostics.describe(failure));
+        }
 
         Map<GamePass.Shelf, Map<String, Instant>> seen = new EnumMap<>(GamePass.Shelf.class);
         Map<GamePass.Shelf, List<String>> pending = new EnumMap<>(GamePass.Shelf.class);
@@ -240,10 +359,39 @@ final class ConsoleNews {
         return state.withGamePass(seen, none, Optional.of(now));
     }
 
+    static final int SHELF_MAX = 60;
+
+    /**
+     * The lists as they are now, console games only, in the list's order: games already known are reused and only new
+     * IDs are looked up (ten per request).
+     */
+    private Map<GamePass.Shelf, List<GamePass.Game>> shelves(Map<GamePass.Shelf, List<String>> current) throws IOException {
+        Map<String, GamePass.Game> known = new HashMap<>();
+        page.shelves().values().forEach(games -> games.forEach(g -> known.put(g.id(), g)));
+        List<String> missing = current.values().stream().flatMap(ids -> ids.stream().limit(SHELF_MAX)).distinct().filter(id -> !known.containsKey(id)).toList();
+        if (!missing.isEmpty()) for (GamePass.Game g : source.games(missing)) known.put(g.id(), g);
+        Map<GamePass.Shelf, List<GamePass.Game>> out = new EnumMap<>(GamePass.Shelf.class);
+        current.forEach((shelf, ids) -> out.put(shelf, ids.stream().limit(SHELF_MAX).map(known::get).filter(Objects::nonNull).filter(GamePass.Game::console).toList()));
+        return out;
+    }
+
+    /** Stands for "on the list before the bot started recording": no date is shown. */
+    static final Instant UNKNOWN = Instant.EPOCH;
+
+    /** When each game was first seen on the Added list; games on the very first read are {@link #UNKNOWN}. */
+    private Map<String, Instant> addedAt(List<String> added, Instant now) {
+        boolean first = page.addedAt().isEmpty();
+        Map<String, Instant> out = new HashMap<>();
+        for (String id : added) out.put(id, page.addedAt().getOrDefault(id, first ? UNKNOWN : now));
+        return out;
+    }
+
     State items(State state, Instant now) throws IOException {
         var feed = source.items();
         if (feed.isEmpty()) return state;
         var listed = feed.get();
+        page = page.withItems(listed.stream().filter(i -> i.ends().map(end -> end.isAfter(now)).orElse(true)).toList());
+        status.put("In-game items", "ok (" + listed.size() + ")");
         Map<String, ConsoleItem> byId = new LinkedHashMap<>();
         for (ConsoleItem item : listed) byId.putIfAbsent(item.id(), item);
         var diff = diff(state.itemsSeen(), state.itemsPending(), List.copyOf(byId.keySet()), state.itemsSeeded(), now);

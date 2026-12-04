@@ -6,7 +6,7 @@ import { z } from "zod";
  * half-parsed page. Every URL must be https (section 9.1: no javascript: links). test/contract.test.ts parses every
  * fixture and some hostile variants.
  */
-export const CONTRACT_VERSION = 7;
+export const CONTRACT_VERSION = 8;
 
 const httpsUrl = z.string().max(2048).refine((v) => {
   try {
@@ -28,6 +28,9 @@ const count = z.number().int().nonnegative();
 const detailsId = z.string().regex(/^(steam|epic|gog|fanatical|playstation|xbox|nintendo|other):[A-Za-z0-9._:-]{1,80}$/);
 
 const country = z.string().regex(/^[A-Z]{2}$/);
+/** How a game is had (contract v6). An open set: a kind this site doesn't know reads as "unknown", never as free. */
+const Access = z.strictObject({ kind: z.string().min(1).max(40), service: z.strictObject({ id: slug, name: text }).nullable(), until: instant.nullable() });
+export type Access = z.infer<typeof Access>;
 const regions = z.strictObject({ blocked: z.array(country).max(300), only: z.array(country).max(300) });
 
 // ---- public reads ----
@@ -61,7 +64,7 @@ export const FreeGame = z.strictObject({
   // contract v6
   publicId: z.string().regex(/^[a-z2-7]{10}$/).nullable(),
   /** An open set: a kind this site doesn't know reads as "unknown", never as free. */
-  access: z.strictObject({ kind: z.string().min(1).max(40), service: z.strictObject({ id: slug, name: text }).nullable(), until: instant.nullable() }),
+  access: Access,
   mature: z.strictObject({ level: z.enum(["mature", "adult"]) }).nullable(),
   claimSponsored: z.boolean(),
   // contract v7: free before: the latest earlier giveaway of this game, in any store, and when it ended.
@@ -83,8 +86,22 @@ export const Deal = z.strictObject({
   genres: z.array(text).max(3),
   image: httpsUrl.nullable(),
   popularity: count.nullable(),
+  /** Contract v8: only when the price needs a membership (a subscription); absent otherwise. */
+  access: Access.optional(),
 });
 export const DealList = z.strictObject({ updatedAt: instant.nullable(), loading: z.boolean(), currency: z.string().regex(/^[A-Z]{3}$/), deals: z.array(Deal) });
+
+// Contract v8: the Console page's parts.
+const PsTier = z.strictObject({
+  tier: z.enum(["essential", "extra", "premium"]),
+  month: text,
+  from: z.iso.date().nullable(),
+  until: z.iso.date().nullable(),
+  url: httpsUrl.nullable(),
+  games: z.array(z.strictObject({ name: text, platforms: z.array(text), image: httpsUrl.nullable(), description: text.nullable(), url: httpsUrl.nullable(), access: Access })).max(60),
+});
+const ConsoleItem = z.strictObject({ id, title: text, platforms: z.array(text).max(6), endsAt: instant.nullable(), image: httpsUrl.nullable(), url: httpsUrl, access: Access });
+const shelfGame = { id, title: text, image: httpsUrl.nullable(), genre: text.nullable(), url: httpsUrl, access: Access };
 
 export const Console = z.strictObject({
   updatedAt: instant.nullable(),
@@ -100,6 +117,28 @@ export const Console = z.strictObject({
     })
     .nullable(),
   gamePass: z.array(z.strictObject({ id, title: text, image: httpsUrl.nullable(), genre: text.nullable(), url: httpsUrl, addedAt: instant })).max(60),
+  // Contract v8: the Console page. The two fields above are deprecated.
+  sources: z.array(z.strictObject({ id: slug, updatedAt: instant })).max(40),
+  playstation: z.strictObject({ psPlus: z.array(PsTier).max(6), items: z.array(ConsoleItem).max(100), deals: z.array(Deal).max(50) }),
+  xbox: z.strictObject({
+    gamePass: z.strictObject({
+      leaving: z.array(z.strictObject({ ...shelfGame, leavingOn: z.iso.date().nullable() })).max(60),
+      coming: z.array(z.strictObject({ ...shelfGame, comingOn: z.iso.date().nullable() })).max(60),
+      added: z.array(z.strictObject({ ...shelfGame, addedAt: instant.nullable() })).max(60),
+    }),
+    freePlayDays: z
+      .strictObject({
+        from: z.iso.date(),
+        until: z.iso.date(),
+        url: httpsUrl.nullable(),
+        backupUrl: httpsUrl.nullable(),
+        games: z.array(z.strictObject({ title: text, url: httpsUrl.nullable(), endsAt: instant, endsAtExact: z.boolean(), access: Access })).max(40),
+      })
+      .nullable(),
+    items: z.array(ConsoleItem).max(100),
+    deals: z.array(Deal).max(50),
+  }),
+  switch: z.strictObject({ items: z.array(ConsoleItem).max(100) }),
 });
 
 export const Stats = z.strictObject({ servers: count, members: count, month: z.strictObject({ games: count, worth: text }) });

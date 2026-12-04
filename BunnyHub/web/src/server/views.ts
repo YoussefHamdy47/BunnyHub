@@ -2,6 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { DealWithArt } from "@/components/games/deal-card";
 import type { Included } from "@/components/games/console-cards";
+import type { ConsoleEntry, Leaving } from "@/components/games/console-page";
+import { plainDay } from "@/lib/console-labels";
 import type { Featured } from "@/components/games/hero";
 import type { GameWithArt } from "@/components/games/game-card";
 import type { Tick } from "@/components/games/ticker";
@@ -108,8 +110,109 @@ export function exampleReference(game: FreeGame): string {
 }
 
 /** "1 December to 4 January" from the dates the PlayStation Blog gave. */
-export function claimDates(ps: NonNullable<Console["psPlus"]>): string | null {
+export function claimDates(ps: { from: string | null; until: string | null }): string | null {
   const f = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
   if (ps.from && ps.until) return `${f(ps.from)} to ${f(ps.until)}`;
   return ps.until ? `until ${f(ps.until)}` : ps.from ? `from ${f(ps.from)}` : null;
+}
+
+// ---- The Console page (contract v8)
+
+export type ConsoleView = {
+  leaving: Leaving[];
+  ps: { tier: string; heading: string; note: string | null; entries: ConsoleEntry[] }[];
+  psItems: ConsoleEntry[];
+  psDeals: DealWithArt[];
+  freePlay: { heading: string; note: string; url: string | null; backupUrl: string | null; entries: ConsoleEntry[] } | null;
+  coming: ConsoleEntry[];
+  added: ConsoleEntry[];
+  xboxItems: ConsoleEntry[];
+  xboxDeals: DealWithArt[];
+  switchItems: ConsoleEntry[];
+};
+
+const TIER_NAMES: Record<string, string> = { essential: "PS Plus Essential", extra: "PS Plus Extra", premium: "PS Plus Premium" };
+
+function consoleItems(items: Console["xbox"]["items"]): Promise<ConsoleEntry[]> {
+  return Promise.all(
+    items.map(async (i) => ({
+      key: i.id,
+      title: i.title,
+      art: await sharpArt([i.image], CARD_WIDTH),
+      meta: i.platforms.join(", ") || null,
+      description: null,
+      access: i.access,
+      item: true,
+      url: i.url,
+      store: "GamerPower" as const,
+      emoji: null,
+    })),
+  );
+}
+
+/** Everything the Console page shows, with art chosen to be sharp in a card. */
+export async function consoleView(c: Console): Promise<ConsoleView> {
+  const gp = c.xbox.gamePass;
+  const shelf = async (g: { id: string; title: string; image: string | null; url: string; access: Console["xbox"]["items"][number]["access"] }, meta: string | null): Promise<ConsoleEntry> => ({
+    key: g.id,
+    title: g.title,
+    art: await sharpArt([g.image], CARD_WIDTH),
+    meta,
+    description: null,
+    access: g.access,
+    url: g.url,
+    store: "Xbox store",
+    emoji: emoji("xbox"),
+  });
+  const fpd = c.xbox.freePlayDays;
+  return {
+    leaving: gp.leaving.map((g) => ({ id: g.id, title: g.title, url: g.url, leavingOn: g.leavingOn })),
+    ps: await Promise.all(
+      c.playstation.psPlus.map(async (t) => ({
+        tier: t.tier,
+        heading: `${TIER_NAMES[t.tier]}, ${t.month}`,
+        note: t.tier === "essential" ? (claimDates(t) ? `Claim ${claimDates(t)}` : null) : t.from ? `In the catalog from ${plainDay(t.from)}` : null,
+        entries: await Promise.all(
+          t.games.map(async (g, n) => ({
+            key: `${t.tier}:${n}:${g.name}`,
+            title: g.name,
+            art: await sharpArt([g.image], CARD_WIDTH),
+            meta: g.platforms.join(", ") || null,
+            description: g.description,
+            access: g.access,
+            url: g.url,
+            store: "PlayStation Store" as const,
+            emoji: emoji("playstation"),
+          })),
+        ),
+      })),
+    ),
+    psItems: await consoleItems(c.playstation.items),
+    psDeals: await dealsWithArt(c.playstation.deals),
+    freePlay: fpd
+      ? {
+          heading: `Free Play Days, ${plainDay(fpd.from)} to ${plainDay(fpd.until)}`,
+          note: fpd.games.length > 0 ? "Play for a few days, then the game locks again unless you buy it." : "Xbox hasn't posted this week's list yet. The roundup has the games.",
+          url: fpd.url,
+          backupUrl: fpd.backupUrl,
+          entries: fpd.games.map((g) => ({
+            key: g.title,
+            title: g.title,
+            art: null,
+            meta: null,
+            description: null,
+            access: g.access,
+            exact: g.endsAtExact,
+            url: g.url,
+            store: fpd.url?.includes("news.xbox.com") ? ("Xbox Wire" as const) : ("Pure Xbox" as const),
+            emoji: emoji("xbox"),
+          })),
+        }
+      : null,
+    coming: await Promise.all(gp.coming.map((g) => shelf(g, [g.comingOn ? `Arrives ${plainDay(g.comingOn)}` : "Coming soon", g.genre].filter(Boolean).join(" · ")))),
+    added: await Promise.all(gp.added.map((g) => shelf(g, g.genre))),
+    xboxItems: await consoleItems(c.xbox.items),
+    xboxDeals: await dealsWithArt(c.xbox.deals),
+    switchItems: await consoleItems(c.switch.items),
+  };
 }

@@ -94,6 +94,9 @@ public final class DealSystem {
             snapshot = marked;
             boards.updateAll(marked);
         });
+        refresh.withHealth(new org.bunnys.bunnynexus.health.SourceHealth(DealRefresh.sources(),
+                new org.bunnys.bunnynexus.health.SourceHealth.Mongo(org.bunnys.handler.database.DB.getDatabase()),
+                org.bunnys.bunnynexus.health.SourceHealth.discord(jda, org.bunnys.Deployment.testInstance())));
         repeat(refresh::run, DealRefresh.firstDelay(saved, clock.instant()));
     }
 

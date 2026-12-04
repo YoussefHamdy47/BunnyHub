@@ -9,6 +9,6 @@ export const SITE = {
 export const NAV = [
   { href: "/free-games", label: "Free Games" },
   { href: "/deals", label: "Deals" },
-  { href: "/game-pass-ps-plus", label: "Game Pass & PS Plus" },
+  { href: "/console", label: "Console" },
   { href: "/commands", label: "Commands" },
 ] as const;

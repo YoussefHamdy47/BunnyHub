@@ -77,6 +77,10 @@ class FakePublicData implements PublicData {
         data.details.put(hades.id(), hades);
         data.deals.add(new PublicDeal("gog:1207658924", "The Witcher 3", DealStore.GOG, 999, 3999, 75, "rated 4.8/5",
                 Optional.of(Instant.parse("2026-12-07T00:00:00Z")), URI.create("https://www.gog.com/game/the_witcher_3")));
+        // Contract v8: a console deal for the Console page.
+        data.deals.add(new PublicDeal("playstation:UP0006-PPSA01284_00-ITTAKESTWO000000", "It Takes Two", DealStore.PLAYSTATION, 1599, 3999, 60,
+                "rated 4.8/5", Optional.of(Instant.parse("2026-12-17T08:00:00Z")),
+                URI.create("https://store.playstation.com/en-us/product/UP0006-PPSA01284_00-ITTAKESTWO000000")));
         return data;
     }
 
@@ -104,6 +108,45 @@ class FakePublicData implements PublicData {
     Optional<org.bunnys.bunnynexus.consoles.ConsoleCurrent> console = Optional.of(console(false));
     @Override public Optional<org.bunnys.bunnynexus.consoles.ConsoleCurrent> console() { return console; }
     @Override public Optional<Instant> consoleUpdatedAt() { return console.map(c -> NOW.minusSeconds(120)); }
+
+    /** The Console page (contract v8): every section filled once. */
+    static org.bunnys.bunnynexus.consoles.ConsolePage samplePage() {
+        String ps = "https://blog.playstation.com/uploads/2026/11/ps-plus-december.jpg";
+        var monthly = new org.bunnys.bunnynexus.consoles.ConsolePage.PsTier(org.bunnys.bunnynexus.consoles.ConsolePage.Tier.ESSENTIAL, "December",
+                Optional.of(java.time.LocalDate.of(2026, 12, 1)), Optional.of(java.time.LocalDate.of(2027, 1, 4)),
+                URI.create("https://blog.playstation.com/2026/11/25/playstation-plus-monthly-games-december/"),
+                List.of(new org.bunnys.bunnynexus.consoles.ConsoleCurrent.Game("Dragon Ball Xenoverse 2", List.of("PS5", "PS4"), Optional.of(ps),
+                        Optional.of("Build the ultimate fighter."), "https://store.playstation.com/en-us/search/Dragon%20Ball%20Xenoverse%202")));
+        var catalog = new org.bunnys.bunnynexus.consoles.ConsolePage.PsTier(org.bunnys.bunnynexus.consoles.ConsolePage.Tier.EXTRA, "December",
+                Optional.of(java.time.LocalDate.of(2026, 12, 15)), Optional.empty(),
+                URI.create("https://blog.playstation.com/2026/12/09/playstation-plus-game-catalog-december/"),
+                List.of(new org.bunnys.bunnynexus.consoles.ConsoleCurrent.Game("Hogwarts Legacy", List.of("PS5"), Optional.empty(), Optional.empty(),
+                        "https://store.playstation.com/en-us/search/Hogwarts%20Legacy")));
+        var art = Optional.of("https://store-images.s-microsoft.com/image/apps.2.jpg?w=800");
+        var leaving = new org.bunnys.bunnynexus.consoles.ConsolePage.Shelved(new org.bunnys.bunnynexus.consoles.GamePass.Game("9NBLGGH4R315",
+                "Final Fantasy", art, true, Optional.empty(), Optional.of("Role playing"), 4.5, 900, List.of()),
+                Optional.of(java.time.LocalDate.of(2026, 12, 31)), Optional.empty());
+        var leavingUndated = new org.bunnys.bunnynexus.consoles.ConsolePage.Shelved(new org.bunnys.bunnynexus.consoles.GamePass.Game("9PJ06TZX4NMH",
+                "Symphonia", Optional.empty(), true, Optional.empty()), Optional.empty(), Optional.empty());
+        var coming = new org.bunnys.bunnynexus.consoles.ConsolePage.Shelved(new org.bunnys.bunnynexus.consoles.GamePass.Game("9N8WTRRSQ5FK",
+                "Schedule I", Optional.empty(), true, Optional.empty()), Optional.of(java.time.LocalDate.of(2026, 12, 10)), Optional.empty());
+        var added = new org.bunnys.bunnynexus.consoles.ConsolePage.Shelved(new org.bunnys.bunnynexus.consoles.GamePass.Game("9NBLGGH1Z7TW",
+                "Ori and the Will of the Wisps", Optional.of("https://store-images.s-microsoft.com/image/apps.1.jpg?w=800"), true, Optional.empty(),
+                Optional.of("Platformer"), 4.8, 5123, List.of()), Optional.empty(), Optional.of(Instant.parse("2026-11-27T10:00:00Z")));
+        var week = new org.bunnys.bunnynexus.consoles.FreePlayDays.Week(java.time.LocalDate.of(2026, 12, 3), java.time.LocalDate.of(2026, 12, 6),
+                Optional.of(URI.create("https://news.xbox.com/en-us/2026/12/03/free-play-days-12-03-2026/")),
+                Optional.of(URI.create("https://www.purexbox.com/news/2026/12/free-play-days-try-these-xbox-games-for-free-december-3-9")),
+                Instant.parse("2026-12-03T16:00:00Z"), List.of(
+                new org.bunnys.bunnynexus.consoles.XboxWire.Game("House Flipper 2", Instant.parse("2026-12-07T07:59:00Z"), false, Optional.of("Essential")),
+                new org.bunnys.bunnynexus.consoles.XboxWire.Game("Diablo IV Season 16", Instant.parse("2026-12-08T18:00:00Z"), true, Optional.empty())));
+        var item = new org.bunnys.bunnynexus.consoles.ConsoleItem("gamerpower:3412", "Destiny 2 Emblem Key", URI.create("https://www.gamerpower.com/destiny-2-emblem-key-giveaway"),
+                List.of("PlayStation", "Xbox", "PC"), Optional.of(Instant.parse("2026-12-20T02:00:00Z")), Optional.of("https://www.gamerpower.com/offers/1/x.jpg"));
+        return new org.bunnys.bunnynexus.consoles.ConsolePage(List.of(monthly, catalog), List.of(leaving, leavingUndated), List.of(coming), List.of(added),
+                Optional.of(week), List.of(item), Map.of("ps_plus", NOW.minusSeconds(300)));
+    }
+
+    Optional<org.bunnys.bunnynexus.consoles.ConsolePage> consolePage = Optional.of(samplePage());
+    @Override public Optional<org.bunnys.bunnynexus.consoles.ConsolePage> consolePage() { return consolePage; }
 
     @Override public List<PublicFreebie> free() { return free; }
     @Override public Optional<Instant> freeUpdatedAt() { return freeUpdatedAt; }

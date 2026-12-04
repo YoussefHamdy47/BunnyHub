@@ -33,6 +33,8 @@ public interface PublicData {
     default Optional<org.bunnys.bunnynexus.consoles.ConsoleCurrent> console() { return Optional.empty(); }
 
     default Optional<Instant> consoleUpdatedAt() { return Optional.empty(); }
+    /** The Console page (contract v8): PS Plus by tier, the Game Pass lists, Free Play Days, items; empty before the first read. */
+    default Optional<org.bunnys.bunnynexus.consoles.ConsolePage> consolePage() { return Optional.empty(); }
 
     /**
      * A free game's page (contract v6) by its public ID, live or ended; empty when unknown or not shown. Throws when
