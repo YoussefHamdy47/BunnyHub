@@ -36,7 +36,7 @@ export function madeExample(section: keyof typeof EXAMPLE_STORES, emoji: string 
       id: `example:${section}`, title: "Example Game", postTitle: "Example Game", store: { id: s.id, name: s.name, emoji }, section, platforms: s.platforms, worth: null, endsAt: null, endEstimated: false,
       image: null, claimUrl: null, horror: false, detailsId: null, genres: [], popularity: null, description: "What the game is about, in a line or two.", regions: { blocked: [], only: [] }, checkoutUrl: null, postedAt: null,
       bonus: false, keyGiveaway: false, poweredBy: s.by, rating: null, mobile: [], art: [],
-      publicId: null, access: { kind: section === "console" ? "unknown" : "free", service: null, until: null }, mature: null, claimSponsored: false,
+      publicId: null, access: { kind: section === "console" ? "unknown" : "free", service: null, until: null }, mature: null, claimSponsored: false, repeat: null,
     },
   };
 }

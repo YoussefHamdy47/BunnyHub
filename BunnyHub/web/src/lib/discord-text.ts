@@ -14,6 +14,11 @@ export function postTime(at: string, now: number, long = false): string {
   return `${d.toLocaleDateString("en-US", { month: "numeric", day: "numeric", year: "2-digit", timeZone: "UTC" })}, ${time}`;
 }
 
+/** `<t:…:D>`: "March 13, 2025". */
+export function postDay(at: string): string {
+  return new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
 /** `<t:…:R>`: "in 14 hours", "in 3 days", "2 hours ago". */
 export function relative(at: string, now: number): string {
   const ms = Date.parse(at) - now;

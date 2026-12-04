@@ -55,7 +55,14 @@
       "until" : null
     },
     "mature" : null,
-    "claimSponsored" : false
+    "claimSponsored" : false,
+    "repeat" : {
+      "store" : {
+        "id" : "steam",
+        "name" : "Steam"
+      },
+      "endedAt" : "2025-03-13T15:00:00Z"
+    }
   }, {
     "id" : "steam:504230",
     "title" : "Celeste",
@@ -96,7 +103,8 @@
       "until" : null
     },
     "mature" : null,
-    "claimSponsored" : false
+    "claimSponsored" : false,
+    "repeat" : null
   }, {
     "id" : "gamerpower:1",
     "title" : "Dark Halls",
@@ -139,7 +147,8 @@
     "mature" : {
       "level" : "mature"
     },
-    "claimSponsored" : false
+    "claimSponsored" : false,
+    "repeat" : null
   }, {
     "id" : "gamerpower:2",
     "title" : "Pocket Racer",
@@ -180,7 +189,8 @@
       "until" : null
     },
     "mature" : null,
-    "claimSponsored" : false
+    "claimSponsored" : false,
+    "repeat" : null
   }, {
     "id" : "gamerpower:3",
     "title" : "Neon Drift",
@@ -221,7 +231,8 @@
       "until" : null
     },
     "mature" : null,
-    "claimSponsored" : false
+    "claimSponsored" : false,
+    "repeat" : null
   }, {
     "id" : "gamerpower:4",
     "title" : "Sky Arena",
@@ -267,6 +278,7 @@
     "mature" : {
       "level" : "adult"
     },
-    "claimSponsored" : false
+    "claimSponsored" : false,
+    "repeat" : null
   } ]
 }

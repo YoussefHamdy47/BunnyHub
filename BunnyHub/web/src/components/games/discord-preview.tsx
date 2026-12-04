@@ -1,6 +1,6 @@
 import { BellOff, ExternalLink } from "lucide-react";
 import { Img } from "@/components/ui/img";
-import { postTime, relative, starQuarters, starCount } from "@/lib/discord-text";
+import { postDay, postTime, relative, starQuarters, starCount } from "@/lib/discord-text";
 import { isEmojiUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import type { FreeGame } from "@/server/bot-api/schemas";
@@ -54,6 +54,16 @@ export function DiscordPreview({ game: g, art, now, reference, inviteUrl, suppor
               {g.rating && (
                 <p>
                   <B>Players</B> <Stars percent={g.rating.percent} /> <B>{g.rating.label}</B> · {g.rating.percent}% of {starCount(g.rating.reviews)} Steam reviews
+                </p>
+              )}
+              {g.repeat && (
+                <p>
+                  <B>Repeated Free Game</B> Last free on {g.repeat.store.name}
+                  {g.repeat.endedAt && (
+                    <>
+                      , ended <Time>{postDay(g.repeat.endedAt)}</Time>
+                    </>
+                  )}
                 </p>
               )}
               <p>

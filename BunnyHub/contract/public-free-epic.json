@@ -55,6 +55,13 @@
       "until" : null
     },
     "mature" : null,
-    "claimSponsored" : false
+    "claimSponsored" : false,
+    "repeat" : {
+      "store" : {
+        "id" : "steam",
+        "name" : "Steam"
+      },
+      "endedAt" : "2025-03-13T15:00:00Z"
+    }
   } ]
 }

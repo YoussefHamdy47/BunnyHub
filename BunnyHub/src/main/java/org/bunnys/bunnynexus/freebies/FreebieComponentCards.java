@@ -224,6 +224,7 @@ final class FreebieComponentCards {
         // The labeled lines of the earlier featured card: the deal, the claim window, platforms and region.
         var facts = new StringJoiner("\n");
         facts.add("**The deal** " + price(offer));
+        m.facts().repeat().ifPresent(r -> facts.add("**Repeated Free Game** " + repeatLine(r)));
         m.facts().rating().ifPresent(r -> facts.add("**Players** " + r.line()));
         facts.add("**Claim window** " + offer.endsAt().map(e -> "Ends <t:" + e.getEpochSecond() + ":R> · <t:" + e.getEpochSecond() + ":f>"
                 + (offer.realEnd().isEmpty() ? " (estimated)" : "")).orElse("No end date listed"));
@@ -271,6 +272,7 @@ final class FreebieComponentCards {
                     ? "[" + linkText(title(offer.title()), titleRoom) + "](" + offer.claimUrl() + ")"
                     : text(title(offer.title()), titleRoom)).append("\n").append(deal(offer, false));
             m.facts().rating().ifPresent(r -> body.append("\n").append(r.line()));
+            m.facts().repeat().ifPresent(r -> body.append("\n").append(SUBTEXT).append("Repeated Free Game · ").append(repeatLine(r)));
             // Each extra line is subtext of its own: the store (mixed pages), a short description, the region
             // restriction as flags, then mobile versions.
             var line = new StringJoiner(" · ");
@@ -364,6 +366,11 @@ final class FreebieComponentCards {
     }
 
     /** {@link #excerpt}'s cut as plain text, for the website: the same place, without Discord's markdown escapes. */
+    /** "Last free on Epic Games Store, ended 3 March 2025". No count: the history may not reach back far enough. */
+    static String repeatLine(FreebieRepeat r) {
+        return "Last free on " + r.store().label() + r.endedAt().map(e -> ", ended <t:" + e.getEpochSecond() + ":D>").orElse("");
+    }
+
     static String cutAt(String raw, int max) {
         String flat = raw.replaceAll("\\s+", " ").strip();
         if (flat.length() <= max) return flat;

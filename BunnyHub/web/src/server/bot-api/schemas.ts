@@ -6,7 +6,7 @@ import { z } from "zod";
  * half-parsed page. Every URL must be https (section 9.1: no javascript: links). test/contract.test.ts parses every
  * fixture and some hostile variants.
  */
-export const CONTRACT_VERSION = 6;
+export const CONTRACT_VERSION = 7;
 
 const httpsUrl = z.string().max(2048).refine((v) => {
   try {
@@ -64,6 +64,8 @@ export const FreeGame = z.strictObject({
   access: z.strictObject({ kind: z.string().min(1).max(40), service: z.strictObject({ id: slug, name: text }).nullable(), until: instant.nullable() }),
   mature: z.strictObject({ level: z.enum(["mature", "adult"]) }).nullable(),
   claimSponsored: z.boolean(),
+  // contract v7: free before: the latest earlier giveaway of this game, in any store, and when it ended.
+  repeat: z.strictObject({ store: z.strictObject({ id: slug, name: text }), endedAt: instant.nullable() }).nullable(),
 });
 export const FreeList = z.strictObject({ updatedAt: instant.nullable(), loading: z.boolean(), games: z.array(FreeGame) });
 

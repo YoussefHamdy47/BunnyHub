@@ -24,7 +24,7 @@ export const CHIP = "font-cond rounded-sm px-1.5 py-1 text-sm leading-none font-
 export function GameCard({ item: { game, art, also = [] }, now, priority, className }: { item: GameWithArt; now: number; priority?: boolean; className?: string }) {
   const ends = endsIn(game.endsAt, game.endEstimated, now);
   const left = timeLeft(game.endsAt, now);
-  const meta = [...(also.length > 0 ? [`Also on ${also.join(", ")}`] : []), ...(game.platforms && (game.section === "console" || game.section === "mobile") ? [game.platforms] : []), ...game.genres];
+  const meta = [...(game.repeat ? ["Free again"] : []), ...(also.length > 0 ? [`Also on ${also.join(", ")}`] : []), ...(game.platforms && (game.section === "console" || game.section === "mobile") ? [game.platforms] : []), ...game.genres];
   const label = accessLabel(game);
   const page = pagePath(game);
   return (

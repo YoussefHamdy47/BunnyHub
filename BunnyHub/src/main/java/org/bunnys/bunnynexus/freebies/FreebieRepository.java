@@ -83,6 +83,7 @@ public final class FreebieRepository {
     private volatile Optional<Duration> dropWindow = Optional.empty();
     FreebieDrops drops() { return drops; }
     private final FreebiePings pings;
+    private final FreebieRepeats repeats;
     /** The per-channel ping budget; its cooldown is set by the system from FREEBIE_PING_COOLDOWN_MINUTES. */
     FreebiePings pings() { return pings; }
     /** New first posts are collected into per-channel drops of this length; empty is the per-game rollback. */
@@ -115,6 +116,7 @@ public final class FreebieRepository {
         broadcasts = new FreebieBroadcastStore(db);
         drops = new FreebieDrops(db);
         pings = new FreebiePings(db);
+        repeats = new FreebieRepeats(db);
     }
 
     public void installIndexes() {
@@ -131,6 +133,7 @@ public final class FreebieRepository {
         publications.installIndexes();
         releases.installIndexes();
         broadcasts.installIndexes();
+        repeats.installIndexes();
         deliveries.createIndex(Indexes.ascending("announcementKey", "channelId", "state"), new IndexOptions().name("delivery_announcement").sparse(true));
         deliveries.createIndex(Indexes.ascending("dropKey", "channelId", "state"), new IndexOptions().name("delivery_drop").sparse(true));
         offers.createIndex(Indexes.ascending("state", "reviewMessageId"), new IndexOptions().name("offer_state"));
@@ -220,7 +223,8 @@ public final class FreebieRepository {
         List<Bson> changes = new ArrayList<>(List.of(set("state", FreebieOffer.State.APPROVED.name()), inc("revision", 1L),
                 set("updatedAt", Date.from(now)), set("decidedBy", actorId), set("decidedAt", Date.from(now))));
         if (quiet) changes.add(set("quiet", true));
-        return update(and(eq("_id", offerId), eq("state", FreebieOffer.State.PENDING.name())), combine(changes));
+        repeats.forOffer(offerId).ifPresent(r -> changes.add(set("repeat", r.write())));
+        return remember(update(and(eq("_id", offerId), eq("state", FreebieOffer.State.PENDING.name())), combine(changes)));
     }
 
     /** Whether the owner approved this game without a ping. */
@@ -232,7 +236,11 @@ public final class FreebieRepository {
                                              String actorId, Instant now) {
         List<Bson> changes = new ArrayList<>(List.of(set("state", to.name()), inc("revision", 1L), set("updatedAt", Date.from(now))));
         if (actorId != null) { changes.add(set("decidedBy", actorId)); changes.add(set("decidedAt", Date.from(now))); }
-        return update(and(eq("_id", offerId), eq("state", from.name())), combine(changes));
+        // Approvals that go through here (auto-send launchers, the legacy single confirmation) are repeats like any other.
+        boolean approving = from == FreebieOffer.State.PENDING && to == FreebieOffer.State.APPROVED;
+        if (approving) repeats.forOffer(offerId).ifPresent(r -> changes.add(set("repeat", r.write())));
+        var moved = update(and(eq("_id", offerId), eq("state", from.name())), combine(changes));
+        return approving ? remember(moved) : moved;
     }
 
     /**
@@ -243,7 +251,24 @@ public final class FreebieRepository {
         List<Bson> changes = new ArrayList<>(List.of(set("state", FreebieOffer.State.APPROVED.name()), inc("revision", 1L),
                 set("updatedAt", Date.from(at)), set("decidedBy", actorId), set("decidedAt", Date.from(at)), set("approvedByRelease", true)));
         if (quiet) changes.add(set("quiet", true));
-        return update(and(eq("_id", offerId), eq("state", "PENDING"), eq("revision", revision)), combine(changes));
+        repeats.forOffer(offerId).ifPresent(r -> changes.add(set("repeat", r.write())));
+        return remember(update(and(eq("_id", offerId), eq("state", "PENDING"), eq("revision", revision)), combine(changes)));
+    }
+
+    /**
+     * An approved game goes into the lasting history, so a later giveaway of it reads as a repeat. A failed write is
+     * logged and never undoes the approval; the start-up backfill writes it again.
+     */
+    private Optional<FreebieOffer> remember(Optional<FreebieOffer> approved) {
+        approved.ifPresent(o -> {
+            try { repeats.record(offerDocument(o.id()).orElse(null)); }
+            catch (RuntimeException failure) { org.bunnys.utils.BunnyLog.warning("[Freebies] History not written for " + o.id() + " | " + failure.getMessage()); }
+        });
+        return approved;
+    }
+
+    /** Offers approved before the history existed: see {@link FreebieRepeats#backfill}. */
+    int backfillHistory() { return repeats.backfill(5000);
     }
 
     /** Owner stop: also records {@code stoppedByOwner}, in the same update, so posted cards read "withdrawn". */
@@ -288,7 +313,7 @@ public final class FreebieRepository {
 
     /** Fields of {@link #livePublic}: the offer plus the saved facts its card shows. */
     static final List<String> PUBLIC_FACTS = List.of("decidedAt", "epicOffer", "groupKey", "regions", "variants", "reported", "official", "rating",
-            "publicId", "goneAt");
+            "publicId", "goneAt", "repeat");
 
     /** {@link #liveApproved} with the saved card facts, in one read, for the Bot API. */
     List<PublicOffer> livePublic(Instant now, int limit, boolean checkout) {
@@ -350,7 +375,17 @@ public final class FreebieRepository {
         return Optional.ofNullable(offers.find(and(eq("_id", id), ne("state", FreebieRetention.PURGED))).first());
     }
 
-    FreebieFacts facts(String id) { return offerDocument(id).map(FreebieFacts::read).orElse(FreebieFacts.NONE); }
+    /**
+     * The saved card facts. A game still awaiting review has no saved {@code repeat} yet: it is looked up here, so the
+     * owner's review card shows "Repeated Free Game" before approving.
+     */
+    FreebieFacts facts(String id) {
+        return offerDocument(id).map(d -> {
+            if (!"PENDING".equals(d.getString("state")) || d.get("repeat") != null) return FreebieFacts.read(d);
+            var r = repeats.forOffer(id);
+            return FreebieFacts.read(r.isPresent() ? new Document(d).append("repeat", r.get().write()) : d);
+        }).orElse(FreebieFacts.NONE);
+    }
 
     /** Fields of {@link #offerStatus}: enough to decide eligibility and the "Send without ping" choice. */
     static final List<String> STATUS_FIELDS = List.of("_id", "state", "endsAt", "gone", "quiet");

@@ -119,9 +119,14 @@ public interface PublicData {
      * @param mature         {@code mature} or {@code adult} from the store's content descriptors; empty when none or not known
      * @param claimSponsored the claim link is an affiliate link ({@link StoreLinks})
      */
-    record Page(Optional<String> publicId, Access access, Optional<String> mature, boolean claimSponsored) {
+    record Page(Optional<String> publicId, Access access, Optional<String> mature, boolean claimSponsored,
+                Optional<org.bunnys.bunnynexus.freebies.FreebieRepeat> repeat) {
         public static final Page NONE = new Page(Optional.empty(), Access.UNKNOWN, Optional.empty(), false);
-        public Page { Objects.requireNonNull(publicId); Objects.requireNonNull(access); Objects.requireNonNull(mature); }
+        public Page { Objects.requireNonNull(publicId); Objects.requireNonNull(access); Objects.requireNonNull(mature); Objects.requireNonNull(repeat); }
+        /** Not known to have been free before. */
+        public Page(Optional<String> publicId, Access access, Optional<String> mature, boolean claimSponsored) {
+            this(publicId, access, mature, claimSponsored, Optional.empty());
+        }
     }
 
     /**

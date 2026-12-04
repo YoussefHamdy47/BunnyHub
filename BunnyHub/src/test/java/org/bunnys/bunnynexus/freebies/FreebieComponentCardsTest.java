@@ -149,6 +149,23 @@ class FreebieComponentCardsTest {
                 List.of(), false, now).getComponents())))).contains("Steam reviews"), "no rating found: no line");
     }
 
+    @Test void aGameFreeBeforeSaysRepeatedFreeGameWithWhenAndWhere() {
+        Instant ended = Instant.parse("2025-03-13T15:00:00Z");
+        var again = new FreebieFacts(Optional.empty(), Optional.empty(), Optional.empty(), List.of(), Optional.empty(), true, Optional.empty(),
+                Optional.of(new FreebieRepeat(FreebieStore.STEAM, Optional.of(ended), Optional.empty())));
+        var one = new FreebieAnnouncementCards.Member(epic("a", "Game a"), again, "epic:a|" + CHANNEL, LIVE);
+        String single = String.join("\n", texts(card(new ArrayList<MessageTopLevelComponent>(
+                FreebieComponentCards.create(List.of(one), List.of(), false, now).getComponents()))));
+        assertTrue(single.contains("**Repeated Free Game** Last free on " + FreebieStore.STEAM.label() + ", ended <t:" + ended.getEpochSecond() + ":D>"), single);
+        assertEquals("Last free on " + FreebieStore.EPIC.label(), FreebieComponentCards.repeatLine(new FreebieRepeat(FreebieStore.EPIC, Optional.empty(), Optional.empty())),
+                "no end date: no date, and never a count");
+        assertFalse(single.contains("times before"), "no count: the history may not reach back far enough");
+        var data = FreebieComponentCards.create(List.of(one, member("b", LIVE)), List.of(), false, now);
+        assertTrue(data.toData().toString().contains("Repeated Free Game · Last free on"), "each game of a several-game card has its line");
+        assertFalse(String.join("\n", texts(card(new ArrayList<MessageTopLevelComponent>(FreebieComponentCards.create(List.of(member("b", LIVE)),
+                List.of(), false, now).getComponents())))).contains("Repeated"), "first time free: no line");
+    }
+
     @Test void aGetPingedButtonOffersTheChannelsRoleAndSurvivesEdits() {
         var ad = Container.of(TextDisplay.of("### Deals Board\nBig discounts.\n-# From BunnyNexus"));
         var data = FreebieComponentCards.create(List.of(member("a", LIVE)), List.of(ROLE), false, now, Optional.of(ad), Optional.of(ROLE));

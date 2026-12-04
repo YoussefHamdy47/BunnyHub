@@ -47,7 +47,9 @@ class FakePublicData implements PublicData {
                                 Instant.parse("2026-12-05T16:00:00Z"), List.of(), List.of("US", "CA"))),
                         List.of("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg",
                                 "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg")),
-                new Page(Optional.of(CELESTE), Access.FREE, Optional.empty(), false)));
+                // Free before (contract v7): the latest time on Steam, in March 2025.
+                new Page(Optional.of(CELESTE), Access.FREE, Optional.empty(), false, Optional.of(new org.bunnys.bunnynexus.freebies.FreebieRepeat(
+                        FreebieStore.STEAM, Optional.of(Instant.parse("2025-03-13T15:00:00Z")), Optional.empty())))));
         // The same game free on Steam too: Celeste's page lists it under "others".
         data.free.add(game("steam:504230", "Celeste", FreebieStore.STEAM, null, "https://store.steampowered.com/app/504230",
                 Instant.parse("2026-12-04T17:00:00Z"), false).with(new Page(Optional.of("cstm4eam2b"), Access.FREE, Optional.empty(), false)));

@@ -30,7 +30,9 @@ final class PublicReads {
                        boolean endEstimated, String image, String claimUrl, boolean horror, String detailsId, List<String> genres,
                        Long popularity, String postTitle, String description, RegionsDto regions, String checkoutUrl, String postedAt, boolean bonus,
                        boolean keyGiveaway, String poweredBy, RatingDto rating, List<MobileDto> mobile, List<String> art,
-                       String publicId, AccessDto access, MatureLevelDto mature, boolean claimSponsored) {}
+                       String publicId, AccessDto access, MatureLevelDto mature, boolean claimSponsored, RepeatDto repeat) {}
+    // contract v7: free before: the latest earlier giveaway's store and end, in any store (no page link: that page may be gone).
+    record RepeatDto(ServiceDto store, String endedAt) {}
     // contract v6
     record ServiceDto(String id, String name) {}
     record AccessDto(String kind, ServiceDto service, String until) {}
@@ -145,7 +147,8 @@ final class PublicReads {
                         m.page().toString(), m.endsAt().toString(), new RegionsDto(m.blocked(), m.only()))).toList(),
                 media(f.extra().art()), page.publicId().orElse(null),
                 new AccessDto(access.kind(), access.service().map(s -> new ServiceDto(s.id(), s.name())).orElse(null), time(access.until())),
-                page.mature().map(MatureLevelDto::new).orElse(null), !ended && page.claimSponsored());
+                page.mature().map(MatureLevelDto::new).orElse(null), !ended && page.claimSponsored(),
+                page.repeat().map(x -> new RepeatDto(new ServiceDto(x.store().id(), x.store().label()), time(x.endedAt()))).orElse(null));
     }
 
     ApiResponse freePage(ApiRequest r) {

@@ -77,7 +77,7 @@ final class PublicMapping {
                 ref.map(GameDetailsSystem.Ref::art).orElse(List.of()));
         StoreLinks.Link link = links.claim(o.store(), claim.get());
         var page = new PublicData.Page(p.publicId().filter(id -> org.bunnys.bunnynexus.freebies.PublicIds.FORMAT.matcher(id).matches()),
-                access(o), mature, link.sponsored());
+                access(o), mature, link.sponsored(), p.repeat());
         return Optional.of(new PublicData.PublicFreebie(o.id(), PublicTitles.clean(o.title()), o.store(), o.platforms(), o.worth().filter(w -> !w.isBlank()),
                 o.endsAt(), o.endEstimated(), o.image().flatMap(PublicMapping::https), link.url(), o.horror(),
                 ref.map(GameDetailsSystem.Ref::detailsId), ref.map(GameDetailsSystem.Ref::genres).orElse(List.of()), extra, page));

@@ -1,4 +1,4 @@
-import { ArrowLeft, BellRing, Clock, ExternalLink } from "lucide-react";
+import { ArrowLeft, BellRing, Clock, ExternalLink, History } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -112,6 +112,7 @@ export default async function FreeGamePage({ params, searchParams }: Props) {
           </div>
           <h1 className="heading mt-3 text-4xl break-words sm:text-5xl">{g.title}</h1>
           {review && <ReviewLine review={review} />}
+          {g.repeat && <RepeatLine repeat={g.repeat} />}
         </header>
 
         {/* As on a store page: the trailer and screenshots beside the game's summary; stacked on small screens. */}
@@ -308,6 +309,24 @@ function reviewOf(g: FreeGame, d: GameDetails | null): Review | null {
   if (g.rating && g.rating.reviews > 0) return { percent: g.rating.percent, count: g.rating.reviews, label: g.rating.label, source: "Steam", link: steam };
   if (d?.reviews && d.reviews.count > 0) return { percent: d.reviews.percent, count: d.reviews.count, label: d.reviews.summary, source: d.source === "steam" ? "Steam" : "player", link: steam };
   return null;
+}
+
+/** A game free before: where and when the last time ended. No count: the bot's history may not reach back far enough. */
+function RepeatLine({ repeat }: { repeat: NonNullable<FreeGame["repeat"]> }) {
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
+      <History className="size-4 text-primary-text" aria-hidden />
+      <span className="font-semibold text-foreground">Free again.</span>
+      <span>
+        Last free on {repeat.store.name}
+        {repeat.endedAt && (
+          <>
+            , ended <LocalTime iso={repeat.endedAt} day />
+          </>
+        )}
+      </span>
+    </p>
+  );
 }
 
 const STAR = "12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26";

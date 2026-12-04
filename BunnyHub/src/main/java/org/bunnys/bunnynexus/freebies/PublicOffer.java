@@ -21,10 +21,11 @@ import java.util.Optional;
  * @param postedAt    when the owner approved it, which is when it is posted; the discovery time when that isn't stored
  * @param publicId    its public page ID ({@link PublicIds}); empty until one is given
  * @param goneAt      when the source stopped listing it; empty while listed, and for offers that went before this was recorded
+ * @param repeat      the earlier times this game was free, saved when it was approved
  */
 public record PublicOffer(FreebieOffer offer, String postTitle, String description, Optional<GameRating> rating, List<String> blocked,
                           List<String> only, Optional<URI> checkout, List<Mobile> mobile, Instant postedAt,
-                          Optional<String> publicId, Optional<Instant> goneAt) {
+                          Optional<String> publicId, Optional<Instant> goneAt, Optional<FreebieRepeat> repeat) {
     public record Mobile(FreebieStore store, String label, URI page, Instant endsAt, List<String> blocked, List<String> only) {
         public Mobile { blocked = List.copyOf(blocked); only = List.copyOf(only); }
     }
@@ -33,15 +34,16 @@ public record PublicOffer(FreebieOffer offer, String postTitle, String descripti
         blocked = List.copyOf(blocked); only = List.copyOf(only); mobile = List.copyOf(mobile);
         if (publicId == null) publicId = Optional.empty();
         if (goneAt == null) goneAt = Optional.empty();
+        if (repeat == null) repeat = Optional.empty();
     }
 
     public PublicOffer(FreebieOffer offer, String postTitle, String description, Optional<GameRating> rating, List<String> blocked,
                        List<String> only, Optional<URI> checkout, List<Mobile> mobile, Instant postedAt) {
-        this(offer, postTitle, description, rating, blocked, only, checkout, mobile, postedAt, Optional.empty(), Optional.empty());
+        this(offer, postTitle, description, rating, blocked, only, checkout, mobile, postedAt, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public PublicOffer withPage(Optional<String> id, Optional<Instant> gone) {
-        return new PublicOffer(offer, postTitle, description, rating, blocked, only, checkout, mobile, postedAt, id, gone);
+        return new PublicOffer(offer, postTitle, description, rating, blocked, only, checkout, mobile, postedAt, id, gone, repeat);
     }
 
     static PublicOffer of(FreebieOffer o, FreebieFacts f, Optional<Instant> decidedAt, boolean checkout, Instant now) {
@@ -53,6 +55,7 @@ public record PublicOffer(FreebieOffer offer, String postTitle, String descripti
                 ? f.epicOffer().flatMap(e -> EpicLinks.checkout(List.of(e))) : Optional.empty();
         String description = o.description() == null || o.description().isBlank() ? "" : FreebieComponentCards.cutAt(o.description(), 300);
         return new PublicOffer(o, o.title() == null ? "" : FreebieMessages.title(o.title()), description, f.rating(),
-                FreebieRegions.blocked(f.regions(), now), FreebieRegions.only(f.regions(), now), link, mobile, decidedAt.orElse(o.discoveredAt()));
+                FreebieRegions.blocked(f.regions(), now), FreebieRegions.only(f.regions(), now), link, mobile, decidedAt.orElse(o.discoveredAt()),
+                Optional.empty(), Optional.empty(), f.repeat());
     }
 }

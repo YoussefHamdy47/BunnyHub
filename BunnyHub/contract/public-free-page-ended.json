@@ -39,7 +39,8 @@
       "until" : null
     },
     "mature" : null,
-    "claimSponsored" : false
+    "claimSponsored" : false,
+    "repeat" : null
   },
   "status" : "ended",
   "endedAt" : "2026-12-02T09:30:00Z",

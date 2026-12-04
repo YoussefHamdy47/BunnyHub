@@ -166,6 +166,9 @@ public final class FreebieSystem {
             BunnyLog.error("[Freebies] Disabled: database setup failed | " + FailureDiagnostics.describe(failure));
             return;
         }
+        // Games approved before the lasting history existed; a failure only means fewer games read as repeats for now.
+        try { repository.backfillHistory(); }
+        catch (RuntimeException failure) { BunnyLog.warning("[Freebies] History backfill failed; trying again next start | " + FailureDiagnostics.describe(failure)); }
         var features = FreebieFeatures.fromEnvironment(BunnyLog::warning);
         var system = new FreebieSystem(config.get(), features, repository, subscriptions, client::getJDA, Clock.systemUTC(), new GamerPowerFeed());
         system.epicFeed = new EpicFeed(system.clock);

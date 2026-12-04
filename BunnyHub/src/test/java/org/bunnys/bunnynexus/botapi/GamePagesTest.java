@@ -64,7 +64,7 @@ class GamePagesTest {
 
     private static PublicOffer published(FreebieOffer o, String publicId, Optional<Instant> goneAt) {
         return new PublicOffer(o, o.title(), "The store's description.", Optional.empty(), List.of(), List.of(), Optional.empty(), List.of(), NOW,
-                Optional.of(publicId), goneAt);
+                Optional.of(publicId), goneAt, Optional.empty());
     }
 
     private static FreebieOffer ending(Instant ends, boolean gone, boolean estimated) {

@@ -51,7 +51,7 @@ class PublicReadsTest {
         for (JsonNode game : body.get("games")) {
             assertEquals(Set.of("id", "title", "store", "section", "platforms", "worth", "endsAt", "endEstimated", "image", "claimUrl", "horror", "detailsId", "genres",
                     "popularity", "postTitle", "description", "regions", "checkoutUrl", "postedAt", "bonus", "keyGiveaway", "poweredBy", "rating", "mobile", "art",
-                    "publicId", "access", "mature", "claimSponsored"), keys(game));
+                    "publicId", "access", "mature", "claimSponsored", "repeat"), keys(game));
             assertEquals(Set.of("kind", "service", "until"), keys(game.get("access")));
             assertEquals(Set.of("blocked", "only"), keys(game.get("regions")));
             assertEquals(Set.of("id", "name", "emoji"), keys(game.get("store")));

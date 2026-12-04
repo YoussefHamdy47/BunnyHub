@@ -11,8 +11,14 @@ import java.util.*;
  */
 record FreebieFacts(Optional<EpicLinks.Offer> epicOffer, Optional<String> groupKey, Optional<FreebieRegions.Evidence> regions,
                     List<Variant> variants, Optional<String> reportedPlatforms, boolean official,
-                    Optional<org.bunnys.bunnynexus.ratings.GameRating> rating) {
+                    Optional<org.bunnys.bunnynexus.ratings.GameRating> rating, Optional<FreebieRepeat> repeat) {
     static final FreebieFacts NONE = new FreebieFacts(Optional.empty(), Optional.empty(), Optional.empty(), List.of(), Optional.empty(), false);
+
+    /** Not a repeat (or not known to be one). */
+    FreebieFacts(Optional<EpicLinks.Offer> epicOffer, Optional<String> groupKey, Optional<FreebieRegions.Evidence> regions,
+                 List<Variant> variants, Optional<String> reportedPlatforms, boolean official, Optional<org.bunnys.bunnynexus.ratings.GameRating> rating) {
+        this(epicOffer, groupKey, regions, variants, reportedPlatforms, official, rating, Optional.empty());
+    }
 
     /** Without a Steam rating ({@code rating} on the offer, saved by {@link FreebieRatings}). */
     FreebieFacts(Optional<EpicLinks.Offer> epicOffer, Optional<String> groupKey, Optional<FreebieRegions.Evidence> regions,
@@ -60,6 +66,6 @@ record FreebieFacts(Optional<EpicLinks.Offer> epicOffer, Optional<String> groupK
         Document reported = d.get("reported", Document.class);
         var platforms = Optional.ofNullable(reported).map(r -> r.get("gamerpower", Document.class)).map(g -> g.getString("platforms"));
         return new FreebieFacts(epic, Optional.ofNullable(d.getString("groupKey")), evidence, List.copyOf(variants), platforms,
-                d.get("official") != null, org.bunnys.bunnynexus.ratings.GameRating.read(d.get("rating", Document.class)));
+                d.get("official") != null, org.bunnys.bunnynexus.ratings.GameRating.read(d.get("rating", Document.class)), FreebieRepeat.read(d));
     }
 }
