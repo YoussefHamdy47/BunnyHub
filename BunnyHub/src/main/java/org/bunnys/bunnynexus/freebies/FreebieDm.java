@@ -94,6 +94,48 @@ public final class FreebieDm {
         return Button.secondary(UNSUBSCRIBE_PREFIX, "Unsubscribe").withEmoji(Emoji.fromUnicode("🔕"));
     }
 
+    /**
+     * Unsubscribe that also names the sections the message is about ({@code freebie_dmunsub:<codes>}), so a Subscribe left
+     * in its place can offer them when DMs were already off. Still no user ID: it only ever acts on the clicker.
+     */
+    public static Button unsubscribeButton(Set<FreebieSection> sections) {
+        return sections.isEmpty() ? unsubscribeButton()
+                : Button.secondary(UNSUBSCRIBE_PREFIX + ":" + FreebieSection.encode(sections), "Unsubscribe").withEmoji(Emoji.fromUnicode("🔕"));
+    }
+
+    /**
+     * Shown in place of Unsubscribe once it was pressed: {@code freebie_dmresub:<codes>}, the sections the clicker had
+     * (none when they were already off). Like Unsubscribe it acts only on whoever clicks it.
+     */
+    public static Button subscribeButton(Set<FreebieSection> sections) {
+        return Button.secondary(RESUBSCRIBE_PREFIX + ":" + FreebieSection.encode(sections), "Subscribe").withEmoji(Emoji.fromUnicode("🔔"));
+    }
+
+    public static final String RESUBSCRIBE_PREFIX = "freebie_dmresub";
+
+    /** {@code components} with every Unsubscribe or Subscribe button replaced by {@code button}; everything else stays. */
+    public static net.dv8tion.jda.api.components.tree.MessageComponentTree swapped(
+            net.dv8tion.jda.api.components.tree.MessageComponentTree components, Button button) {
+        return components.replace(net.dv8tion.jda.api.components.replacer.ComponentReplacer.of(Button.class,
+                b -> isToggle(b.getCustomId()),
+                b -> b.getUniqueId() > 0 ? button.withUniqueId(b.getUniqueId()) : button));
+    }
+
+    /** Unsubscribe or Subscribe, with or without section codes. */
+    static boolean isToggle(String id) {
+        return id != null && (id.equals(UNSUBSCRIBE_PREFIX) || id.startsWith(UNSUBSCRIBE_PREFIX + ":") || id.startsWith(RESUBSCRIBE_PREFIX + ":"));
+    }
+
+    /**
+     * The sections a toggle button names, read strictly: every code known and none twice. Anything else (tampered, from a
+     * newer version) is empty, so it can only ever lead to the section picker.
+     */
+    public static Set<FreebieSection> codes(String[] args) {
+        if (args.length != 2) return Set.of();
+        var sections = FreebieSection.decode(args[1]);
+        return sections.size() == args[1].length() ? sections : Set.of();
+    }
+
     static boolean carriesReference(Message message, String jobId) {
         return FreebieMessages.carriesReference(message, reference(jobId));
     }
@@ -103,7 +145,7 @@ public final class FreebieDm {
         return org.bunnys.handler.cards.Card.builder().heading("Your free-game DMs")
                 .text("You asked for a DM when a new free game is posted in **" + labels(sections) + "**.")
                 .text("-# At most " + DAILY_CAP + " a day. Use the button below to stop. If your DMs don't show as on, turn them on again.")
-                .buttons(unsubscribeButton()).build().message();
+                .buttons(unsubscribeButton(sections)).build().message();
     }
 
     /** Section picker for {@code /free-games dms}; bound to the user who asked. */

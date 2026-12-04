@@ -434,6 +434,8 @@ class FreebieDmRaceIT {
             assertTrue(Set.of("SENT", "CANCELLED").contains(state(offer)), "round " + round + ": " + state(offer));
             p.dms().turnOff(USER);
             time = time.plusSeconds(90);
+            // The daily limit survives off and on; here every round starts below it, however many got through so far.
+            db.getCollection(FreebieDmSubscribers.COLLECTION).updateMany(eq("_id", USER), set("dayCount", 0));
         }
         assertEquals(0, p.gate.people());
     }
@@ -727,6 +729,79 @@ class FreebieDmRaceIT {
             var result = save.get(20, TimeUnit.SECONDS);
             assertEquals(0, rows(), "round " + i + ": " + result);
         }
+    }
+
+    // ------------------------------------------------------------------ Subscribe in Discord
+
+    org.bunnys.buttons.FreebieDmToggle.Result subscribe(Process p, org.bunnys.bunnynexus.botapi.RateLimiter limiter, String codes) {
+        return org.bunnys.buttons.FreebieDmToggle.on(p.dms(), limiter, USER, FreebieDm.codes(new String[]{FreebieDm.RESUBSCRIBE_PREFIX, codes}),
+                (data, ticket) -> FreebieDmDelivery.send(p.jda, USER, data, ticket));
+    }
+    static org.bunnys.bunnynexus.botapi.RateLimiter limiter() { return new org.bunnys.bunnynexus.botapi.RateLimiter(Clock.systemUTC()); }
+
+    @Test void twoQuickSubscribePressesSendOneConsentDm() throws Exception {
+        var p = new Process(); var limiter = limiter();
+        var go = new CountDownLatch(1);
+        discord.message = held(go, Reply.ok());
+        var first = CompletableFuture.supplyAsync(() -> subscribe(p, limiter, FreebieSection.encode(PC)));
+        await("consent is out", () -> discord.to(USER) == 1);
+        var second = subscribe(p, limiter, FreebieSection.encode(PC));
+        assertTrue(second.swap().isEmpty(), "the second press is told to wait: " + second.text());
+        go.countDown();
+        assertTrue(first.get(20, TimeUnit.SECONDS).swap().isPresent(), "the first turns into Unsubscribe");
+        assertEquals(1, discord.to(USER), "one consent DM");
+        // Pressed at the same moment.
+        p.dms().turnOff(USER);
+        int before = discord.to(USER);
+        var both = FreebieLifecycleIT.race(2, () -> subscribe(p, limiter, FreebieSection.encode(PC)));
+        assertEquals(1, discord.to(USER) - before, "one consent DM: " + both);
+        assertEquals(FreebieDmService.State.ON, p.dms().status(USER).state());
+    }
+
+    @Test void subscribeAgainstAWebTurnOff() throws Exception {
+        var p = new Process();
+        var go = new CountDownLatch(1);
+        discord.message = held(go, Reply.ok());
+        var pressed = CompletableFuture.supplyAsync(() -> subscribe(p, limiter(), FreebieSection.encode(PC)));
+        await("consent is out", () -> discord.to(USER) == 1);
+        assertTrue(p.dms().turnOff(USER).was(), "the website's Turn Off");
+        go.countDown();
+        var r = pressed.get(20, TimeUnit.SECONDS);
+        assertTrue(r.swap().isEmpty(), "Subscribe stays: " + r.text());
+        assertEquals(0, rows());
+        // Turn Off once the press is under way, with Discord answering the consent DM at different moments.
+        for (int i = 0; i < 20; i++) {
+            final int wait = i % 5;
+            discord.message = () -> { pause(wait); return Reply.ok(); };
+            int before = discord.to(USER);
+            var again = CompletableFuture.supplyAsync(() -> subscribe(p, limiter(), FreebieSection.encode(PC)));
+            await("round " + i + ": consent is out", () -> discord.to(USER) > before);
+            p.dms(Duration.ofSeconds(2)).turnOff(USER);
+            var result = again.get(20, TimeUnit.SECONDS);
+            assertNotEquals(FreebieDmService.State.ON, p.dms().status(USER).state(), "round " + i + ": off wins");
+            // Unsubscribe only when DMs were on before Turn Off came (Discord answered first); then the answer says so too.
+            assertEquals(result.swap().isPresent(), result.text().startsWith("**Free-game DMs are on**"), "round " + i + ": " + result);
+        }
+    }
+
+    @Test void subscribeWhileOffForEveryone() {
+        var p = new Process();
+        p.on = false;
+        var r = subscribe(p, limiter(), FreebieSection.encode(PC));
+        assertEquals("Personal DM alerts are turned off right now.", r.text());
+        assertTrue(r.swap().isEmpty());
+        assertEquals(0, discord.to(USER));
+        assertEquals(0, rows());
+    }
+
+    @Test void tamperedSubscribeButtonsTurnNothingOn() {
+        var p = new Process();
+        for (String codes : List.of("?", FreebieSection.encode(PC) + "?", FreebieSection.encode(PC) + FreebieSection.encode(PC), "400000000000000002", "")) {
+            var r = subscribe(p, limiter(), codes);
+            assertTrue(r.picker().isPresent() && r.swap().isEmpty(), codes + ": the picker, nothing else");
+        }
+        assertEquals(0, discord.to(USER));
+        assertEquals(0, rows());
     }
 
     @Test void deletionAgainstASave() throws Exception {

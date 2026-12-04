@@ -81,6 +81,11 @@ public class RateLimiter {
     private final Cache<String, Bucket> buckets;
     private final Cache<String, Strikes> strikes;
 
+    private static final RateLimiter SHARED = new RateLimiter(Clock.systemUTC());
+
+    /** The one set of per-person limits of this process: the Bot API and the DM buttons in Discord take from it alike. */
+    public static RateLimiter shared() { return SHARED; }
+
     public RateLimiter(Clock clock) { this(clock, MAX_KEYS); }
 
     RateLimiter(Clock clock, int maxKeys) {

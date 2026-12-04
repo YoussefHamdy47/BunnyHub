@@ -1,16 +1,18 @@
 package org.bunnys.buttons;
 
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
-import net.dv8tion.jda.api.entities.User;
+import org.bunnys.bunnynexus.botapi.RateLimiter;
 import org.bunnys.bunnynexus.freebies.FreebieDm;
-import org.bunnys.bunnynexus.freebies.FreebieDmService;
 import org.bunnys.bunnynexus.freebies.FreebieSystem;
 import org.bunnys.handler.BunnyHub;
+import org.bunnys.handler.cards.Card;
 import org.bunnys.handler.router.buttons.BunnyButton;
 
 /**
- * "Unsubscribe" on every game DM and the consent DM. The id carries no user: it removes the clicker's own
- * subscription only, so it keeps working after restarts and cannot act for someone else.
+ * "Unsubscribe" on every game DM, the consent DM and the {@code /free-games dms} card: {@code freebie_dmunsub}, or
+ * {@code freebie_dmunsub:<codes>} naming the message's sections. The id carries no user: it removes the clicker's own
+ * subscription only, so it keeps working after restarts and cannot act for someone else. Once DMs are off the pressed
+ * button turns into Subscribe ({@link FreebieDmResubscribeButtons}); see {@link FreebieDmToggle}.
  */
 @SuppressWarnings("unused") // Discovered reflectively by ButtonRouter.
 public class FreebieDmButtons extends BunnyButton {
@@ -20,18 +22,12 @@ public class FreebieDmButtons extends BunnyButton {
     @Override
     public void execute(BunnyHub client, ButtonInteractionEvent event, String[] args) {
         var system = FreebieSystem.current().orElse(null);
-        if (system == null) { reply(event, "Free-game alerts are not available right now."); return; }
-        event.deferReply(true).complete();
-        event.getHook().sendMessage(org.bunnys.handler.cards.Card.builder().text(unsubscribe(system.dms(), event.getUser())).build().message())
-                .setEphemeral(true).queue();
-    }
-
-    /** Whatever the id says, only the clicker's own subscription is touched. */
-    static String unsubscribe(FreebieDmService dms, User clicker) {
-        return org.bunnys.bunnynexus.settings.DmSettings.unsubscribe(dms, clicker.getId()).text();
-    }
-
-    private static void reply(ButtonInteractionEvent event, String text) {
-        event.reply(org.bunnys.handler.cards.Card.builder().text(text).build().message()).setEphemeral(true).queue();
+        if (system == null) {
+            event.reply(Card.builder().text("Free-game alerts are not available right now.").build().message()).setEphemeral(true).queue();
+            return;
+        }
+        event.deferEdit().complete();
+        var result = FreebieDmToggle.off(system.dms(), RateLimiter.shared(), event.getUser().getId(), FreebieDm.codes(args));
+        FreebieDmToggle.respond(event.getHook(), event.getMessage(), result);
     }
 }

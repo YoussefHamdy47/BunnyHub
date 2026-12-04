@@ -41,7 +41,8 @@ class EntryPointsTest {
             "org.bunnys.selects.FreebiePingSelect,             GuildFreebieSettings, canManage",
             "org.bunnys.selects.FreebieAutoSetupSelect,        GuildFreebieSettings, canManage",
             "org.bunnys.buttons.FreebieDmConfirmButtons,       DmSettings,           subscribe",
-            "org.bunnys.buttons.FreebieDmButtons,              DmSettings,           unsubscribe",
+            "org.bunnys.buttons.FreebieDmToggle,               DmSettings,           offText",
+            "org.bunnys.buttons.FreebieDmToggle,               DmSettings,           subscribe",
             "org.bunnys.bunnynexus.commands.freebies.FreebieAutoSetup, GuildFreebieSettings, destinationProblem",
             "org.bunnys.bunnynexus.freebies.FreebieDeliveryAdmin, GuildFreebieSettings, destinationProblem"
     })

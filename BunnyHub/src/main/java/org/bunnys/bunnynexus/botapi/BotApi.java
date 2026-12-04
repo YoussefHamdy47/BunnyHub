@@ -60,7 +60,7 @@ public final class BotApi {
 
     public static BotApi start(BotApiConfig config, BunnyHub client) throws IOException {
         Clock clock = Clock.systemUTC();
-        RateLimiter limiter = new RateLimiter(clock);
+        RateLimiter limiter = RateLimiter.shared(); // Shared with the DM buttons, so Subscribe in Discord counts as a web save.
         DiscordView discord = DiscordView.of(client, limiter, clock);
         ApiMetrics metrics = new ApiMetrics(clock);
         var db = client.getMongoManager().getDatabase();

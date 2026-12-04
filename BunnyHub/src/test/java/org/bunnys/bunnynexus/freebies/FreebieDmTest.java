@@ -147,6 +147,32 @@ class FreebieDmTest {
         var none = FreebieMessages.summary(epic, counts, List.of(), Map.of(), new FreebieDmJobs.Totals(0, 0, 0, 0, 0));
         assertFalse(V2.text(none.getComponents()).contains("Personal DMs"));
     }
+    private static List<String> ids(List<? extends net.dv8tion.jda.api.components.MessageTopLevelComponent> top) {
+        return V2.buttons(top).stream().map(b -> b.getCustomId() == null ? b.getUrl() : b.getCustomId()).toList();
+    }
+
+    @Test void unsubscribeTurnsIntoSubscribeAndBackLeavingTheRestAlone() {
+        var sections = EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.MOBILE);
+        String subscribe = FreebieDm.RESUBSCRIBE_PREFIX + ":" + FreebieSection.encode(sections);
+        for (var top : List.of(FreebieDm.consent(sections).getComponents(), FreebieDm.card(epic, "job").getComponents())) {
+            var off = FreebieDm.swapped(net.dv8tion.jda.api.components.tree.MessageComponentTree.of(top), FreebieDm.subscribeButton(sections));
+            var ids = ids(off.getComponents());
+            assertTrue(ids.contains(subscribe), ids.toString());
+            assertFalse(ids.contains(FreebieDm.UNSUBSCRIBE_PREFIX));
+            assertEquals(V2.buttons(top).size(), ids.size(), "only that button changes");
+            assertEquals(V2.text(top), V2.text(off.getComponents()));
+            var back = ids(FreebieDm.swapped(off, FreebieDm.unsubscribeButton(sections)).getComponents());
+            assertEquals(ids(top).size(), back.size(), "and back");
+            assertTrue(back.contains(FreebieDm.UNSUBSCRIBE_PREFIX + ":" + FreebieSection.encode(sections)), back.toString());
+        }
+        assertTrue(FreebieDm.subscribeButton(EnumSet.allOf(FreebieSection.class)).getCustomId().length() <= 100);
+        assertEquals(FreebieDm.RESUBSCRIBE_PREFIX + ":", FreebieDm.subscribeButton(Set.of()).getCustomId(), "already off: sections unknown");
+        // A game DM that ends later keeps whichever of the two it shows.
+        var off = FreebieDm.swapped(net.dv8tion.jda.api.components.tree.MessageComponentTree.of(FreebieDm.card(epic, "job").getComponents()),
+                FreebieDm.subscribeButton(sections));
+        assertTrue(ids(FreebieLifecycleMessages.endedCard(epic, "dm|job", off.getComponents(), false, now).getComponents()).contains(subscribe));
+    }
+
     @Test void pickingSectionsOnlyAsksForConfirmationAndNamesWhatHappensNext() {
         String user = "400000000000000000";
         var picker = FreebieDm.pickerCard(user, Optional.empty()).message();

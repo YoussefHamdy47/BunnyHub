@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { DashPage, DashPanel } from "@/components/dash/dash-page";
 import { IconTile } from "@/components/settings/icons";
 import { LegalNotice } from "@/components/site/legal-notice";
+import { ReadAgainOnFocus } from "@/components/site/read-again-on-focus";
 import { Restarting } from "@/components/site/restarting";
 import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
@@ -37,6 +38,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
         <Restarting again />
       ) : (
         <div className="mx-auto max-w-2xl space-y-6">
+          <ReadAgainOnFocus />
           {failed && (
             <p role="alert" className="notice rounded-lg px-4 py-3 text-lg font-semibold" data-tone="bad">
               The download didn’t work. Try again in a moment.

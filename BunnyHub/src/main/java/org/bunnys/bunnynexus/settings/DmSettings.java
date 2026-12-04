@@ -84,10 +84,14 @@ public final class DmSettings {
     /** Turns the user's own DMs off; only ever their own subscription. */
     public static TurnedOff unsubscribe(FreebieDmService dms, String userId) {
         var off = dms.turnOff(userId);
-        String text = off.stillSending() > 0 ? "DMs are off. " + (off.stillSending() == 1 ? "One message" : off.stillSending() + " messages")
+        return new TurnedOff(offText(off), off.stillSending());
+    }
+
+    /** What Turn Off says. */
+    public static String offText(FreebieDmService.Off off) {
+        return off.stillSending() > 0 ? "DMs are off. " + (off.stillSending() == 1 ? "One message" : off.stillSending() + " messages")
                 + " already being sent may still arrive."
                 : off.was() ? CommandLinks.render("Done. You won't get free-game DMs any more. `/free-games dms` turns them back on.")
                 : CommandLinks.render("Free-game DMs are off for you. If you just turned them on, that didn't finish: try again with `/free-games dms`.");
-        return new TurnedOff(text, off.stillSending());
     }
 }
