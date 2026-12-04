@@ -50,6 +50,12 @@ export type AlertsState = { userId: string; alerts: Alerts };
 
 export const sameTypes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 /** In the page's order, and only types it knows. */
+/** A game type named in a link, such as a game page's Get these in a DM; null for anything else. */
+export const alertType = (x: string | null | undefined): SectionId | null => TYPES.find((t) => t.id === x)?.id ?? null;
+
+/** The game page My Alerts was opened from; null for anything else, so the way back never leaves the game pages. */
+export const backPath = (x: string | null | undefined): string | null => (x && /^[/]free-games[/][a-z2-7]{10}(-[a-z0-9-]{1,80})?$/.test(x) ? x : null);
+
 export const ordered = (ids: readonly string[]): SectionId[] => TYPES.map((t) => t.id).filter((id) => ids.includes(id));
 export const typeNames = (ids: readonly string[]) => TYPES.filter((t) => ids.includes(t.id)).map((t) => t.name).join(", ");
 
@@ -59,7 +65,7 @@ export function unsaved(a: Alerts, picked: readonly string[]): boolean {
 }
 
 export function limitLine(a: Alerts): string {
-  return `At most ${a.perDay} ${a.perDay === 1 ? "DM" : "DMs"} a day.${a.state === "on" && a.sentToday !== null ? ` ${a.sentToday} sent today.` : ""}`;
+  return `At most ${a.perDay} ${a.perDay === 1 ? "DM" : "DMs"} a day, so a busy day can’t flood your DMs. Games past that aren’t sent later.${a.state === "on" && a.sentToday !== null ? ` ${a.sentToday} sent today.` : ""}`;
 }
 
 export function offText(stillSending: number): string {

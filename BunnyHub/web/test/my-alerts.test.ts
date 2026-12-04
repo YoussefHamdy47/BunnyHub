@@ -164,9 +164,9 @@ describe("the page's own rules", () => {
     expect(ordered(["mobile", "x", "major-pc"])).toEqual(["major-pc", "mobile"]);
   });
   it("leaves out today's count when it isn't known", () => {
-    expect(limitLine(on)).toBe("At most 5 DMs a day. 2 sent today.");
-    expect(limitLine(at(on, { sentToday: null }))).toBe("At most 5 DMs a day.");
-    expect(limitLine(off)).toBe("At most 5 DMs a day.");
+    expect(limitLine(on)).toBe("At most 5 DMs a day, so a busy day can’t flood your DMs. Games past that aren’t sent later. 2 sent today.");
+    expect(limitLine(at(on, { sentToday: null }))).toBe("At most 5 DMs a day, so a busy day can’t flood your DMs. Games past that aren’t sent later.");
+    expect(limitLine(off)).toBe("At most 5 DMs a day, so a busy day can’t flood your DMs. Games past that aren’t sent later.");
   });
   it("says what may still arrive", () => {
     expect(offText(0)).toBe("DMs are off.");

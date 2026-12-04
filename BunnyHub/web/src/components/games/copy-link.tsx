@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 /** Copies the page's own address (its canonical one). Says so for a moment, out loud for screen readers too. */
-export function CopyLink({ url }: { url: string }) {
+export function CopyLink({ url, size }: { url: string; size?: "lg" }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (state === "idle") return;
@@ -22,7 +22,7 @@ export function CopyLink({ url }: { url: string }) {
   }
   return (
     <>
-      <Button variant="secondary" onClick={copy}>
+      <Button variant="secondary" size={size} onClick={copy}>
         {state === "copied" ? <Check className="size-4" aria-hidden /> : <Link2 className="size-4" aria-hidden />}
         {state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : "Copy Link"}
       </Button>

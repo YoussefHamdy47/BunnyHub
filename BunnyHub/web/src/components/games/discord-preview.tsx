@@ -152,7 +152,13 @@ export function Message({ label, at, above, children }: { label: string; at?: st
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline leading-[1.375rem]">
             <span className="font-medium text-[#fbfbfb]">BunnyNexus</span>
-            <span className="ml-1 inline-flex h-[0.9375rem] items-center self-center rounded-sm bg-[#5865f2] px-[0.275rem] text-xs leading-[1.3] font-semibold text-white">APP</span>
+            {/* BunnyNexus is a verified app, so Discord draws a check before APP. */}
+            <span className="ml-1 inline-flex h-[0.9375rem] items-center gap-0.5 self-center rounded-sm bg-[#5865f2] pr-[0.275rem] pl-[0.2rem] text-xs leading-[1.3] font-semibold text-white">
+              <svg viewBox="0 0 16 16" className="size-2.5" aria-hidden>
+                <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="sr-only">Verified </span>APP
+            </span>
             {at && <span className="ml-2 text-xs text-[#949ba4]">{at}</span>}
           </p>
           {/* The mention line. */}

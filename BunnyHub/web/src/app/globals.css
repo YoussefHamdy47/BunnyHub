@@ -619,6 +619,26 @@
     fill: #1c5fae;
     fill-rule: evenodd;
   }
+  /* The face: the eye blinks, the ears flick and the nose twitches, each on its own beat so they rarely line up. */
+  .bunny-skin {
+    fill: #003a85;
+  }
+  .bunny-eye-white {
+    fill: #fff;
+  }
+  .bunny-pupil {
+    fill: #00142e;
+  }
+  .bunny-eye {
+    animation: bunny-blink 3.1s ease-in-out infinite;
+  }
+  .bunny-ears {
+    animation: bunny-ears 2.3s ease-in-out infinite;
+  }
+  .bunny-nose {
+    fill: #f08fae;
+    animation: bunny-nose 0.9s ease-in-out infinite;
+  }
   .bunny-ground {
     fill: none;
     stroke: #9db4d3;
@@ -685,6 +705,51 @@ img[data-failed] + .icon-failed {
 @keyframes bunny-run {
   to {
     transform: translateX(-9600px);
+  }
+}
+/* Each ends as it starts, so with reduced motion the face simply stays still. */
+@keyframes bunny-blink {
+  0%,
+  88%,
+  100% {
+    transform: scaleY(1);
+  }
+  92% {
+    transform: scaleY(0.08);
+  }
+  96% {
+    transform: scaleY(1);
+  }
+}
+@keyframes bunny-ears {
+  0%,
+  62%,
+  100% {
+    transform: rotate(0deg);
+  }
+  70% {
+    transform: rotate(8deg);
+  }
+  78% {
+    transform: rotate(2deg);
+  }
+  86% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes bunny-nose {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateY(-1.5px) scale(0.85);
+  }
+  50% {
+    transform: none;
+  }
+  60% {
+    transform: translateY(-1px) scale(0.9);
   }
 }
 @keyframes bunny-ground {
@@ -799,4 +864,53 @@ dialog::backdrop {
   body:has(.legal) {
     background: #fff;
   }
+}
+
+/*
+ * A game page in its art's colours (components/games/game-tint.tsx). The script sets --gl-* (light theme) and --gd-*
+ * (dark theme) and marks the element; until then, and for art without a clear colour, the site's own accent stays.
+ */
+.game-tint[data-tinted] {
+  --primary: var(--gl-primary);
+  --primary-hover: var(--gl-primary-hover);
+  --primary-edge: var(--gl-primary-edge);
+  --primary-text: var(--gl-primary-text);
+  --ring: var(--gl-ring);
+  --neon: var(--gl-neon);
+}
+.dark .game-tint[data-tinted] {
+  --primary: var(--gd-primary);
+  --primary-hover: var(--gd-primary-hover);
+  --primary-edge: var(--gd-primary-edge);
+  --primary-text: var(--gd-primary-text);
+  --ring: var(--gd-ring);
+  --neon: var(--gd-neon);
+}
+/* A soft wash of the accent behind the top of a game page. */
+.game-glow {
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, color-mix(in oklab, var(--primary) 18%, transparent), transparent 70%);
+  transition: background 400ms ease;
+}
+/* The art, blurred far behind the top of the page, fading out downwards. */
+.game-backdrop {
+  mask-image: linear-gradient(to bottom, black 0%, transparent 100%);
+}
+
+/* A thin scrollbar in the page's accent, for strips that scroll sideways (a game's screenshots). */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--primary) 70%, transparent) transparent;
+}
+.thin-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--primary) 70%, transparent);
+}
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
 }

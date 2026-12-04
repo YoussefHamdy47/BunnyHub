@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, Check, Send } from "lucide-react";
+import { ArrowLeft, BellOff, Check, Send } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DiscordPreview } from "@/components/games/discord-preview";
 import { LauncherIcon } from "@/components/games/launcher-icon";
@@ -23,7 +23,7 @@ type Help = "closed" | "server";
 /** Beside what was pressed: under the heading, Turn On, Send Test DM, or in the save bar. */
 type Slot = "top" | "main" | "test" | "bar";
 type Notice = { at: Slot; /** Not an answer to a press: the page doesn't move. */ quiet?: boolean; tone: "good" | "bad" | "info"; text: string; action?: "login" | "check" | "reload"; help?: Help };
-type Props = { initial: Alerts; userId: string; csrf: string; paused: string | null; samples: Partial<Record<SectionId, Sample>>; now: number; inviteUrl: string | null; supportUrl: string | null };
+type Props = { initial: Alerts; userId: string; csrf: string; paused: string | null; samples: Partial<Record<SectionId, Sample>>; now: number; inviteUrl: string | null; supportUrl: string | null; startWith?: SectionId | null; gameUrl?: string | null };
 
 const CHANGE_MS = 45_000;
 const READ_MS = 12_000;
@@ -48,9 +48,13 @@ async function post(path: string, body: unknown): Promise<AlertsOutcome> {
   }
 }
 
-export function AlertsPage({ initial, userId, csrf, paused, samples, now, inviteUrl, supportUrl }: Props) {
+export function AlertsPage({ initial, userId, csrf, paused, samples, now, inviteUrl, supportUrl, startWith = null, gameUrl = null }: Props) {
   const [alerts, setAlerts] = useState(initial);
-  const [picked, setPicked] = useState<SectionId[]>(initial.state === "off" ? [] : ordered(initial.sections));
+  // From a game page, its type starts picked; nothing is saved until Turn On (or Save).
+  const [picked, setPicked] = useState<SectionId[]>(() => {
+    const saved = initial.state === "off" ? [] : ordered(initial.sections);
+    return startWith ? ordered([...saved, startWith]) : saved;
+  });
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState<Job | null>(null);
   const [turningOff, setTurningOff] = useState(false);
@@ -360,6 +364,18 @@ export function AlertsPage({ initial, userId, csrf, paused, samples, now, invite
   return (
     <div className="grid items-start gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
       <div className="min-w-0">
+        {gameUrl && (on || pending) ? (
+          <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-surface px-4 py-3">
+            <p className="min-w-0 flex-1 basis-52">{on ? "You’re set. Go back to the game you were looking at." : "Confirm in your Discord DMs, then go back to the game."}</p>
+            <LinkButton href={gameUrl} icon={<ArrowLeft className="size-4" aria-hidden />}>
+              Back to the game
+            </LinkButton>
+          </div>
+        ) : gameUrl ? (
+          <a href={gameUrl} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="size-4" aria-hidden /> Back to the game
+          </a>
+        ) : null}
         {locked && <Band label={locked}>Turn Off still works.</Band>}
         {!alerts.enabled && <Band label="DMs are off for everyone right now.">{on ? "Nothing is sent. Your choices are kept." : "They can’t be turned on until that changes."}</Band>}
         {alerts.enabled && alerts.full && !on && <Band label="DMs are full right now.">You can still try.</Band>}
