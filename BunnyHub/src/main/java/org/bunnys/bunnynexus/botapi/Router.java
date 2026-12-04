@@ -70,7 +70,10 @@ public final class Router {
         return this;
     }
 
-    /** As {@link #unpausableChange}, and a user blocked from changing settings may still do it (turning their own DMs off). */
+    /**
+     * As {@link #unpausableChange}, and a user blocked from changing settings may still do it (turning their own DMs off).
+     * The pipeline takes no token for it: the handler applies {@code limit} itself, only when nothing would be turned off.
+     */
     public Router alwaysChange(String method, String pattern, RateLimiter.Limit limit, java.time.Duration budget, Handler handler) {
         unpausableChange(method, pattern, limit, budget, handler);
         always.add(method + " " + pattern);

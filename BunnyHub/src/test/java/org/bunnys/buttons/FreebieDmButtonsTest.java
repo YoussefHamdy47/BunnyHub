@@ -39,6 +39,7 @@ class FreebieDmButtonsTest {
     // ------------------------------------------------------------------ Unsubscribe
 
     @Test void unsubscribeTurnsOffTheClickerOnlyAndOffersWhatTheyHad() {
+        when(dms.status(USER)).thenReturn(status(State.ON, PC_MOBILE));
         when(dms.current(USER)).thenReturn(Optional.of(PC_MOBILE));
         when(dms.turnOff(USER)).thenReturn(new FreebieDmService.Off(true, 0));
         var r = FreebieDmToggle.off(dms, limiter, USER, PC);
@@ -49,6 +50,7 @@ class FreebieDmButtonsTest {
     }
 
     @Test void alreadyOffStillSwapsUsingTheMessagesSectionsOrThePicker() {
+        when(dms.status(USER)).thenReturn(status(State.OFF, Set.of()));
         when(dms.current(USER)).thenReturn(Optional.empty());
         when(dms.turnOff(USER)).thenReturn(new FreebieDmService.Off(false, 0));
         var named = FreebieDmToggle.off(dms, limiter, USER, PC);
@@ -59,6 +61,7 @@ class FreebieDmButtonsTest {
     }
 
     @Test void aMessageStillLeavingIsSaid() {
+        when(dms.status(USER)).thenReturn(status(State.ON, PC));
         when(dms.current(USER)).thenReturn(Optional.of(PC));
         when(dms.turnOff(USER)).thenReturn(new FreebieDmService.Off(true, 1));
         var r = FreebieDmToggle.off(dms, limiter, USER, Set.of());
@@ -66,14 +69,40 @@ class FreebieDmButtonsTest {
         assertEquals(subscribe(PC), id(r));
     }
 
-    @Test void unsubscribeHasTheWebsitesTurnOffAllowance() {
+    @Test void twentyQuickUnsubscribesWhileOnNeverRefuseTheOneThatTurnsDmsOff() {
+        // The allowance is already used up by earlier presses while off.
+        for (int i = 0; i < 30; i++) limiter.take(RateLimiter.Limit.TURN_OFF, USER);
+        var on = new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(dms.status(USER)).thenAnswer(x -> status(on.get() ? State.ON : State.OFF, on.get() ? PC : Set.of()));
+        when(dms.current(USER)).thenAnswer(x -> on.get() ? Optional.of(PC) : Optional.empty());
+        when(dms.turnOff(USER)).thenAnswer(x -> new FreebieDmService.Off(on.getAndSet(false), 0));
+        var answers = new ArrayList<FreebieDmToggle.Result>();
+        for (int i = 0; i < 20; i++) answers.add(FreebieDmToggle.off(dms, limiter, USER, PC));
+        assertTrue(answers.get(0).text().startsWith("Done."), answers.get(0).text());
+        assertEquals(subscribe(PC), id(answers.get(0)));
+        assertTrue(answers.subList(1, 20).stream().allMatch(r -> r.text().equals(FreebieDmToggle.LIMITED) && r.swap().isEmpty()),
+                "the rest, already off, are limited");
+        verify(dms, times(1)).turnOff(USER);
+    }
+
+    @Test void anUnreadableStateNeverStopsUnsubscribe() {
+        for (int i = 0; i < 30; i++) limiter.take(RateLimiter.Limit.TURN_OFF, USER);
+        when(dms.status(USER)).thenThrow(new com.mongodb.MongoException("down"));
+        when(dms.current(USER)).thenReturn(Optional.of(PC));
+        when(dms.turnOff(USER)).thenReturn(new FreebieDmService.Off(true, 0));
+        assertTrue(FreebieDmToggle.off(dms, limiter, USER, PC).text().startsWith("Done."));
+    }
+
+    @Test void spamWhileAlreadyOffIsLimited() {
+        when(dms.status(USER)).thenReturn(status(State.OFF, Set.of()));
         when(dms.current(USER)).thenReturn(Optional.empty());
         when(dms.turnOff(USER)).thenReturn(new FreebieDmService.Off(false, 0));
-        for (int i = 0; i < RateLimiter.Limit.TURN_OFF.burst; i++) FreebieDmToggle.off(dms, limiter, USER, PC);
-        var r = FreebieDmToggle.off(dms, limiter, USER, PC);
-        assertEquals("Too many tries in a short time. Try again in a minute.", r.text());
-        assertTrue(r.swap().isEmpty(), "the button stays");
-        verify(dms, times(RateLimiter.Limit.TURN_OFF.burst)).turnOff(USER);
+        var answers = new ArrayList<String>();
+        for (int i = 0; i < 20; i++) answers.add(FreebieDmToggle.off(dms, limiter, USER, PC).text());
+        int burst = RateLimiter.Limit.TURN_OFF.burst;
+        assertEquals(java.util.Collections.nCopies(burst, "DMs are already off."), answers.subList(0, burst));
+        assertEquals(java.util.Collections.nCopies(20 - burst, FreebieDmToggle.LIMITED), answers.subList(burst, 20));
+        verify(dms, times(burst)).turnOff(USER);
     }
 
     // ------------------------------------------------------------------ Subscribe
@@ -161,11 +190,13 @@ class FreebieDmButtonsTest {
         var hook = mock(InteractionHook.class, RETURNS_DEEP_STUBS);
         var message = mock(Message.class);
         when(message.getComponentTree()).thenThrow(new IllegalStateException("gone"));
+        when(dms.status(USER)).thenReturn(status(State.ON, PC));
         when(dms.current(USER)).thenReturn(Optional.of(PC));
         when(dms.turnOff(USER)).thenReturn(new FreebieDmService.Off(true, 0));
         var r = FreebieDmToggle.off(dms, limiter, USER, Set.of());
         assertDoesNotThrow(() -> FreebieDmToggle.respond(hook, message, r));
         verify(hook).sendMessage(any(net.dv8tion.jda.api.utils.messages.MessageCreateData.class));
+        verify(dms).status(USER);
         verify(dms).current(USER);
         verify(dms, times(1)).turnOff(USER);
         verifyNoMoreInteractions(dms);

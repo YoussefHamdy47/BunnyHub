@@ -235,13 +235,35 @@ class WriteRoutesTest {
         for (int i = 0; i < 60; i++) send(p, "PUT", "/internal/v1/me/alerts", ALERTS);
         for (int i = 0; i < 6; i++) send(p, "POST", "/internal/v1/me/alerts/test", null);
         assertEquals(429, send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status());
-        assertEquals(200, send(p, "DELETE", "/internal/v1/me/alerts", null).status());
-        int ok = 1;
+        assertEquals(200, send(p, "DELETE", "/internal/v1/me/alerts", null).status(), "turns DMs off");
+        int ok = 0;
         for (int i = 0; i < 20; i++) if (send(p, "DELETE", "/internal/v1/me/alerts", null).status() == 200) ok++;
-        assertEquals(RateLimiter.Limit.TURN_OFF.burst, ok);
+        assertEquals(RateLimiter.Limit.TURN_OFF.burst, ok, "repeats while already off are limited");
         clock.advance(Duration.ofMinutes(1));
         assertEquals(200, send(p, "DELETE", "/internal/v1/me/alerts", null).status());
         assertEquals(429, send(p, "PUT", "/internal/v1/me/alerts", ALERTS).status(), "still blocked");
+    }
+
+    @Test void aTurnOffThatTurnsDmsOffIsNeverLimited() throws IOException {
+        pace = Duration.ZERO;
+        var p = pipeline();
+        // Spam while already off uses up the allowance...
+        personal.status = AccountRoutesTest.off();
+        for (int i = 0; i < 30; i++) send(p, "DELETE", "/internal/v1/me/alerts", null);
+        assertEquals(429, send(p, "DELETE", "/internal/v1/me/alerts", null).status(), "spam while off is limited");
+        int before = personal.calls.size();
+        // ...and then DMs are turned on (in Discord, another tab): turning them off still works at once.
+        personal.status = AccountRoutesTest.on(FreebieSection.MAJOR_PC);
+        var first = send(p, "DELETE", "/internal/v1/me/alerts", null);
+        assertEquals(200, first.status());
+        assertEquals(List.of("off " + AccountRoutesTest.USER), personal.calls.subList(before, personal.calls.size()));
+        // 20 quick presses while on: the first turns DMs off; none is refused while there was something to turn off.
+        personal.status = AccountRoutesTest.on(FreebieSection.MAJOR_PC);
+        clock.advance(Duration.ofMinutes(1));
+        var answers = new ArrayList<Integer>();
+        for (int i = 0; i < 20; i++) answers.add(send(p, "DELETE", "/internal/v1/me/alerts", null).status());
+        assertEquals(200, answers.get(0));
+        assertEquals(RateLimiter.Limit.TURN_OFF.burst, answers.subList(1, 20).stream().filter(s -> s == 200).count(), answers.toString());
     }
 
     @Test void tooManyTurnOffsDoNotBlockSaves() throws IOException {
@@ -572,7 +594,7 @@ class WriteRoutesTest {
         pace = Duration.ZERO;
         var p = pipeline();
         String body = "{\"v\":\"" + V + "\",\"reuseExisting\":false}";
-        settings.next = new WebSettings.Refused("I need Manage Roles and Manage Channels in Server Settings → Roles to set this up.");
+        settings.next = new WebSettings.Refused("I need Manage Roles and Manage Channels in Server Settings â Roles to set this up.");
         assertEquals(422, send(p, "POST", GUILD + "/setup-everything", body).status());
         settings.next = new WebSettings.Done("Set up.", snapshot());
         assertEquals(200, send(p, "POST", GUILD + "/setup-everything", body).status(), "the refusal gave its token back");

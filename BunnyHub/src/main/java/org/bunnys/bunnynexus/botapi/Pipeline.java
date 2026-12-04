@@ -292,7 +292,8 @@ public final class Pipeline {
             long blocked = limiter.writeBlocked(userId);
             if (blocked > 0) return ApiErrors.limited(blocked);
         }
-        RateLimiter.Decision decision = limiter.take(route.limit(), userId);
+        // Turning your own DMs off is never refused for speed: its handler limits only the calls that change nothing.
+        RateLimiter.Decision decision = router.always(route) ? new RateLimiter.Decision(true, 0, 0) : limiter.take(route.limit(), userId);
         if (!decision.allowed()) {
             if (userWrite) strike(limiter, userId);
             return ApiErrors.limited(decision.retryAfter());

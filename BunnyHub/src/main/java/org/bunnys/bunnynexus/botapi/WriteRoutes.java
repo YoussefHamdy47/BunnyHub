@@ -5,6 +5,7 @@ import org.bunnys.bunnynexus.accounts.WebSessions;
 import org.bunnys.bunnynexus.commands.freebies.FreebieCatchUp;
 import org.bunnys.bunnynexus.deals.DealRepository;
 import org.bunnys.bunnynexus.deals.DealStore;
+import org.bunnys.bunnynexus.freebies.FreebieDmService;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
 import org.bunnys.bunnynexus.freebies.FreebieStore;
 import org.bunnys.bunnynexus.freebies.FreebieSubscriptions;
@@ -382,6 +383,14 @@ final class WriteRoutes {
         var bad = request.unexpectedQuery(Set.of());
         if (bad.isPresent()) return ApiErrors.badRequest("Unknown query parameter: " + bad.get());
         String userId = request.sessionUser().userId();
+        // A Turn Off that turns something off is never refused for speed; only repeats while already off are limited.
+        Optional<FreebieDmService.Status> before;
+        try { before = personal.status(userId); }
+        catch (RuntimeException unread) { before = Optional.empty(); } // Can't tell: turning off goes ahead.
+        if (before.isPresent() && before.get().state() == FreebieDmService.State.OFF) {
+            RateLimiter.Decision allowed = limiter.take(RateLimiter.Limit.TURN_OFF, userId);
+            if (!allowed.allowed()) return ApiErrors.limited(allowed.retryAfter());
+        }
         var off = personal.turnOff(userId);
         if (off.isEmpty()) return starting();
         // Off is saved; not being able to read it back doesn't make it a failure.

@@ -16,8 +16,8 @@ import java.util.Set;
 
 /**
  * What Unsubscribe and Subscribe in Discord do, apart from Discord: only ever the clicker's own DMs, under the same
- * per-person limits as the website (Turn Off its own allowance, Subscribe a save). The pressed button changes only to
- * what the bot recorded: Subscribe once DMs are off, Unsubscribe once they are on.
+ * per-person limits as the website (Subscribe a save; Unsubscribe is limited only while DMs are already off). The
+ * pressed button changes only to what the bot recorded: Subscribe once DMs are off, Unsubscribe once they are on.
  */
 public final class FreebieDmToggle {
     private FreebieDmToggle() {}
@@ -35,11 +35,19 @@ public final class FreebieDmToggle {
      * ({@code named}; none leads to the picker).
      */
     public static Result off(FreebieDmService dms, RateLimiter limiter, String userId, Set<FreebieSection> named) {
-        if (!limiter.take(RateLimiter.Limit.TURN_OFF, userId).allowed()) return new Result(LIMITED, Optional.empty(), Optional.empty());
+        // Turning DMs off is never refused for speed; only repeats while already off are limited.
+        if (alreadyOff(dms, userId) && !limiter.take(RateLimiter.Limit.TURN_OFF, userId).allowed())
+            return new Result(LIMITED, Optional.empty(), Optional.empty());
         Set<FreebieSection> had = dms.current(userId).orElse(Set.of());
         var off = dms.turnOff(userId);
         String text = !off.was() && off.stillSending() == 0 ? ALREADY_OFF : DmSettings.offText(off);
         return new Result(text, Optional.of(FreebieDm.subscribeButton(had.isEmpty() ? named : had)), Optional.empty());
+    }
+
+    /** False when the state can't be read: then turning off goes ahead. */
+    private static boolean alreadyOff(FreebieDmService dms, String userId) {
+        try { return dms.status(userId).state() == FreebieDmService.State.OFF; }
+        catch (RuntimeException unread) { return false; }
     }
 
     /** Subscribe: the normal setup, so the consent DM must arrive. Nothing is sent when the limit refuses it. */
