@@ -11,6 +11,7 @@ import org.bunnys.bunnynexus.ratings.SteamRatings;
 import java.net.URI;
 import java.time.Instant;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * Turns the bot's records into the API's (section 6.2). The second line of defence after the feeds' own checks: only
@@ -41,26 +42,103 @@ final class PublicMapping {
     }
 
     static List<PublicData.PublicFreebie> offers(List<PublicOffer> live, Instant now, Refs refs) {
+        return offers(live, now, refs, StoreLinks.shared());
+    }
+
+    static List<PublicData.PublicFreebie> offers(List<PublicOffer> live, Instant now, Refs refs, StoreLinks links) {
         List<PublicData.PublicFreebie> out = new ArrayList<>();
         for (PublicOffer p : live) {
-            FreebieOffer o = p.offer();
-            // PS Plus, Game Pass and console items are console news, not free games.
-            if (!approved(o.state()) || o.ended(now) || o.store().news()) continue;
-            Optional<URI> claim = https(o.claimUrl());
-            if (claim.isEmpty() || o.title() == null || o.title().isBlank()) continue;
-            Optional<GameDetailsSystem.Ref> ref = refs.ref(o.id());
-            Optional<Long> popularity = p.rating().map(r -> r.reviews()).or(() -> ref.flatMap(GameDetailsSystem.Ref::reviews));
-            var extra = new PublicData.Extra(popularity, DetailsText.line(p.postTitle(), 256), DetailsText.line(p.description(), 320), p.blocked(), p.only(),
-                    p.checkout().flatMap(PublicMapping::https), Optional.of(p.postedAt()), o.bonus(), PublicTitles.key(o.title()) || !onStore(o.store(), claim.get()),
-                    o.sourceLabel(), p.rating(), p.mobile().stream().filter(m -> https(m.page()).isPresent()).toList(),
-                    ref.map(GameDetailsSystem.Ref::art).orElse(List.of()));
-            out.add(new PublicData.PublicFreebie(o.id(), PublicTitles.clean(o.title()), o.store(), o.platforms(), o.worth().filter(w -> !w.isBlank()),
-                    o.endsAt(), o.endEstimated(), o.image().flatMap(PublicMapping::https), claim.get(), o.horror(),
-                    ref.map(GameDetailsSystem.Ref::detailsId), ref.map(GameDetailsSystem.Ref::genres).orElse(List.of()), extra));
+            if (p.offer().ended(now)) continue;
+            one(p, refs, links).ifPresent(out::add);
         }
         out = new ArrayList<>(once(out));
         out.sort(ORDER);
         return List.copyOf(out);
+    }
+
+    /**
+     * One approved offer, live or ended: empty for any other state, console news, or an offer without a title or a
+     * valid claim link.
+     */
+    private static Optional<PublicData.PublicFreebie> one(PublicOffer p, Refs refs, StoreLinks links) {
+        FreebieOffer o = p.offer();
+        // PS Plus, Game Pass and console items are console news, not free games.
+        if (!approved(o.state()) || o.store().news()) return Optional.empty();
+        Optional<URI> claim = https(o.claimUrl());
+        if (claim.isEmpty() || o.title() == null || o.title().isBlank()) return Optional.empty();
+        Optional<GameDetailsSystem.Ref> ref = refs.ref(o.id());
+        Optional<String> mature = ref.flatMap(GameDetailsSystem.Ref::mature).filter(l -> l.equals("mature") || l.equals("adult"));
+        boolean adult = mature.filter("adult"::equals).isPresent();
+        Optional<Long> popularity = p.rating().map(r -> r.reviews()).or(() -> ref.flatMap(GameDetailsSystem.Ref::reviews));
+        // Adult-only games: never the store's sexual-content description (contract v6).
+        var extra = new PublicData.Extra(popularity, DetailsText.line(p.postTitle(), 256), adult ? "" : DetailsText.line(p.description(), 320), p.blocked(), p.only(),
+                p.checkout().flatMap(PublicMapping::https), Optional.of(p.postedAt()), o.bonus(), PublicTitles.key(o.title()) || !onStore(o.store(), claim.get()),
+                o.sourceLabel(), p.rating(), p.mobile().stream().filter(m -> https(m.page()).isPresent()).toList(),
+                ref.map(GameDetailsSystem.Ref::art).orElse(List.of()));
+        StoreLinks.Link link = links.claim(o.store(), claim.get());
+        var page = new PublicData.Page(p.publicId().filter(id -> org.bunnys.bunnynexus.freebies.PublicIds.FORMAT.matcher(id).matches()),
+                access(o), mature, link.sponsored());
+        return Optional.of(new PublicData.PublicFreebie(o.id(), PublicTitles.clean(o.title()), o.store(), o.platforms(), o.worth().filter(w -> !w.isBlank()),
+                o.endsAt(), o.endEstimated(), o.image().flatMap(PublicMapping::https), link.url(), o.horror(),
+                ref.map(GameDetailsSystem.Ref::detailsId), ref.map(GameDetailsSystem.Ref::genres).orElse(List.of()), extra, page));
+    }
+
+    /** A game page (contract v6): the offer live or ended, with when it ended when that is known exactly. */
+    static Optional<PublicData.FreePage> page(PublicOffer p, Instant now, Refs refs, StoreLinks links) {
+        FreebieOffer o = p.offer();
+        return one(p, refs, links).map(game -> {
+            boolean ended = o.ended(now);
+            return new PublicData.FreePage(game, ended, ended ? endedAt(o, p.goneAt(), now) : Optional.empty(), kind(game));
+        });
+    }
+
+    /**
+     * The earlier of a real end date that has passed and the time the source stopped listing it. An offer that went
+     * before that time was recorded has none: it may have ended before its end date.
+     */
+    static Optional<Instant> endedAt(FreebieOffer o, Optional<Instant> goneAt, Instant now) {
+        Optional<Instant> byDate = o.realEnd().filter(end -> !now.isBefore(end));
+        if (o.gone() && goneAt.isEmpty()) return Optional.empty();
+        if (goneAt.isPresent() && byDate.isPresent()) return Optional.of(goneAt.get().isBefore(byDate.get()) ? goneAt.get() : byDate.get());
+        return goneAt.or(() -> byDate);
+    }
+
+    /** {@code bonus}: an in-game item, never the game itself; {@code key}: a key a site hands out; else the {@code game}. */
+    static String kind(PublicData.PublicFreebie game) {
+        if (game.extra().bonus() || game.store() == FreebieStore.CONSOLE_ITEMS) return "bonus";
+        return game.extra().keyGiveaway() ? "key" : "game";
+    }
+
+    private record Need(Pattern name, PublicData.Service service) {}
+    private static final int CI = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final List<Need> SERVICES = List.of(
+            new Need(Pattern.compile("\\b(playstation plus|ps plus|ps\\+)", CI), new PublicData.Service("psplus", "PS Plus")),
+            new Need(Pattern.compile("\\b(xbox )?game ?pass\\b", CI), new PublicData.Service("gamepass", "Game Pass")),
+            new Need(Pattern.compile("\\bnintendo switch online\\b", CI), new PublicData.Service("nso", "Nintendo Switch Online")),
+            new Need(Pattern.compile("\\b(prime gaming|amazon prime)\\b", CI), new PublicData.Service("prime", "Prime Gaming")));
+    private static final Pattern REQUIRED = Pattern.compile(
+            "\\b(requires?|required|membership|members?|subscription|subscribers?|need(s|ed)?|active)\\b", CI);
+    private static final Pattern SENTENCES = Pattern.compile("(?<=[.!?])\\s+|\\R+");
+
+    /**
+     * How the game is had, from the offer's own text only (contract v6). {@code subscription} only when a sentence names
+     * the service and says it is needed. A service named without that, and any console offer, is {@code unknown}: never
+     * shown as free. Everything else is {@code free}.
+     */
+    static PublicData.Access access(FreebieOffer o) {
+        boolean named = false;
+        for (String text : new String[]{o.title(), o.description(), o.instructions()}) {
+            if (text == null) continue;
+            for (String sentence : SENTENCES.split(text)) {
+                for (Need need : SERVICES) {
+                    if (!need.name().matcher(sentence).find()) continue;
+                    if (REQUIRED.matcher(sentence).find()) return new PublicData.Access("subscription", Optional.of(need.service()), Optional.empty());
+                    named = true;
+                }
+            }
+        }
+        if (named || o.store().section() == org.bunnys.bunnynexus.freebies.FreebieSection.CONSOLE) return PublicData.Access.UNKNOWN;
+        return PublicData.Access.FREE;
     }
 
     /**

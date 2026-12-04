@@ -4,11 +4,11 @@ import { DEAL_STORES } from "./settings";
 /** A game that is free now, for the editor's preview. */
 export type Sample = { game: FreeGame; art: { url: string; sharp: boolean } | null; reference: string; /** Not free now: shown as an example only. */ example?: boolean };
 
-/** One game for each launcher: the first with a picture, never horror or a key giveaway. */
+/** One game for each launcher: the first with a picture, never horror, mature or a key giveaway. */
 export function pickSamples(games: readonly FreeGame[], reference: (g: FreeGame) => string): Record<string, Sample> {
   const out: Record<string, Sample> = {};
   for (const game of games) {
-    if (out[game.store.id] || game.horror || game.keyGiveaway || !game.claimUrl) continue;
+    if (out[game.store.id] || game.horror || game.mature || game.keyGiveaway || !game.claimUrl) continue;
     const url = game.image ?? game.art[0];
     if (url) out[game.store.id] = { game, art: { url, sharp: true }, reference: reference(game) };
   }
@@ -36,6 +36,7 @@ export function madeExample(section: keyof typeof EXAMPLE_STORES, emoji: string 
       id: `example:${section}`, title: "Example Game", postTitle: "Example Game", store: { id: s.id, name: s.name, emoji }, section, platforms: s.platforms, worth: null, endsAt: null, endEstimated: false,
       image: null, claimUrl: null, horror: false, detailsId: null, genres: [], popularity: null, description: "What the game is about, in a line or two.", regions: { blocked: [], only: [] }, checkoutUrl: null, postedAt: null,
       bonus: false, keyGiveaway: false, poweredBy: s.by, rating: null, mobile: [], art: [],
+      publicId: null, access: { kind: section === "console" ? "unknown" : "free", service: null, until: null }, mature: null, claimSponsored: false,
     },
   };
 }

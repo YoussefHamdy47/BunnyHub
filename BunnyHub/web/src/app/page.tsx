@@ -20,7 +20,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const shown = games.slice(0, 8);
   const [front, cards, ps, gp] = await Promise.all([heroes(games, now), withArt(shown), news ? psPlusGames(news.data) : [], news ? gamePassGames(news.data) : []]);
   const tape = ticks(dealList?.data.deals ?? []);
-  const posted = games.find((g) => g.popularity !== null) ?? games[0];
+  // The example post: a game that is plainly free, never a mature one.
+  const plain = games.filter((g) => g.access.kind === "free" && !g.mature);
+  const posted = plain.find((g) => g.popularity !== null) ?? plain[0];
   const postArt = posted ? await sharpArt([posted.image], 566) : null;
   const dates = news?.data.psPlus ? claimDates(news.data.psPlus) : null;
 

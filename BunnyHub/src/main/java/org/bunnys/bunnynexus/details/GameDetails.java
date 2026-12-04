@@ -3,6 +3,7 @@ package org.bunnys.bunnynexus.details;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -52,7 +53,24 @@ public record GameDetails(String id, String title, String source, Instant update
     /** A short preview clip (mp4 and webm) and, for Steam, the full trailer as HLS. Any part may be null. */
     public record Trailer(String poster, String mp4, String webm, String hls) {}
     public record Reviews(int percent, long count, String summary) {}
-    public record Mature(boolean violence, boolean sexual, boolean horror) {}
+    /**
+     * @param descriptors Steam's content descriptor IDs; null when not known (details stored before they were kept, or not from
+     *                    Steam), so nothing is said about the rating
+     */
+    public record Mature(boolean violence, boolean sexual, boolean horror, List<Integer> descriptors) {
+        public Mature { descriptors = descriptors == null ? null : List.copyOf(descriptors); }
+        public Mature(boolean violence, boolean sexual, boolean horror) { this(violence, sexual, horror, null); }
+
+        /** Steam descriptor 3: adult-only sexual content. */
+        static final int ADULT_ONLY = 3;
+
+        /** {@code adult} (descriptor 3), {@code mature} (any other descriptor), {@code none}; empty when not known. Horror is a genre, not a rating. */
+        public Optional<String> level() {
+            if (descriptors == null) return Optional.empty();
+            if (descriptors.contains(ADULT_ONLY)) return Optional.of("adult");
+            return Optional.of(descriptors.isEmpty() ? "none" : "mature");
+        }
+    }
     public record Languages(List<String> shown, int more) {
         public Languages { shown = List.copyOf(shown); }
     }

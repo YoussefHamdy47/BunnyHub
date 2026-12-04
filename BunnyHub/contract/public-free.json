@@ -47,7 +47,56 @@
         "only" : [ "US", "CA" ]
       }
     } ],
-    "art" : [ "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg" ]
+    "art" : [ "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg" ],
+    "publicId" : "k7xq2mfa4b",
+    "access" : {
+      "kind" : "free",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : null,
+    "claimSponsored" : false
+  }, {
+    "id" : "steam:504230",
+    "title" : "Celeste",
+    "store" : {
+      "id" : "steam",
+      "name" : "Steam",
+      "emoji" : "https://cdn.discordapp.com/emojis/705062577817780315.png"
+    },
+    "section" : "major-pc",
+    "platforms" : "PC",
+    "worth" : "$19.99",
+    "endsAt" : "2026-12-04T17:00:00Z",
+    "endEstimated" : false,
+    "image" : null,
+    "claimUrl" : "https://store.steampowered.com/app/504230",
+    "horror" : false,
+    "detailsId" : null,
+    "genres" : [ ],
+    "popularity" : null,
+    "postTitle" : "Celeste",
+    "description" : "",
+    "regions" : {
+      "blocked" : [ ],
+      "only" : [ ]
+    },
+    "checkoutUrl" : null,
+    "postedAt" : null,
+    "bonus" : false,
+    "keyGiveaway" : false,
+    "poweredBy" : "",
+    "rating" : null,
+    "mobile" : [ ],
+    "art" : [ ],
+    "publicId" : "cstm4eam2b",
+    "access" : {
+      "kind" : "free",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : null,
+    "claimSponsored" : false
   }, {
     "id" : "gamerpower:1",
     "title" : "Dark Halls",
@@ -80,7 +129,17 @@
     "poweredBy" : "",
     "rating" : null,
     "mobile" : [ ],
-    "art" : [ ]
+    "art" : [ ],
+    "publicId" : "dkha2lsxyz",
+    "access" : {
+      "kind" : "free",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : {
+      "level" : "mature"
+    },
+    "claimSponsored" : false
   }, {
     "id" : "gamerpower:2",
     "title" : "Pocket Racer",
@@ -113,6 +172,101 @@
     "poweredBy" : "",
     "rating" : null,
     "mobile" : [ ],
-    "art" : [ ]
+    "art" : [ ],
+    "publicId" : null,
+    "access" : {
+      "kind" : "free",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : null,
+    "claimSponsored" : false
+  }, {
+    "id" : "gamerpower:3",
+    "title" : "Neon Drift",
+    "store" : {
+      "id" : "playstation",
+      "name" : "PlayStation",
+      "emoji" : "https://cdn.discordapp.com/emojis/1572185535043215361.png"
+    },
+    "section" : "console",
+    "platforms" : "PC",
+    "worth" : "$19.99",
+    "endsAt" : "2026-12-06T00:00:00Z",
+    "endEstimated" : false,
+    "image" : null,
+    "claimUrl" : "https://store.playstation.com/en-us/product/neon",
+    "horror" : false,
+    "detailsId" : null,
+    "genres" : [ ],
+    "popularity" : null,
+    "postTitle" : "Neon Drift",
+    "description" : "",
+    "regions" : {
+      "blocked" : [ ],
+      "only" : [ ]
+    },
+    "checkoutUrl" : null,
+    "postedAt" : null,
+    "bonus" : false,
+    "keyGiveaway" : false,
+    "poweredBy" : "",
+    "rating" : null,
+    "mobile" : [ ],
+    "art" : [ ],
+    "publicId" : "n3ondr6ftq",
+    "access" : {
+      "kind" : "unknown",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : null,
+    "claimSponsored" : false
+  }, {
+    "id" : "gamerpower:4",
+    "title" : "Sky Arena",
+    "store" : {
+      "id" : "playstation",
+      "name" : "PlayStation",
+      "emoji" : "https://cdn.discordapp.com/emojis/1572185535043215361.png"
+    },
+    "section" : "console",
+    "platforms" : "PC",
+    "worth" : "$19.99",
+    "endsAt" : "2026-12-06T00:00:00Z",
+    "endEstimated" : false,
+    "image" : null,
+    "claimUrl" : "https://store.playstation.com/en-us/product/sky",
+    "horror" : false,
+    "detailsId" : null,
+    "genres" : [ ],
+    "popularity" : null,
+    "postTitle" : "Sky Arena",
+    "description" : "",
+    "regions" : {
+      "blocked" : [ ],
+      "only" : [ ]
+    },
+    "checkoutUrl" : null,
+    "postedAt" : null,
+    "bonus" : false,
+    "keyGiveaway" : false,
+    "poweredBy" : "",
+    "rating" : null,
+    "mobile" : [ ],
+    "art" : [ ],
+    "publicId" : "skyar3nazq",
+    "access" : {
+      "kind" : "subscription",
+      "service" : {
+        "id" : "psplus",
+        "name" : "PS Plus"
+      },
+      "until" : null
+    },
+    "mature" : {
+      "level" : "adult"
+    },
+    "claimSponsored" : false
   } ]
 }

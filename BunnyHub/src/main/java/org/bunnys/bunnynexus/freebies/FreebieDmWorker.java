@@ -92,7 +92,12 @@ final class FreebieDmWorker {
         if (unsubscribed(job, offer)) { jobs().cancelled(job, FreebieDm.Cancel.UNSUBSCRIBED, now); return false; }
         // Counted once, before the first submission; a recovered or retried DM is never counted again.
         if (!job.counted()) {
-            if (!subscribers().countToday(job.userId(), now)) { jobs().skipped(job, FreebieDm.Skip.DAILY_CAP, now); return false; }
+            if (!subscribers().countToday(job.userId(), now)) {
+                // Not counted: either today's limit, or DMs were turned off a moment ago.
+                if (unsubscribed(job, offer)) jobs().cancelled(job, FreebieDm.Cancel.UNSUBSCRIBED, now);
+                else jobs().skipped(job, FreebieDm.Skip.DAILY_CAP, now);
+                return false;
+            }
             if (!jobs().counted(job, now)) return false; // Lease lost; recovery takes it from here.
         }
         CompletableFuture<String> work;

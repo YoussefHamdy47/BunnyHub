@@ -19,15 +19,29 @@ import java.util.Optional;
  * @param checkout    Epic's checkout for this one game, when the card shows that button
  * @param mobile      owner-reviewed mobile versions that are live
  * @param postedAt    when the owner approved it, which is when it is posted; the discovery time when that isn't stored
+ * @param publicId    its public page ID ({@link PublicIds}); empty until one is given
+ * @param goneAt      when the source stopped listing it; empty while listed, and for offers that went before this was recorded
  */
 public record PublicOffer(FreebieOffer offer, String postTitle, String description, Optional<GameRating> rating, List<String> blocked,
-                          List<String> only, Optional<URI> checkout, List<Mobile> mobile, Instant postedAt) {
+                          List<String> only, Optional<URI> checkout, List<Mobile> mobile, Instant postedAt,
+                          Optional<String> publicId, Optional<Instant> goneAt) {
     public record Mobile(FreebieStore store, String label, URI page, Instant endsAt, List<String> blocked, List<String> only) {
         public Mobile { blocked = List.copyOf(blocked); only = List.copyOf(only); }
     }
 
     public PublicOffer {
         blocked = List.copyOf(blocked); only = List.copyOf(only); mobile = List.copyOf(mobile);
+        if (publicId == null) publicId = Optional.empty();
+        if (goneAt == null) goneAt = Optional.empty();
+    }
+
+    public PublicOffer(FreebieOffer offer, String postTitle, String description, Optional<GameRating> rating, List<String> blocked,
+                       List<String> only, Optional<URI> checkout, List<Mobile> mobile, Instant postedAt) {
+        this(offer, postTitle, description, rating, blocked, only, checkout, mobile, postedAt, Optional.empty(), Optional.empty());
+    }
+
+    public PublicOffer withPage(Optional<String> id, Optional<Instant> gone) {
+        return new PublicOffer(offer, postTitle, description, rating, blocked, only, checkout, mobile, postedAt, id, gone);
     }
 
     static PublicOffer of(FreebieOffer o, FreebieFacts f, Optional<Instant> decidedAt, boolean checkout, Instant now) {

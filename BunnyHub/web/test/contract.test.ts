@@ -40,6 +40,8 @@ const SCHEMAS: Record<string, z.ZodType | null> = {
   "public-deals.json": S.DealList,
   "public-free-epic.json": S.FreeList,
   "public-free.json": S.FreeList,
+  "public-free-page.json": S.FreePage,
+  "public-free-page-ended.json": S.FreePage,
   "public-game.json": S.GameDetails,
   "public-stats.json": S.Stats,
   "session.json": S.Session,
@@ -89,10 +91,24 @@ describe("hostile responses are refused, never half-parsed", () => {
     ["a wrong type", (f: ReturnType<typeof free>) => { f.loading = "false"; }],
     ["a bad detailsId", (f: ReturnType<typeof free>) => { f.games[0]!.detailsId = "../../etc"; }],
     ["a bad date", (f: ReturnType<typeof free>) => { f.games[0]!.endsAt = "soon"; }],
+    ["a malformed page ID", (f: ReturnType<typeof free>) => { f.games[0]!.publicId = "../games/x"; }],
+    ["an unknown mature level", (f: ReturnType<typeof free>) => { f.games[0]!.mature = { level: "teen" }; }],
   ])("rejects %s", (_name, change) => {
     const f = free();
     change(f);
     expect(S.FreeList.safeParse(f).success).toBe(false);
+  });
+
+  it("reads an access kind it doesn't know (the set is open)", () => {
+    const f = free();
+    f.games[0]!.access = { kind: "rental", service: null, until: null };
+    expect(S.FreeList.safeParse(f).success).toBe(true);
+  });
+
+  it("rejects an ended page whose slug could leave the page", () => {
+    const p = structuredClone(fixture("public-free-page-ended.json")) as Record<string, unknown>;
+    p.slug = "../../admin";
+    expect(S.FreePage.safeParse(p).success).toBe(false);
   });
 
   it("rejects an unknown error code", () => {

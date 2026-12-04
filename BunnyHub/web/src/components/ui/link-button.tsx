@@ -10,10 +10,12 @@ type Props = {
   /** Opens in a new tab: no loading state, this page stays. */
   newTab?: boolean;
   label?: string;
+  /** Instead of the default (a store link's comes from storeRel). */
+  rel?: string;
 } & Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">;
 
 /** A link drawn as a key. Leaving for another page keeps it pressed with a spinner until the page is gone. */
-export function LinkButton({ href, icon, children, newTab = false, label, ...look }: Props) {
+export function LinkButton({ href, icon, children, newTab = false, label, rel, ...look }: Props) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     // Coming back with the browser's Back button restores the page as it was: let the key up again.
@@ -35,7 +37,7 @@ export function LinkButton({ href, icon, children, newTab = false, label, ...loo
   }
   return (
     <Button asChild {...look}>
-      <a href={href} onClick={go} aria-busy={busy} aria-label={label} rel={newTab ? "noopener noreferrer nofollow" : "noopener"} target={newTab ? "_blank" : undefined}>
+      <a href={href} onClick={go} aria-busy={busy} aria-label={label} rel={rel ?? (newTab ? "noopener noreferrer nofollow" : "noopener")} target={newTab ? "_blank" : undefined}>
         {busy ? <Spinner /> : icon}
         {children}
       </a>

@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 /**
- * zod schemas for Bot API contract v5 (contract/, section 5.4.1), one per response shape. Objects are strict: a
+ * zod schemas for Bot API contract v6 (contract/, section 5.4.1), one per response shape. Objects are strict: a
  * field the contract doesn't have, a missing one or a wrong type makes the whole response an error, never a
  * half-parsed page. Every URL must be https (section 9.1: no javascript: links). test/contract.test.ts parses every
  * fixture and some hostile variants.
  */
-export const CONTRACT_VERSION = 5;
+export const CONTRACT_VERSION = 6;
 
 const httpsUrl = z.string().max(2048).refine((v) => {
   try {
@@ -58,6 +58,12 @@ export const FreeGame = z.strictObject({
   rating: z.strictObject({ percent: z.number().int().min(0).max(100), reviews: count, label: text }).nullable(),
   mobile: z.array(z.strictObject({ store: slug, label: text, emoji: httpsUrl.nullable(), url: httpsUrl, endsAt: instant, regions })).max(4),
   art: z.array(httpsUrl).max(4),
+  // contract v6
+  publicId: z.string().regex(/^[a-z2-7]{10}$/).nullable(),
+  /** An open set: a kind this site doesn't know reads as "unknown", never as free. */
+  access: z.strictObject({ kind: z.string().min(1).max(40), service: z.strictObject({ id: slug, name: text }).nullable(), until: instant.nullable() }),
+  mature: z.strictObject({ level: z.enum(["mature", "adult"]) }).nullable(),
+  claimSponsored: z.boolean(),
 });
 export const FreeList = z.strictObject({ updatedAt: instant.nullable(), loading: z.boolean(), games: z.array(FreeGame) });
 
@@ -115,10 +121,21 @@ export const GameDetails = z.strictObject({
   screenshots: z.array(z.strictObject({ thumb: httpsUrl, full: httpsUrl })).max(8),
   trailer: z.strictObject({ poster: httpsUrl.nullable(), mp4: httpsUrl.nullable(), webm: httpsUrl.nullable(), hls: httpsUrl.nullable() }).nullable(),
   reviews: z.strictObject({ percent: z.number().int().min(0).max(100), count, summary: text.nullable() }).nullable(),
-  mature: z.strictObject({ violence: z.boolean(), sexual: z.boolean(), horror: z.boolean() }),
+  mature: z.strictObject({ violence: z.boolean(), sexual: z.boolean(), horror: z.boolean(), level: z.enum(["none", "mature", "adult"]).nullable() }),
   languages: z.strictObject({ shown: z.array(text).max(10), more: count }),
   controller: z.enum(["full", "partial"]).nullable(),
   links: z.strictObject({ store: httpsUrl.nullable() }),
+});
+
+/** GET /public/free/{publicId} (contract v6). */
+export const FreePage = z.strictObject({
+  game: FreeGame,
+  status: z.enum(["live", "ended"]),
+  endedAt: instant.nullable(),
+  kind: z.enum(["game", "key", "bonus"]),
+  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60),
+  details: GameDetails.nullable(),
+  others: z.array(FreeGame).max(20),
 });
 
 export const Health = z.strictObject({ discord: z.boolean(), mongo: z.boolean() });
@@ -235,6 +252,8 @@ export type ApiError = z.infer<typeof ApiError>;
 
 export type FreeGame = z.infer<typeof FreeGame>;
 export type FreeList = z.infer<typeof FreeList>;
+export type FreePage = z.infer<typeof FreePage>;
+export type GameDetails = z.infer<typeof GameDetails>;
 export type Stats = z.infer<typeof Stats>;
 export type Deal = z.infer<typeof Deal>;
 export type DealList = z.infer<typeof DealList>;

@@ -134,6 +134,8 @@ public final class FreebieRepository {
         deliveries.createIndex(Indexes.ascending("announcementKey", "channelId", "state"), new IndexOptions().name("delivery_announcement").sparse(true));
         deliveries.createIndex(Indexes.ascending("dropKey", "channelId", "state"), new IndexOptions().name("delivery_drop").sparse(true));
         offers.createIndex(Indexes.ascending("state", "reviewMessageId"), new IndexOptions().name("offer_state"));
+        offers.createIndex(Indexes.ascending("publicId"), new IndexOptions().name("offer_public_id").unique(true)
+                .partialFilterExpression(exists("publicId")));
         // Only offers whose card was ever corrected: housekeeping's correction check (every 30 s) scans these instead
         // of every stored offer.
         offers.createIndex(Indexes.ascending("cardRevision"), new IndexOptions().name("offer_card_revision")
@@ -285,7 +287,8 @@ public final class FreebieRepository {
     }
 
     /** Fields of {@link #livePublic}: the offer plus the saved facts its card shows. */
-    static final List<String> PUBLIC_FACTS = List.of("decidedAt", "epicOffer", "groupKey", "regions", "variants", "reported", "official", "rating");
+    static final List<String> PUBLIC_FACTS = List.of("decidedAt", "epicOffer", "groupKey", "regions", "variants", "reported", "official", "rating",
+            "publicId", "goneAt");
 
     /** {@link #liveApproved} with the saved card facts, in one read, for the Bot API. */
     List<PublicOffer> livePublic(Instant now, int limit, boolean checkout) {
@@ -293,8 +296,47 @@ public final class FreebieRepository {
         fields.addAll(PUBLIC_FACTS);
         return offers.find(and(in("state", "APPROVED", "COMPLETED"), ne("gone", true), or(eq("endsAt", null), gt("endsAt", Date.from(now)))))
                 .projection(Projections.include(fields)).sort(Sorts.descending("discoveredAt")).limit(limit)
-                .map(d -> PublicOffer.of(FreebieOffer.read(d), FreebieFacts.read(d), Optional.ofNullable(d.getDate("decidedAt")).map(Date::toInstant), checkout, now))
-                .into(new ArrayList<>());
+                .map(d -> publicOffer(d, now, checkout)).into(new ArrayList<>());
+    }
+
+    private static PublicOffer publicOffer(Document d, Instant now, boolean checkout) {
+        return PublicOffer.of(FreebieOffer.read(d), FreebieFacts.read(d), Optional.ofNullable(d.getDate("decidedAt")).map(Date::toInstant), checkout, now)
+                .withPage(Optional.ofNullable(d.getString("publicId")), Optional.ofNullable(d.getDate("goneAt")).map(Date::toInstant));
+    }
+
+    /**
+     * An owner-approved offer by its public page ID, live or ended, until retention removes it. Never a pending,
+     * rejected, expired or owner-stopped one, nor one approved without the owner (no {@code decidedBy}).
+     */
+    Optional<PublicOffer> publicPage(String publicId, Instant now, boolean checkout) {
+        if (!PublicIds.FORMAT.matcher(publicId).matches()) return Optional.empty();
+        List<String> fields = new ArrayList<>(FreebieOffer.FIELDS);
+        fields.addAll(PUBLIC_FACTS);
+        return Optional.ofNullable(offers.find(and(eq("publicId", publicId), in("state", "APPROVED", "COMPLETED"), ne("stoppedByOwner", true),
+                        exists("decidedBy"), ne("decidedBy", null))).projection(Projections.include(fields)).first())
+                .map(d -> publicOffer(d, now, checkout));
+    }
+
+    /**
+     * Gives up to {@code limit} approved offers without one a public page ID (contract v6). An ID is set only where none
+     * is, so it never changes; a clash with another offer's ID moves on to the next candidate. Returns how many were given.
+     */
+    int assignPublicIds(int limit) {
+        int given = 0;
+        for (Document d : offers.find(and(in("state", "APPROVED", "COMPLETED"), exists("publicId", false)))
+                .projection(Projections.include("_id")).limit(limit).into(new ArrayList<>())) {
+            String id = d.getString("_id");
+            for (int attempt = 0; attempt < 20; attempt++) {
+                try {
+                    if (offers.updateOne(and(eq("_id", id), exists("publicId", false)), set("publicId", PublicIds.candidate(id, attempt))).getModifiedCount() == 1)
+                        given++;
+                    break;
+                } catch (com.mongodb.MongoWriteException clash) {
+                    if (clash.getError().getCategory() != ErrorCategory.DUPLICATE_KEY) throw clash;
+                }
+            }
+        }
+        return given;
     }
 
     /** Giveaways the owner approved (or sent automatically) found since {@code since}, newest first. Projected to what ads count. */

@@ -51,7 +51,8 @@
   "mature" : {
     "violence" : false,
     "sexual" : false,
-    "horror" : false
+    "horror" : false,
+    "level" : "none"
   },
   "languages" : {
     "shown" : [ "English", "French", "Italian", "German", "Spanish (Spain)", "Korean", "Portuguese (Brazil)", "Russian", "Simplified Chinese", "Polish" ],

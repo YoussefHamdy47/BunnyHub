@@ -649,7 +649,21 @@ public final class FreebieSystem {
     }
 
     /** {@link #liveNow} with the facts each game's card shows, for the Bot API's public list. */
-    public List<PublicOffer> livePublic(int limit) { return repository.livePublic(clock.instant(), limit, features.checkout()); }
+    public List<PublicOffer> livePublic(int limit) {
+        // Page IDs first, so every approved game read here has one (and older approved ones get theirs bit by bit).
+        try {
+            repository.assignPublicIds(PUBLIC_ID_BATCH);
+        } catch (RuntimeException failure) {
+            BunnyLog.warning("[Freebies] Public page IDs could not be given; trying again next read | "
+                    + FailureDiagnostics.describe(failure));
+        }
+        return repository.livePublic(clock.instant(), limit, features.checkout());
+    }
+
+    static final int PUBLIC_ID_BATCH = 200;
+
+    /** A free game's public page (contract v6), live or ended; empty when it is unknown or not shown. */
+    public Optional<PublicOffer> publicPage(String publicId) { return repository.publicPage(publicId, clock.instant(), features.checkout()); }
 
     /**
      * A free-game alert for these offers exactly as a channel gets it (Components V2, no pings), with {@code ad} under

@@ -47,6 +47,14 @@
         "only" : [ "US", "CA" ]
       }
     } ],
-    "art" : [ "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg" ]
+    "art" : [ "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg" ],
+    "publicId" : "k7xq2mfa4b",
+    "access" : {
+      "kind" : "free",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : null,
+    "claimSponsored" : false
   } ]
 }

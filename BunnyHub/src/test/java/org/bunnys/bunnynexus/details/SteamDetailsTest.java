@@ -6,6 +6,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.LongStream;
 
@@ -54,10 +55,14 @@ class SteamDetailsTest {
     @Test void matureLanguagesAndControllerCodesMap() {
         var all = DetailsFixtures.all();
         var witcher = all.get(292030L);
-        assertEquals(new GameDetails.Mature(false, true, false), witcher.mature(), "descriptors 1 and 5");
+        assertEquals(new GameDetails.Mature(false, true, false, List.of(1, 5)), witcher.mature(), "descriptors 1 and 5");
+        assertEquals(Optional.of("mature"), witcher.mature().level());
         assertEquals("partial", witcher.controller(), "category 18");
         var cyberpunk = all.get(1091500L);
-        assertEquals(new GameDetails.Mature(true, true, false), cyberpunk.mature(), "descriptors 1, 2 and 5");
+        assertEquals(new GameDetails.Mature(true, true, false, List.of(1, 2, 5)), cyberpunk.mature(), "descriptors 1, 2 and 5");
+        assertEquals(Optional.of("adult"), new GameDetails.Mature(false, true, false, List.of(3, 4)).level(), "3: adult only sexual content");
+        assertEquals(Optional.of("none"), new GameDetails.Mature(false, false, false, List.of()).level());
+        assertEquals(Optional.empty(), new GameDetails.Mature(false, false, false).level(), "not known");
         var dota = all.get(570L);
         assertNull(dota.controller());
         assertTrue(dota.genres().contains("Free to Play"));

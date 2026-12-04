@@ -7,6 +7,8 @@ import org.bunnys.bunnynexus.details.GameDetails;
 import org.bunnys.bunnynexus.details.MediaHosts;
 import org.bunnys.bunnynexus.freebies.FreebieSection;
 import org.bunnys.bunnynexus.freebies.FreebieStore;
+import org.bunnys.bunnynexus.freebies.PublicIds;
+import org.bunnys.bunnynexus.ratings.SteamRatings;
 
 import java.net.URI;
 import java.time.Instant;
@@ -27,7 +29,14 @@ final class PublicReads {
     record FreeGameDto(String id, String title, FreeStoreDto store, String section, String platforms, String worth, String endsAt,
                        boolean endEstimated, String image, String claimUrl, boolean horror, String detailsId, List<String> genres,
                        Long popularity, String postTitle, String description, RegionsDto regions, String checkoutUrl, String postedAt, boolean bonus,
-                       boolean keyGiveaway, String poweredBy, RatingDto rating, List<MobileDto> mobile, List<String> art) {}
+                       boolean keyGiveaway, String poweredBy, RatingDto rating, List<MobileDto> mobile, List<String> art,
+                       String publicId, AccessDto access, MatureLevelDto mature, boolean claimSponsored) {}
+    // contract v6
+    record ServiceDto(String id, String name) {}
+    record AccessDto(String kind, ServiceDto service, String until) {}
+    record MatureLevelDto(String level) {}
+    // GET /public/free/{publicId} (contract v6)
+    record FreePageDto(FreeGameDto game, String status, String endedAt, String kind, String slug, GameDto details, List<FreeGameDto> others) {}
     /** ISO country codes: {@code blocked} can't claim, {@code only} are the only ones that can. Both empty: nothing known. */
     record RegionsDto(List<String> blocked, List<String> only) {}
     record RatingDto(int percent, long reviews, String label) {}
@@ -45,7 +54,7 @@ final class PublicReads {
     record ScreenshotDto(String thumb, String full) {}
     record TrailerDto(String poster, String mp4, String webm, String hls) {}
     record ReviewsDto(int percent, long count, String summary) {}
-    record MatureDto(boolean violence, boolean sexual, boolean horror) {}
+    record MatureDto(boolean violence, boolean sexual, boolean horror, String level) {}
     record LanguagesDto(List<String> shown, int more) {}
     record LinksDto(String store) {}
     record GameDto(String id, String title, String source, String updatedAt, String shortDescription, List<String> about, List<String> genres,
@@ -71,6 +80,8 @@ final class PublicReads {
 
     void register(Router router) {
         router.get(PREFIX + "/public/free", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::free);
+        router.param("publicId", id -> PublicIds.FORMAT.matcher(id).matches());
+        router.get(PREFIX + "/public/free/{publicId}", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::freePage);
         router.get(PREFIX + "/public/deals", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, this::deals);
         router.get(PREFIX + "/public/stats", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(stats())));
         router.get(PREFIX + "/public/commands", Router.Kind.PUBLIC, RateLimiter.Limit.PUBLIC_READ, r -> only(r, Set.of(), () -> ok(commands())));
@@ -112,21 +123,65 @@ final class PublicReads {
 
     FreeDto free(Optional<FreebieStore> store) {
         var games = data.free().stream().filter(f -> store.isEmpty() || f.store() == store.get())
-                .map(f -> new FreeGameDto(f.id(), f.title(), new FreeStoreDto(f.store().id(), f.store().label(),
-                        f.store().iconUrl().flatMap(PublicReads::link).orElse(null)), section(f.store().section()), f.platforms(),
-                        f.worth().orElse(null), time(f.endsAt()), f.endEstimated(), f.image().flatMap(PublicReads::link).orElse(null),
-                        link(f.claim()).orElse(null), f.horror(), f.detailsId().orElse(null), f.genres(),
-                        f.extra().popularity().orElse(null), f.extra().postTitle().isEmpty() ? f.title() : f.extra().postTitle(),
-                        f.extra().description(), new RegionsDto(f.extra().blocked(), f.extra().only()),
-                        f.extra().checkout().flatMap(PublicReads::link).orElse(null), time(f.extra().postedAt()), f.extra().bonus(),
-                        f.extra().keyGiveaway(), f.extra().poweredBy(),
-                        f.extra().rating().map(x -> new RatingDto(x.percent(), x.reviews(), x.label())).orElse(null),
-                        f.extra().mobile().stream().map(m -> new MobileDto(m.store().id(), m.label(), m.store().iconUrl().flatMap(PublicReads::link).orElse(null),
-                                m.page().toString(), m.endsAt().toString(), new RegionsDto(m.blocked(), m.only()))).toList(),
-                        media(f.extra().art())))
-                .filter(g -> g.claimUrl() != null).toList();
+                .map(f -> game(f, false)).filter(g -> g.claimUrl() != null).toList();
         Optional<Instant> updated = data.freeUpdatedAt();
         return new FreeDto(time(updated), updated.isEmpty(), games);
+    }
+
+    /** One free game. An ended one has no claim or checkout link. */
+    static FreeGameDto game(PublicData.PublicFreebie f, boolean ended) {
+        var page = f.page();
+        var access = page.access();
+        return new FreeGameDto(f.id(), f.title(), new FreeStoreDto(f.store().id(), f.store().label(),
+                f.store().iconUrl().flatMap(PublicReads::link).orElse(null)), section(f.store().section()), f.platforms(),
+                f.worth().orElse(null), time(f.endsAt()), f.endEstimated(), f.image().flatMap(PublicReads::link).orElse(null),
+                ended ? null : link(f.claim()).orElse(null), f.horror(), f.detailsId().orElse(null), f.genres(),
+                f.extra().popularity().orElse(null), f.extra().postTitle().isEmpty() ? f.title() : f.extra().postTitle(),
+                f.extra().description(), new RegionsDto(f.extra().blocked(), f.extra().only()),
+                ended ? null : f.extra().checkout().flatMap(PublicReads::link).orElse(null), time(f.extra().postedAt()), f.extra().bonus(),
+                f.extra().keyGiveaway(), f.extra().poweredBy(),
+                f.extra().rating().map(x -> new RatingDto(x.percent(), x.reviews(), x.label())).orElse(null),
+                f.extra().mobile().stream().map(m -> new MobileDto(m.store().id(), m.label(), m.store().iconUrl().flatMap(PublicReads::link).orElse(null),
+                        m.page().toString(), m.endsAt().toString(), new RegionsDto(m.blocked(), m.only()))).toList(),
+                media(f.extra().art()), page.publicId().orElse(null),
+                new AccessDto(access.kind(), access.service().map(s -> new ServiceDto(s.id(), s.name())).orElse(null), time(access.until())),
+                page.mature().map(MatureLevelDto::new).orElse(null), !ended && page.claimSponsored());
+    }
+
+    ApiResponse freePage(ApiRequest r) {
+        return only(r, Set.of(), () -> {
+            String id = r.param("publicId").orElse("");
+            Optional<PublicData.FreePage> page;
+            try {
+                page = data.freePage(id);
+            } catch (RuntimeException unread) {
+                return ApiErrors.unavailable();
+            }
+            return page.<ApiResponse>map(p -> ok(freePage(p))).orElseGet(ApiErrors::notFound);
+        });
+    }
+
+    /**
+     * Contract v6. {@code others}: the same game free now in other stores, each with its own page. Details as on
+     * {@code /public/games}, so an adult-only game's descriptions are left out there too.
+     */
+    FreePageDto freePage(PublicData.FreePage p) {
+        var g = p.game();
+        String name = SteamRatings.normalize(g.title());
+        var others = name.isEmpty() ? List.<FreeGameDto>of() : data.free().stream()
+                .filter(o -> !o.id().equals(g.id()) && o.store() != g.store() && o.page().publicId().isPresent()
+                        && SteamRatings.normalize(o.title()).equals(name))
+                .map(o -> game(o, false)).filter(o -> o.claimUrl() != null).toList();
+        GameDto details = g.detailsId().flatMap(data::details).map(PublicReads::game).orElse(null);
+        return new FreePageDto(game(g, p.ended()), p.ended() ? "ended" : "live", time(p.endedAt()), p.kind(), slug(g.title()), details, others);
+    }
+
+    /** The name part of a page address: lowercase letters and digits joined by hyphens, at most 60; "game" when none is left. */
+    static String slug(String title) {
+        String plain = java.text.Normalizer.normalize(title == null ? "" : title, java.text.Normalizer.Form.NFKD).replaceAll("\\p{M}+", "")
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        if (plain.length() > 60) plain = plain.substring(0, 60).replaceAll("-[^-]*$", "").replaceAll("-+$", "");
+        return plain.isEmpty() ? "game" : plain;
     }
 
     DealsDto deals(Optional<DealStore> store, int limit) {
@@ -150,15 +205,18 @@ final class PublicReads {
 
     /** Section 6.6. Every URL is checked again here: https, and media on the allowlist. */
     static GameDto game(GameDetails d) {
+        String level = d.mature().level().orElse(null);
+        boolean adult = "adult".equals(level);
         var shots = d.screenshots().stream().filter(s -> MediaHosts.allowed(s.thumb()).isPresent() && MediaHosts.allowed(s.full()).isPresent())
                 .map(s -> new ScreenshotDto(s.thumb(), s.full())).toList();
         TrailerDto trailer = d.trailer() == null ? null : new TrailerDto(media(d.trailer().poster()), media(d.trailer().mp4()),
                 media(d.trailer().webm()), media(d.trailer().hls()));
         if (trailer != null && trailer.poster() == null && trailer.mp4() == null && trailer.webm() == null && trailer.hls() == null) trailer = null;
         ReviewsDto reviews = d.reviews() == null ? null : new ReviewsDto(d.reviews().percent(), d.reviews().count(), d.reviews().summary());
-        return new GameDto(d.id(), d.title(), d.source(), d.updatedAt().toString(), d.shortDescription(), d.about(), d.genres(), d.tags(),
+        // Adult-only games: never the store's sexual-content descriptions (contract v6).
+        return new GameDto(d.id(), d.title(), d.source(), d.updatedAt().toString(), adult ? "" : d.shortDescription(), adult ? List.of() : d.about(), d.genres(), d.tags(),
                 d.developers(), d.publishers(), d.releaseDate(), d.releaseText(), d.platforms(), shots, trailer, reviews,
-                new MatureDto(d.mature().violence(), d.mature().sexual(), d.mature().horror()),
+                new MatureDto(d.mature().violence(), d.mature().sexual(), d.mature().horror(), level),
                 new LanguagesDto(d.languages().shown(), d.languages().more()), d.controller(),
                 new LinksDto(d.links().store() == null ? null : link(d.links().store()).orElse(null)));
     }
@@ -213,7 +271,7 @@ final class PublicReads {
 
     private static ApiResponse ok(Object dto) { return ApiResponse.json(200, Json.bytes(dto)).caching(ApiResponse.Caching.PUBLIC); }
 
-    private static String time(Optional<Instant> at) { return at.map(Instant::toString).orElse(null); }
+    static String time(Optional<Instant> at) { return at.map(Instant::toString).orElse(null); }
 
     /** Section 6.2: every URL in a DTO is absolute https, or it is left out. */
     private static Optional<String> link(URI uri) { return PublicMapping.https(uri).map(URI::toString); }

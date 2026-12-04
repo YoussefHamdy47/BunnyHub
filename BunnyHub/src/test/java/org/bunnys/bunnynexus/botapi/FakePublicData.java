@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 /** Fixed public data for endpoint and contract tests (section 16). */
-final class FakePublicData implements PublicData {
+class FakePublicData implements PublicData {
     static final Instant NOW = Instant.parse("2026-11-30T12:00:00Z");
 
     List<PublicFreebie> free = new ArrayList<>();
@@ -46,11 +46,27 @@ final class FakePublicData implements PublicData {
                         List.of(new org.bunnys.bunnynexus.freebies.PublicOffer.Mobile(FreebieStore.ANDROID, "Android", URI.create("https://store.epicgames.com/en-US/p/celeste-android"),
                                 Instant.parse("2026-12-05T16:00:00Z"), List.of(), List.of("US", "CA"))),
                         List.of("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg",
-                                "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg"))));
+                                "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg")),
+                new Page(Optional.of(CELESTE), Access.FREE, Optional.empty(), false)));
+        // The same game free on Steam too: Celeste's page lists it under "others".
+        data.free.add(game("steam:504230", "Celeste", FreebieStore.STEAM, null, "https://store.steampowered.com/app/504230",
+                Instant.parse("2026-12-04T17:00:00Z"), false).with(new Page(Optional.of("cstm4eam2b"), Access.FREE, Optional.empty(), false)));
         data.free.add(game("gamerpower:1", "Dark Halls", FreebieStore.STEAM, null, "https://store.steampowered.com/app/1",
-                null, true));
+                null, true).with(new Page(Optional.of("dkha2lsxyz"), Access.FREE, Optional.of("mature"), false)));
         data.free.add(game("gamerpower:2", "Pocket Racer", FreebieStore.ANDROID, "https://img.example.com/racer.png",
-                "https://play.google.com/store/apps/details?id=racer", Instant.parse("2026-12-02T00:00:00Z"), false));
+                "https://play.google.com/store/apps/details?id=racer", Instant.parse("2026-12-02T00:00:00Z"), false)
+                .with(new Page(Optional.empty(), Access.FREE, Optional.empty(), false)));
+        // Console: nothing in its text says what it needs, so no "Free" label.
+        data.free.add(game("gamerpower:3", "Neon Drift", FreebieStore.PLAYSTATION, null, "https://store.playstation.com/en-us/product/neon",
+                Instant.parse("2026-12-06T00:00:00Z"), false).with(new Page(Optional.of("n3ondr6ftq"), Access.UNKNOWN, Optional.empty(), false)));
+        data.free.add(game("gamerpower:4", "Sky Arena", FreebieStore.PLAYSTATION, null, "https://store.playstation.com/en-us/product/sky",
+                Instant.parse("2026-12-06T00:00:00Z"), false).with(new Page(Optional.of("skyar3nazq"),
+                new Access("subscription", Optional.of(new Service("psplus", "PS Plus")), Optional.empty()), Optional.of("adult"), false)));
+        // Ended, so only its page shows it: the source stopped listing it on 2 December.
+        var oldQuest = game("gamerpower:9", "Old Quest", FreebieStore.GOG, "https://images.gog-statics.com/oldquest.jpg",
+                "https://www.gog.com/game/old_quest", Instant.parse("2026-12-03T00:00:00Z"), false)
+                .with(new Page(Optional.of(OLD_QUEST), Access.FREE, Optional.empty(), false));
+        data.pages.put(OLD_QUEST, new FreePage(oldQuest, true, Optional.of(Instant.parse("2026-12-02T09:30:00Z")), "key"));
         data.deals.add(new PublicDeal("steam:1145360", "Hades", DealStore.STEAM, 624, 2499, 75, "97% positive", Optional.empty(),
                 URI.create("https://store.steampowered.com/app/1145360/"), Optional.of("steam:1145360"), List.of("Indie", "Action"),
                 Optional.of("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/capsule_616x353.jpg"), Optional.of(288223L)));
@@ -60,6 +76,14 @@ final class FakePublicData implements PublicData {
         data.deals.add(new PublicDeal("gog:1207658924", "The Witcher 3", DealStore.GOG, 999, 3999, 75, "rated 4.8/5",
                 Optional.of(Instant.parse("2026-12-07T00:00:00Z")), URI.create("https://www.gog.com/game/the_witcher_3")));
         return data;
+    }
+
+    static final String CELESTE = "k7xq2mfa4b", OLD_QUEST = "o2dqu3stab";
+    /** Pages by public ID; every game in {@link #free} with one has a live page. */
+    final Map<String, FreePage> pages = new HashMap<>();
+    @Override public Optional<FreePage> freePage(String publicId) {
+        return Optional.ofNullable(pages.get(publicId)).or(() -> free.stream().filter(f -> f.page().publicId().filter(publicId::equals).isPresent())
+                .findFirst().map(f -> new FreePage(f, false, Optional.empty(), PublicMapping.kind(f))));
     }
 
     /** PS Plus for December and one Game Pass addition. */

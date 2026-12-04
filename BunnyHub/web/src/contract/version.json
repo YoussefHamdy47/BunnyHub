@@ -1,7 +1,7 @@
 {
-  "version" : 5,
-  "frozen" : "2026-12-03",
-  "rule" : "Every fixture below is part of contract v5. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
+  "version" : 6,
+  "frozen" : "2026-12-04",
+  "rule" : "Every fixture below is part of contract v6. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
   "changes" : [ {
     "version" : 1,
     "date" : "2026-12-01",
@@ -22,6 +22,10 @@
     "version" : 5,
     "date" : "2026-12-03",
     "note" : "Your own DM alerts. GET /me/alerts: subscribed is replaced by state (off, pending or on), and v, full, perDay, sentToday and pendingUntil are added. PUT /me/alerts needs v and at least one section (an empty list is a 400 and never unsubscribes); a stale v is a 409 with the alerts now. New DELETE /me/alerts: off, repeatable, works while writes are off, with its own allowance; stillSending counts messages that had already left. A refusal of PUT and of the test has reason: full, disabled, pending, dm_closed, no_shared_server or dm_unknown. GET /me/data: dmAlerts as GET /me/alerts (null while alerts start) and logins. DELETE /me/data: stillSending."
+  }, {
+    "version" : 6,
+    "date" : "2026-12-04",
+    "note" : "Free-game pages. Free games: publicId (ten characters of a-z and 2-7, given once and never changed; null until given), access (kind free, subscription, trial or unknown, an open set where any other kind reads as unknown; service and until), mature (null, or level mature or adult) and claimSponsored (the claim link is an affiliate link). New GET /public/free/{publicId}: game, status live or ended, endedAt (null when not known exactly), kind (game, key or bonus), slug, details and others (the same game free now in other stores). An ended game has no claimUrl or checkoutUrl. Unknown, unapproved, pending, stopped or removed games and malformed IDs are a plain 404. GET /public/games: mature.level; an adult game's shortDescription and about are empty."
   } ],
   "fixtures" : {
     "auth-exchange.json" : "1d6b8eb3d1525956f28c74180054e511ebdf6b0ac34279e5ea3d4fe012eb4a69",
@@ -56,9 +60,11 @@
     "public-commands.json" : "7ac29264dccf2e1e6bae4a3c2b7eaa32ddc8d924296479ea99006d45acea08a3",
     "public-console.json" : "28bd05f4f368dd7bf49f297e84254f37e7ea4697803eeb77fd998ae8527456b4",
     "public-deals.json" : "de793724b0c15546063b9f0abb17af091d94b9bd840ff5e7233eec75cb1ab1dd",
-    "public-free-epic.json" : "9044e7c426431e8c8ee730f0cef748112283be85430fcecc7a9a11b2e04bde7b",
-    "public-free.json" : "33439c518a976f191b52e2dec7bb8bc9d0323702050301e6890c2ab3594e79a1",
-    "public-game.json" : "8bcfc0e780bb8bf383711a7396bcaa99c9967c8f1d9346de6e910af42498df6b",
+    "public-free-epic.json" : "79477c3a434fb2f0d07d6c86d775ad8c3994b1fd6985e5cd4183c8976b99aaaf",
+    "public-free-page-ended.json" : "8a15a67e0e3550086969ea0e021955dee5c7d6999efacdb7eeb48de889353524",
+    "public-free-page.json" : "dc9e5fd5c84a4c0fab05f62ce490683d7073905f442bfceb9fd8de6611d39bba",
+    "public-free.json" : "f0b2ee1dbd5c2e9336dee4dcfb936dba68975160e88d6224a01e802d53c81a9c",
+    "public-game.json" : "67d5b466cec82d108ed74172826c31a42a9051d311d3bf68b42f999c0b81f9a2",
     "public-stats.json" : "bd2c545d744d4844b6c6ab0af7476a000a5e04ffa1e3352f12bec71f8db8d0d3",
     "session.json" : "47e4d5f4c558c8a6179983adb584a3d7f713802362b92feffb723d7ed1349969",
     "signing-vector.json" : "0da6108bee38b902e29f056c8434b447e90a04281a55a38486e52930b819a02a",

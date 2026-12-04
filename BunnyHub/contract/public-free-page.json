@@ -1,0 +1,105 @@
+{
+  "game" : {
+    "id" : "epic:celeste",
+    "title" : "Celeste",
+    "store" : {
+      "id" : "epic",
+      "name" : "Epic Games Store",
+      "emoji" : "https://cdn.discordapp.com/emojis/824679104220626954.png"
+    },
+    "section" : "major-pc",
+    "platforms" : "PC",
+    "worth" : "$19.99",
+    "endsAt" : "2026-12-05T16:00:00Z",
+    "endEstimated" : false,
+    "image" : "https://cdn1.epicgames.com/celeste.jpg",
+    "claimUrl" : "https://store.epicgames.com/p/celeste",
+    "horror" : false,
+    "detailsId" : "epic:celeste",
+    "genres" : [ ],
+    "popularity" : 120345,
+    "postTitle" : "Celeste (Epic Games)",
+    "description" : "Help Madeline survive her inner demons on her journey to the top of Celeste Mountain.",
+    "regions" : {
+      "blocked" : [ "CN", "RU" ],
+      "only" : [ ]
+    },
+    "checkoutUrl" : "https://store.epicgames.com/purchase?offers=1-ns-offer",
+    "postedAt" : "2026-11-28T16:05:00Z",
+    "bonus" : false,
+    "keyGiveaway" : false,
+    "poweredBy" : "Epic Games",
+    "rating" : {
+      "percent" : 97,
+      "reviews" : 120345,
+      "label" : "Overwhelmingly Positive"
+    },
+    "mobile" : [ {
+      "store" : "android",
+      "label" : "Android",
+      "emoji" : "https://cdn.discordapp.com/emojis/1572185540030242857.png",
+      "url" : "https://store.epicgames.com/en-US/p/celeste-android",
+      "endsAt" : "2026-12-05T16:00:00Z",
+      "regions" : {
+        "blocked" : [ ],
+        "only" : [ "US", "CA" ]
+      }
+    } ],
+    "art" : [ "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/capsule_616x353.jpg", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/library_hero_2x.jpg" ],
+    "publicId" : "k7xq2mfa4b",
+    "access" : {
+      "kind" : "free",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : null,
+    "claimSponsored" : false
+  },
+  "status" : "live",
+  "endedAt" : null,
+  "kind" : "game",
+  "slug" : "celeste",
+  "details" : null,
+  "others" : [ {
+    "id" : "steam:504230",
+    "title" : "Celeste",
+    "store" : {
+      "id" : "steam",
+      "name" : "Steam",
+      "emoji" : "https://cdn.discordapp.com/emojis/705062577817780315.png"
+    },
+    "section" : "major-pc",
+    "platforms" : "PC",
+    "worth" : "$19.99",
+    "endsAt" : "2026-12-04T17:00:00Z",
+    "endEstimated" : false,
+    "image" : null,
+    "claimUrl" : "https://store.steampowered.com/app/504230",
+    "horror" : false,
+    "detailsId" : null,
+    "genres" : [ ],
+    "popularity" : null,
+    "postTitle" : "Celeste",
+    "description" : "",
+    "regions" : {
+      "blocked" : [ ],
+      "only" : [ ]
+    },
+    "checkoutUrl" : null,
+    "postedAt" : null,
+    "bonus" : false,
+    "keyGiveaway" : false,
+    "poweredBy" : "",
+    "rating" : null,
+    "mobile" : [ ],
+    "art" : [ ],
+    "publicId" : "cstm4eam2b",
+    "access" : {
+      "kind" : "free",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : null,
+    "claimSponsored" : false
+  } ]
+}

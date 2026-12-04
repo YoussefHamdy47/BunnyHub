@@ -1,5 +1,5 @@
 import "server-only";
-import { botApi } from "./bot-api/client";
+import { botApi, type Result } from "./bot-api/client";
 import { PageCounts } from "./bot-api/page-counts";
 import { ReadCache, type Cached } from "./bot-api/read-cache";
 import * as S from "./bot-api/schemas";
@@ -27,6 +27,22 @@ function startFlushing() {
 
 export async function freeGames(): Promise<Cached<S.FreeList> | null> {
   return shared.cache.get("free", () => botApi().call({ path: "/public/free", schema: S.FreeList }), (d) => d.loading);
+}
+
+/** A game page's answer: the page, or the bot's plain "not found" (kept like a page, so unknown IDs cost one call a minute). */
+export type PageRead = { found: true; page: S.FreePage } | { found: false };
+
+/**
+ * One free game's page (contract v6), cached like the list. Null only when the bot can't be reached and has never
+ * answered for this ID; a game that isn't shown is `{ found: false }`, never null.
+ */
+export async function freePage(publicId: string): Promise<Cached<PageRead> | null> {
+  return shared.cache.get<PageRead>(`game:${publicId}`, async (): Promise<Result<PageRead>> => {
+    const r = await botApi().call({ path: `/public/free/${encodeURIComponent(publicId)}`, schema: S.FreePage });
+    if (r.ok) return { ok: true as const, status: r.status, data: { found: true as const, page: r.data } };
+    if (r.failure.kind === "api" && r.failure.status === 404) return { ok: true as const, status: 404, data: { found: false as const } };
+    return r;
+  });
 }
 
 export async function deals(): Promise<Cached<S.DealList> | null> {

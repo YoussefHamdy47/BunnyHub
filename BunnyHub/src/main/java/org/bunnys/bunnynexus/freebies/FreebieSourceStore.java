@@ -130,7 +130,7 @@ final class FreebieSourceStore {
                 if ("ignore".equals(decision) || pending != null && pending.containsKey(token)) return false;
                 if ("PURGED".equals(existing.getString("state"))) return false;
                 List<org.bson.conversions.Bson> seen = new ArrayList<>(List.of(
-                        set("lastSeenAt", Date.from(now)), set("missingPolls", 0), set("gone", false),
+                        set("lastSeenAt", Date.from(now)), set("missingPolls", 0), set("gone", false), unset("goneAt"),
                         set("evidence." + c.provider().id, new Document("missing", 0).append("seenAt", Date.from(now)).append("identity", c.identity()))));
                 // Offers stored before a source reported a price get it the next time they are seen, while still in
                 // review: approved cards keep exactly what the owner approved.
@@ -241,7 +241,7 @@ final class FreebieSourceStore {
         Document evidence = new Document(saved.get("evidence", Document.class).get(child.getString("source"), Document.class));
         evidence.put("seenAt", Date.from(now));
         offers.updateOne(and(eq("_id", id), ne("state", "PURGED")), combine(set("lastSeenAt", Date.from(now)),
-                set("gone", false), set("evidence." + child.getString("source"), evidence)));
+                set("gone", false), unset("goneAt"), set("evidence." + child.getString("source"), evidence)));
         return result.getUpsertedId() != null;
     }
     Optional<Document> conflict() {
@@ -320,7 +320,7 @@ final class FreebieSourceStore {
             boolean absent = evidence.values().stream().allMatch(v -> ((Document) v).getInteger("missing", 0) >= 2);
             if (!absent) continue;
             Document changed = offers.findOneAndUpdate(and(eq("_id", d.getString("_id")), eq("evidence", evidence), ne("gone", true)),
-                    set("gone", true), new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
+                    combine(set("gone", true), set("goneAt", Date.from(Instant.now()))), new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
             if (changed != null) ended.add(FreebieOffer.read(changed));
         }
         return ended;

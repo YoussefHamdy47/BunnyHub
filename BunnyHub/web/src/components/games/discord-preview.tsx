@@ -4,6 +4,7 @@ import { postTime, relative, starQuarters, starCount } from "@/lib/discord-text"
 import { isEmojiUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import type { FreeGame } from "@/server/bot-api/schemas";
+import { blurReason } from "@/lib/free-game";
 import { GameArt, type Art } from "./game-art";
 
 /**
@@ -28,7 +29,7 @@ export function DiscordPreview({ game: g, art, now, reference, inviteUrl, suppor
   return (
     <Message label={dm ? `How ${g.title} looks in a DM` : `How ${g.title} is posted in Discord`} at={posted} above={!dm && mention && <Mention name={mention.name} />}>
       <Card>
-            <GameArt title={g.postTitle} art={art} horror={g.horror} sizes="(min-width: 1024px) 566px, 90vw" whole={whole} className="aspect-[16/9] rounded-lg" />
+            <GameArt title={g.postTitle} art={art} horror={g.horror} blur={blurReason(g)} sizes="(min-width: 1024px) 566px, 90vw" whole={whole} className="aspect-[16/9] rounded-lg" />
             <div className="min-w-0">
               <p className="text-xl leading-[1.375] font-bold">
                 <Link href={g.claimUrl}>{g.postTitle}</Link>

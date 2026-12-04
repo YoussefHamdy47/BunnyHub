@@ -68,6 +68,27 @@ final class LivePublicData implements PublicData {
 
     @Override public Optional<Instant> freeUpdatedAt() { return Optional.ofNullable(free.at()); }
 
+    /** Game pages, "not found" included, kept as long as the list: one read per page a minute however often it is asked for. */
+    static final int PAGES_KEPT = 500;
+    private record Page(Optional<FreePage> page, Instant at) {}
+    private final java.util.Map<String, Page> pages = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Page> eldest) { return size() > PAGES_KEPT; }
+    };
+
+    @Override public Optional<FreePage> freePage(String publicId) {
+        Instant now = clock.instant();
+        synchronized (pages) {
+            Page kept = pages.get(publicId);
+            if (kept != null && kept.at().plus(FREE_KEPT).isAfter(now)) return kept.page();
+        }
+        var system = FreebieSystem.current();
+        if (system.isEmpty()) throw new IllegalStateException("Free games have not started yet.");
+        // A read failure is thrown, never kept as "not found".
+        Optional<FreePage> page = system.get().publicPage(publicId).flatMap(p -> PublicMapping.page(p, now, refs(), StoreLinks.shared()));
+        synchronized (pages) { pages.put(publicId, new Page(page, now)); }
+        return page;
+    }
+
     private Optional<DealSnapshot> snapshot() {
         Instant now = clock.instant();
         return DealSystem.current().map(DealSystem::snapshot).filter(s -> !s.stale(now));

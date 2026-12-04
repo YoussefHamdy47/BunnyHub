@@ -187,7 +187,8 @@ public final class SteamDetails implements AutoCloseable {
         Set<Integer> descriptors = new HashSet<>();
         for (Object o : item.getList("content_descriptorids", Object.class, List.of())) if (o instanceof Number n) descriptors.add(n.intValue());
         boolean horror = horrorFlag || allTags.contains("Horror") || allTags.contains("Psychological Horror") || allTags.contains("Survival Horror");
-        var mature = new GameDetails.Mature(descriptors.stream().anyMatch(VIOLENT::contains), descriptors.stream().anyMatch(SEXUAL::contains), horror);
+        var mature = new GameDetails.Mature(descriptors.stream().anyMatch(VIOLENT::contains), descriptors.stream().anyMatch(SEXUAL::contains), horror,
+                descriptors.stream().sorted().toList());
 
         List<String> languages = new ArrayList<>();
         for (Document l : item.getList("supported_languages", Document.class, List.of()))

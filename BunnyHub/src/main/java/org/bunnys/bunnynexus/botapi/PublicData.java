@@ -34,6 +34,17 @@ public interface PublicData {
 
     default Optional<Instant> consoleUpdatedAt() { return Optional.empty(); }
 
+    /**
+     * A free game's page (contract v6) by its public ID, live or ended; empty when unknown or not shown. Throws when
+     * the bot's storage can't be read, which is not the same as "not found".
+     */
+    default Optional<FreePage> freePage(String publicId) { return Optional.empty(); }
+
+    /** @param endedAt when it ended, when known exactly; @param kind {@code game}, {@code key} or {@code bonus} */
+    record FreePage(PublicFreebie game, boolean ended, Optional<Instant> endedAt, String kind) {
+        public FreePage { Objects.requireNonNull(game); Objects.requireNonNull(endedAt); Objects.requireNonNull(kind); }
+    }
+
     /** A game page (section 6.6), from storage only: never fetched on a request. */
     Optional<org.bunnys.bunnynexus.details.GameDetails> details(String detailsId);
 
@@ -45,22 +56,36 @@ public interface PublicData {
      */
     record PublicFreebie(String id, String title, FreebieStore store, String platforms, Optional<String> worth,
                          Optional<Instant> endsAt, boolean endEstimated, Optional<URI> image, URI claim, boolean horror,
-                         Optional<String> detailsId, List<String> genres, Extra extra) {
+                         Optional<String> detailsId, List<String> genres, Extra extra, Page page) {
         public PublicFreebie {
             Objects.requireNonNull(id); Objects.requireNonNull(title); Objects.requireNonNull(store); Objects.requireNonNull(claim);
             Objects.requireNonNull(worth); Objects.requireNonNull(endsAt); Objects.requireNonNull(image); Objects.requireNonNull(detailsId);
             platforms = platforms == null ? "" : platforms;
             genres = List.copyOf(genres);
             if (extra == null) extra = Extra.NONE;
+            if (page == null) page = Page.NONE;
+        }
+
+        public PublicFreebie(String id, String title, FreebieStore store, String platforms, Optional<String> worth, Optional<Instant> endsAt,
+                             boolean endEstimated, Optional<URI> image, URI claim, boolean horror, Optional<String> detailsId, List<String> genres, Extra extra) {
+            this(id, title, store, platforms, worth, endsAt, endEstimated, image, claim, horror, detailsId, genres, extra, Page.NONE);
         }
 
         public PublicFreebie(String id, String title, FreebieStore store, String platforms, Optional<String> worth, Optional<Instant> endsAt,
                              boolean endEstimated, Optional<URI> image, URI claim, boolean horror, Optional<String> detailsId, List<String> genres) {
-            this(id, title, store, platforms, worth, endsAt, endEstimated, image, claim, horror, detailsId, genres, Extra.NONE);
+            this(id, title, store, platforms, worth, endsAt, endEstimated, image, claim, horror, detailsId, genres, Extra.NONE, Page.NONE);
         }
 
         PublicFreebie with(Extra more) {
-            return new PublicFreebie(id, title, store, platforms, worth, endsAt, endEstimated, image, claim, horror, detailsId, genres, more);
+            return new PublicFreebie(id, title, store, platforms, worth, endsAt, endEstimated, image, claim, horror, detailsId, genres, more, page);
+        }
+
+        public PublicFreebie with(Page more) {
+            return new PublicFreebie(id, title, store, platforms, worth, endsAt, endEstimated, image, claim, horror, detailsId, genres, extra, more);
+        }
+
+        public PublicFreebie withClaim(URI link) {
+            return new PublicFreebie(id, title, store, platforms, worth, endsAt, endEstimated, image, link, horror, detailsId, genres, extra, page);
         }
 
         /** Without details. */
@@ -86,6 +111,30 @@ public interface PublicData {
                 Optional.empty(), List.of(), List.of());
         public Extra { blocked = List.copyOf(blocked); only = List.copyOf(only); mobile = List.copyOf(mobile); art = List.copyOf(art); }
     }
+
+    /**
+     * What contract v6 adds to a free game.
+     *
+     * @param publicId       its page ID; empty until the bot has given one
+     * @param mature         {@code mature} or {@code adult} from the store's content descriptors; empty when none or not known
+     * @param claimSponsored the claim link is an affiliate link ({@link StoreLinks})
+     */
+    record Page(Optional<String> publicId, Access access, Optional<String> mature, boolean claimSponsored) {
+        public static final Page NONE = new Page(Optional.empty(), Access.UNKNOWN, Optional.empty(), false);
+        public Page { Objects.requireNonNull(publicId); Objects.requireNonNull(access); Objects.requireNonNull(mature); }
+    }
+
+    /**
+     * How a free game is had (contract v6). {@code kind}: {@code free}, {@code subscription}, {@code trial} or {@code unknown};
+     * the website treats any other value as unknown. {@code service}: the subscription it needs.
+     */
+    record Access(String kind, Optional<Service> service, Optional<Instant> until) {
+        public static final Access FREE = new Access("free", Optional.empty(), Optional.empty());
+        public static final Access UNKNOWN = new Access("unknown", Optional.empty(), Optional.empty());
+        public Access { Objects.requireNonNull(kind); Objects.requireNonNull(service); Objects.requireNonNull(until); }
+    }
+
+    record Service(String id, String name) {}
 
     /** One deal. Money in US cents. {@code popularity}: player reviews, empty for critics' scores. */
     record PublicDeal(String id, String title, DealStore store, long priceCents, long normalCents, int percentOff, String rating,

@@ -38,9 +38,9 @@ export function withArt(games: FreeGame[]): Promise<GameWithArt[]> {
   return Promise.all(games.map(async (game) => ({ game, art: await sharpArt([game.image, ...game.art], CARD_WIDTH) })));
 }
 
-/** Most popular first (the bot's order): major launchers, no key giveaways or horror, and only art sharp at this size. */
+/** Most popular first (the bot's order): major launchers, free with nothing needed, no key giveaways, horror or mature games, and only art sharp at this size. */
 export async function heroes(games: FreeGame[], now: number): Promise<Featured[]> {
-  const fit = games.filter((g) => MAJOR.has(g.store.id) && !g.keyGiveaway && !g.horror && g.claimUrl);
+  const fit = games.filter((g) => MAJOR.has(g.store.id) && !g.keyGiveaway && !g.horror && !g.mature && g.access.kind === "free" && g.claimUrl);
   const art = await Promise.all(fit.slice(0, 12).map((g) => sharpArt([g.image, ...g.art.slice(1), ...g.art.slice(0, 1)], HERO_WIDTH)));
   return fit
     .slice(0, 12)

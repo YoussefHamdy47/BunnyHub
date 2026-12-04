@@ -48,8 +48,10 @@ public final class GameDetailsSystem {
     private static final Pattern STEAM_APP = Pattern.compile("^https://store\\.steampowered\\.com/app/([0-9]{1,10})(/|$|\\?)");
 
     /** What list items show: the details ID, up to three genres, the store's art and how many reviews the game has. */
-    public record Ref(String detailsId, List<String> genres, List<String> art, Optional<Long> reviews) {
-        public Ref(String detailsId, List<String> genres) { this(detailsId, genres, List.of(), Optional.empty()); }
+    /** @param mature the rating level ({@link GameDetails.Mature#level}); empty when not known */
+    public record Ref(String detailsId, List<String> genres, List<String> art, Optional<Long> reviews, Optional<String> mature) {
+        public Ref(String detailsId, List<String> genres) { this(detailsId, genres, List.of(), Optional.empty(), Optional.empty()); }
+        public Ref(String detailsId, List<String> genres, List<String> art, Optional<Long> reviews) { this(detailsId, genres, art, reviews, Optional.empty()); }
     }
 
     /** One live game. {@code key} is the free-game or deal ID; {@code own} the details from the store's own feed, if any. */
@@ -182,7 +184,7 @@ public final class GameDetailsSystem {
         target.forEach((key, id) -> {
             var entry = now.get(id);
             if (entry != null) entry.details().ifPresent(d -> next.put(key, new Ref(d.id(), d.listGenres(), d.art(),
-                    Optional.ofNullable(d.reviews()).map(GameDetails.Reviews::count))));
+                    Optional.ofNullable(d.reviews()).map(GameDetails.Reviews::count), d.mature().level())));
         });
         refs = Map.copyOf(next);
     }

@@ -1,0 +1,50 @@
+{
+  "game" : {
+    "id" : "gamerpower:9",
+    "title" : "Old Quest",
+    "store" : {
+      "id" : "gog",
+      "name" : "GOG",
+      "emoji" : "https://cdn.discordapp.com/emojis/1572185523924115587.png"
+    },
+    "section" : "major-pc",
+    "platforms" : "PC",
+    "worth" : "$19.99",
+    "endsAt" : "2026-12-03T00:00:00Z",
+    "endEstimated" : false,
+    "image" : "https://images.gog-statics.com/oldquest.jpg",
+    "claimUrl" : null,
+    "horror" : false,
+    "detailsId" : null,
+    "genres" : [ ],
+    "popularity" : null,
+    "postTitle" : "Old Quest",
+    "description" : "",
+    "regions" : {
+      "blocked" : [ ],
+      "only" : [ ]
+    },
+    "checkoutUrl" : null,
+    "postedAt" : null,
+    "bonus" : false,
+    "keyGiveaway" : false,
+    "poweredBy" : "",
+    "rating" : null,
+    "mobile" : [ ],
+    "art" : [ ],
+    "publicId" : "o2dqu3stab",
+    "access" : {
+      "kind" : "free",
+      "service" : null,
+      "until" : null
+    },
+    "mature" : null,
+    "claimSponsored" : false
+  },
+  "status" : "ended",
+  "endedAt" : "2026-12-02T09:30:00Z",
+  "kind" : "key",
+  "slug" : "old-quest",
+  "details" : null,
+  "others" : [ ]
+}

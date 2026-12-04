@@ -50,20 +50,22 @@ class PublicReadsTest {
         assertEquals(Set.of("updatedAt", "loading", "games"), keys(body));
         for (JsonNode game : body.get("games")) {
             assertEquals(Set.of("id", "title", "store", "section", "platforms", "worth", "endsAt", "endEstimated", "image", "claimUrl", "horror", "detailsId", "genres",
-                    "popularity", "postTitle", "description", "regions", "checkoutUrl", "postedAt", "bonus", "keyGiveaway", "poweredBy", "rating", "mobile", "art"), keys(game));
+                    "popularity", "postTitle", "description", "regions", "checkoutUrl", "postedAt", "bonus", "keyGiveaway", "poweredBy", "rating", "mobile", "art",
+                    "publicId", "access", "mature", "claimSponsored"), keys(game));
+            assertEquals(Set.of("kind", "service", "until"), keys(game.get("access")));
             assertEquals(Set.of("blocked", "only"), keys(game.get("regions")));
             assertEquals(Set.of("id", "name", "emoji"), keys(game.get("store")));
         }
-        assertEquals(3, body.get("games").size());
+        assertEquals(6, body.get("games").size());
         JsonNode epic = body.get("games").get(0);
         assertEquals("epic", epic.at("/store/id").asText());
         assertEquals("Epic Games Store", epic.at("/store/name").asText());
         assertTrue(epic.at("/store/emoji").asText().startsWith("https://cdn.discordapp.com/emojis/"), epic.at("/store/emoji").asText());
         assertEquals("major-pc", epic.get("section").asText());
         assertEquals("2026-12-05T16:00:00Z", epic.get("endsAt").asText());
-        assertTrue(body.get("games").get(1).get("horror").asBoolean());
-        assertTrue(body.get("games").get(1).get("image").isNull());
-        assertEquals("mobile", body.get("games").get(2).get("section").asText());
+        assertTrue(body.get("games").get(2).get("horror").asBoolean());
+        assertTrue(body.get("games").get(2).get("image").isNull());
+        assertEquals("mobile", body.get("games").get(3).get("section").asText());
         assertFalse(body.get("loading").asBoolean());
     }
 
@@ -87,7 +89,7 @@ class PublicReadsTest {
         assertEquals(Set.of("thumb", "full"), keys(g.get("screenshots").get(0)));
         assertEquals(Set.of("poster", "mp4", "webm", "hls"), keys(g.get("trailer")));
         assertEquals(Set.of("percent", "count", "summary"), keys(g.get("reviews")));
-        assertEquals(Set.of("violence", "sexual", "horror"), keys(g.get("mature")));
+        assertEquals(Set.of("violence", "sexual", "horror", "level"), keys(g.get("mature")));
         assertEquals(Set.of("shown", "more"), keys(g.get("languages")));
         assertEquals(Set.of("store"), keys(g.get("links")));
         assertFalse(r.bodyText().toLowerCase().contains("metacritic"));

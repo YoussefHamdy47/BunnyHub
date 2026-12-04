@@ -13,7 +13,7 @@ const { sizeOf } = await import("@/server/image-size");
 const NOW = Date.parse("2026-12-02T14:00:00Z");
 const art = (name: string) => `https://cdn1.epicgames.com/${name}.jpg`;
 const game = (id: string, more: Partial<FreeGame> = {}) =>
-  ({ id, title: id, image: art(id), art: [], store: { id: "epic", name: "Epic Games Store", emoji: null }, worth: null, endsAt: null, endEstimated: false, description: "", rating: null, claimUrl: "https://store.epicgames.com/p/x", keyGiveaway: false, horror: false, ...more }) as unknown as FreeGame;
+  ({ id, title: id, image: art(id), art: [], store: { id: "epic", name: "Epic Games Store", emoji: null }, worth: null, endsAt: null, endEstimated: false, description: "", rating: null, claimUrl: "https://store.epicgames.com/p/x", keyGiveaway: false, horror: false, mature: null, access: { kind: "free", service: null, until: null }, ...more }) as unknown as FreeGame;
 
 beforeEach(() => sizes.clear());
 
@@ -58,10 +58,10 @@ describe("art", () => {
 });
 
 describe("hero", () => {
-  it("features major launchers with sharp art, in the bot's order, without keys or horror", async () => {
-    for (const id of ["a", "key", "horror", "itch", "b"]) sizes.set(art(id), { width: 2560, height: 1440 });
+  it("features major launchers with sharp art, in the bot's order, without keys, horror, mature games or anything not plainly free", async () => {
+    for (const id of ["a", "key", "horror", "mature", "psplus", "itch", "b"]) sizes.set(art(id), { width: 2560, height: 1440 });
     sizes.set(art("blurry"), { width: 1200, height: 675 });
-    const list = [game("a"), game("key", { keyGiveaway: true }), game("horror", { horror: true }), game("blurry"), game("itch", { store: { id: "itch", name: "itch.io", emoji: null } as FreeGame["store"] }), game("unmeasured"), game("b")];
+    const list = [game("a"), game("key", { keyGiveaway: true }), game("horror", { horror: true }), game("mature", { mature: { level: "mature" } }), game("psplus", { access: { kind: "subscription", service: { id: "psplus", name: "PS Plus" }, until: null } }), game("blurry"), game("itch", { store: { id: "itch", name: "itch.io", emoji: null } as FreeGame["store"] }), game("unmeasured"), game("b")];
     expect((await heroes(list, NOW)).map((h) => h.id)).toEqual(["a", "b"]);
   });
 });
