@@ -50,6 +50,15 @@ class DealFeedTest {
         assertTrue(DealFeed.GOG.startsWith("https://catalog.gog.com/v1/catalog?") && DealFeed.GOG.contains("countryCode=US&currencyCode=USD"));
     }
 
+    @Test void playstationNamesTheOperationSoTheStoreDoesNotBlockItAsCsrf() {
+        var request = DealFeed.playstationRequest("BunnyNexus-Deals/1.0 (Discord bot)");
+        assertEquals("GET", request.method());
+        assertEquals("categoryGridRetrieve", request.header("x-apollo-operation-name"));
+        assertEquals("categoryGridRetrieve", request.url().queryParameter("operationName"));
+        assertEquals("en-US", request.header("x-psn-store-locale-override"));
+        assertEquals("web.np.playstation.com", request.url().host());
+    }
+
     @Test void responsesBecomeFetches() throws Exception {
         assertEquals(new DealFeed.Failed("HTTP 429", Optional.of(Duration.ofSeconds(120))), feed.read(response(429, "120", new byte[0])));
         assertEquals(new DealFeed.Failed("HTTP 503", Optional.empty()), feed.read(response(503, "120", new byte[0])));

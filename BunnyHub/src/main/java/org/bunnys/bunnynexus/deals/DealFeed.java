@@ -110,9 +110,15 @@ final class DealFeed implements AutoCloseable {
         return send(request, DealIntake.MAX_BYTES);
     }
 
-    Fetch playstation() {
-        return send(new Request.Builder().url(PLAYSTATION_DEALS).header("Accept", "application/json").header("User-Agent", userAgent)
-                .header("x-psn-store-locale-override", "en-US").get().build(), DealIntake.MAX_BYTES);
+    Fetch playstation() { return send(playstationRequest(userAgent), DealIntake.MAX_BYTES); }
+
+    /**
+     * The store's GraphQL server blocks a GET without a preflight header as possible CSRF (HTTP 400 since early
+     * December 2026); naming the operation is the header it asks for.
+     */
+    static Request playstationRequest(String userAgent) {
+        return new Request.Builder().url(PLAYSTATION_DEALS).header("Accept", "application/json").header("User-Agent", userAgent)
+                .header("x-psn-store-locale-override", "en-US").header("x-apollo-operation-name", "categoryGridRetrieve").get().build();
     }
 
     /** A PlayStation game's store page, for its star rating and sale end. */
