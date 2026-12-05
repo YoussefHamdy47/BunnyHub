@@ -179,7 +179,7 @@ class ConsoleNewsTest {
     }
 
     PsPlusPost ps(String id, Instant published) {
-        return new PsPlusPost(id, PsPlusPost.Kind.MONTHLY, "December", List.of("A", "B"), false, URI.create("https://blog.playstation.com/x"),
+        return new PsPlusPost(id, PsPlusPost.Kind.MONTHLY, "December", List.of("A", "B"), false, URI.create("https://blog.playstation.com/" + id + "/"),
                 published, Optional.of(LocalDate.of(2026, 12, 1)), Optional.of(LocalDate.of(2027, 1, 4)), Optional.empty());
     }
 
@@ -190,6 +190,39 @@ class ConsoleNewsTest {
     }
 
     static String id(int n) { return String.format("9N%010d", n); }
+
+    @Test void bothBlogFeedsGiveAPostTheSameIdAndLink() throws IOException {
+        var main = PsPlusPost.parse(fixture("playstation-blog.xml")).getFirst();
+        var december = PsPlusPost.parse(fixture("playstation-blog-ps-plus.xml")).stream()
+                .filter(p -> p.kind() == PsPlusPost.Kind.MONTHLY && p.month().equals("December")).findFirst().orElseThrow();
+        assertEquals(main.id(), december.id(), "the blog gives the post one guid in every feed");
+        assertEquals(ConsoleNews.linkKey(main), ConsoleNews.linkKey(december));
+    }
+
+    @Test void switchingToThePsPlusFeedNeverPostsAPsPlusPostAgain() throws IOException {
+        subs.add(new Subscription("g", "c1", FreebieStore.PS_PLUS, Optional.empty()));
+        feed = PsPlusPost.parse(fixture("playstation-blog.xml"));
+        news().run(now);
+        assertEquals(1, sent.size(), "December's monthly games, read from the main feed");
+
+        feed = PsPlusPost.parse(fixture("playstation-blog-ps-plus.xml"));
+        assertEquals(3, feed.size());
+        news().run(now.plus(Duration.ofHours(3)));
+        assertEquals(1, sent.size(), "the same post in the PS Plus feed is not sent again, and its older posts are past a week");
+
+        // Even if a feed changed the post's guid, its blog link still marks it as sent.
+        var first = feed.stream().filter(p -> p.kind() == PsPlusPost.Kind.MONTHLY).findFirst().orElseThrow();
+        var renamed = new PsPlusPost("psplus:monthly:another-guid", first.kind(), first.month(), first.games(), first.more(),
+                URI.create(first.link() + "?utm_source=rss"), first.published(), first.from(), first.until(), first.image());
+        feed = List.of(renamed);
+        news().run(now.plus(Duration.ofHours(6)));
+        assertEquals(1, sent.size(), "never twice, whatever the ID");
+
+        // A restart reads the saved state: still sent once.
+        feed = PsPlusPost.parse(fixture("playstation-blog.xml"));
+        news().run(now.plus(Duration.ofHours(9)));
+        assertEquals(1, sent.size());
+    }
 
     @Test void psPlusPostsGoOutOnceAndOldOnesNever() {
         subs.add(new Subscription("g", "c1", FreebieStore.PS_PLUS, Optional.of("role")));

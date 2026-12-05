@@ -311,14 +311,27 @@ final class ConsoleNews {
         var feed = source.psPlus();
         if (feed.isEmpty()) return state;
         page = page.withPs(newestOfEachKind(feed.get()));
-        var seen = once(state.psSeen(), feed.get(), PsPlusPost::id, PsPlusPost::published, RECENT, now,
+        // A post is known by its feed ID and by its blog link: one already sent stays sent even if another feed (the
+        // PS Plus category feed, the main feed) gives it a different ID.
+        List<String> before = new ArrayList<>(state.psSeen());
+        for (PsPlusPost p : feed.get()) if (before.contains(linkKey(p)) && !before.contains(p.id())) before.add(p.id());
+        for (PsPlusPost p : feed.get()) if (before.contains(p.id()) && !before.contains(linkKey(p))) before.add(linkKey(p));
+        var seen = once(before, feed.get(), PsPlusPost::id, PsPlusPost::published, RECENT, now,
                 post -> {
                     // Each game's Steam rating, looked up once when the post is new (two small requests per game).
                     var rated = post.withDetails(post.details().stream().map(g -> g.withRating(rating(g.name()))).toList());
                     store.create(Post.of(post.id(), FreebieStore.PS_PLUS, now, rated));
                     BunnyLog.success("[Console] New: " + post.heading());
                 });
-        return state.withPsSeen(seen);
+        List<String> withLinks = new ArrayList<>(seen);
+        for (PsPlusPost p : feed.get()) if (!withLinks.contains(linkKey(p))) withLinks.add(linkKey(p));
+        return state.withPsSeen(withLinks.size() > SEEN_KEPT ? List.copyOf(withLinks.subList(withLinks.size() - SEEN_KEPT, withLinks.size())) : List.copyOf(withLinks));
+    }
+
+    /** A PS Plus post's blog page, without query or trailing slash: the same post in any feed. */
+    static String linkKey(PsPlusPost p) {
+        String path = p.link().getPath() == null ? "" : p.link().getPath().replaceAll("/+$", "");
+        return "psplus-link:" + p.link().getHost() + path.toLowerCase(java.util.Locale.ROOT);
     }
 
     /** The newest post of each kind (monthly games, Game Catalog) in the feed. */

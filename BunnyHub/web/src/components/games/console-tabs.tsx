@@ -36,7 +36,7 @@ export function ConsoleTabs() {
     };
   }, []);
   return (
-    <nav aria-label="Platforms" className="sticky top-16 z-30 -mx-4 mb-8 border-b bg-background/90 px-4 backdrop-blur-md sm:-mx-6 sm:px-6">
+    <nav aria-label="Platforms" className="sticky top-16 z-30 -mx-4 mb-8 border-b bg-background px-4 sm:-mx-6 sm:px-6">
       <ul className="flex gap-1">
         {TABS.map((t) => (
           <li key={t.id}>

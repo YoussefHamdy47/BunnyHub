@@ -23,7 +23,16 @@ export default async function ConsolePage({ searchParams }: PageProps<"/console"
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6">
       <PageHead title="Console">PS Plus, Game Pass, free trials and console deals in one place.</PageHead>
-      {v?.status && <p className="-mt-4 mb-6 text-sm text-muted-foreground">{v.status}</p>}
+      {v?.status && (
+        <div className="-mt-4 mb-6 text-sm">
+          <p className="text-muted-foreground">{v.status.updated}</p>
+          {v.status.behind.length > 0 && (
+            <p role="status" className="mt-2 w-fit rounded-md border bg-surface px-3 py-2">
+              {v.status.behind.join(". ")}. What&apos;s shown may be out of date.
+            </p>
+          )}
+        </div>
+      )}
       <ConsoleTabs />
       {!news && <BotUnavailable what="This page" />}
       {v && (

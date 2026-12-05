@@ -15,7 +15,7 @@ import type { Access } from "@/server/bot-api/schemas";
  * | trial anyone can play                    | Free to try                  | Until {date}                       |
  * | unknown, or a kind this site doesn't know| Giveaway                     |                                    |
  *
- * A date with a known time shows it ("Until Tue 8 Dec, 10:00 am PT"); a day-only date doesn't ("Until Sun 6 Dec").
+ * A date with a known time shows it ("Until Tue 8 Dec, 10 am PT"); a day-only date doesn't ("Until Sun 6 Dec").
  * "Free" is said only for `free`, Essential's monthly games (claimed and kept with the membership) and trials anyone
  * can play. Nothing else that needs a membership reads as free.
  */
@@ -46,13 +46,14 @@ export function consoleLabel(access: Access, { item = false, exact = false, line
 
 /**
  * Xbox states its times in Pacific time. A day-only end ("until Sunday, December 6") shows the date and no time;
- * an exact one shows the time too: "Tue 8 Dec, 10:00 am PT".
+ * an exact one shows the time too: "Tue 8 Dec, 10 am PT" (minutes only when they aren't :00).
  */
 export function pacific(iso: string, exact: boolean): string {
   const d = new Date(iso);
   const day = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "America/Los_Angeles" });
   if (!exact) return day;
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }).toLowerCase();
+  // "10 am" on the hour, "9:30 am" otherwise.
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }).toLowerCase().replace(":00 ", " ");
   return `${day}, ${time} PT`;
 }
 

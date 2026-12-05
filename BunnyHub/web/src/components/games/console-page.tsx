@@ -39,15 +39,19 @@ export function ConsoleCard({ entry }: { entry: ConsoleEntry }) {
         <h3 className="heading line-clamp-2 text-[1.4rem] leading-[1.1]">{entry.title}</h3>
         {entry.meta && <p className="mt-1.5 truncate text-sm text-muted-foreground">{entry.meta}</p>}
         {entry.description && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{entry.description}</p>}
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
-          <div className="min-w-0 leading-tight">
-            <span className={cn(CHIP, "inline-block bg-surface-2 whitespace-nowrap")}>{label.text}</span>
-            {label.sub && <span className="mt-1.5 block text-sm whitespace-nowrap text-muted-foreground">{label.sub}</span>}
+        {/* Pinned to the card's bottom. The button stays beside the label; the date line may take two lines, and
+            always gets room for two, so the labels of one row line up. */}
+        <div className="mt-auto flex items-end justify-between gap-3 pt-4">
+          <div className="min-w-0 flex-1 leading-tight">
+            <span className={cn(CHIP, "inline-block max-w-full truncate bg-surface-2 align-top whitespace-nowrap")}>{label.text}</span>
+            {label.sub && <span className="mt-1.5 line-clamp-2 block min-h-[2lh] text-sm text-muted-foreground">{label.sub}</span>}
           </div>
           {entry.url && (
-            <LinkButton href={entry.url} newTab variant="secondary" icon={<StoreIcon emoji={entry.emoji} />} label={`${entry.title} on ${entry.store} (opens a new tab)`}>
-              View
-            </LinkButton>
+            <div className="shrink-0">
+              <LinkButton href={entry.url} newTab variant="secondary" icon={<StoreIcon emoji={entry.emoji} />} label={`${entry.title} on ${entry.store} (opens a new tab)`}>
+                View
+              </LinkButton>
+            </div>
           )}
         </div>
       </div>

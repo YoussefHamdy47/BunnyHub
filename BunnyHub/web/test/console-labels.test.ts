@@ -36,12 +36,12 @@ describe("console labels: a short label, then a date line", () => {
   it("Free Play Days that need Game Pass: the plan, then Until with the day only when only a day is known", () => {
     const fpd = a("trial", GPE, "2026-12-07T07:59:00Z");
     expect(consoleLabel(fpd)).toEqual({ text: "With Game Pass Essential", sub: "Until Sun 6 Dec" });
-    expect(consoleLabel(a("trial", GPE, "2026-12-08T18:00:00Z"), { exact: true })).toEqual({ text: "With Game Pass Essential", sub: "Until Tue 8 Dec, 10:00 am PT" });
+    expect(consoleLabel(a("trial", GPE, "2026-12-08T18:00:00Z"), { exact: true })).toEqual({ text: "With Game Pass Essential", sub: "Until Tue 8 Dec, 10 am PT" });
     expect(consoleLabel(a("trial", GPE))).toEqual({ text: "With Game Pass Essential", sub: null });
   });
 
   it("Free Play Days anyone can play: Free to try, then Until with the time only when it is known", () => {
-    expect(consoleLabel(a("trial", null, "2026-12-08T18:00:00Z"), { exact: true })).toEqual({ text: "Free to try", sub: "Until Tue 8 Dec, 10:00 am PT" });
+    expect(consoleLabel(a("trial", null, "2026-12-08T18:00:00Z"), { exact: true })).toEqual({ text: "Free to try", sub: "Until Tue 8 Dec, 10 am PT" });
     expect(consoleLabel(a("trial", null, "2026-12-07T07:59:00Z"))).toEqual({ text: "Free to try", sub: "Until Sun 6 Dec" });
     expect(consoleLabel(a("trial"))).toEqual({ text: "Free to try", sub: null });
   });
@@ -90,7 +90,9 @@ describe("console labels: a short label, then a date line", () => {
 
   it("formats Pacific dates", () => {
     expect(pacific("2026-12-07T07:59:00Z", false)).toBe("Sun 6 Dec");
-    expect(pacific("2026-12-09T17:00:00Z", true)).toBe("Wed 9 Dec, 9:00 am PT");
+    expect(pacific("2026-12-09T17:00:00Z", true)).toBe("Wed 9 Dec, 9 am PT");
+    expect(pacific("2026-12-09T17:30:00Z", true)).toBe("Wed 9 Dec, 9:30 am PT");
+    expect(pacific("2026-12-09T20:00:00Z", true)).toBe("Wed 9 Dec, 12 pm PT");
     expect(plainDay("2026-12-31")).toBe("Thu 31 Dec");
   });
 });
@@ -118,7 +120,7 @@ describe("contract v8 console fixture", () => {
     const fpd = c.xbox.freePlayDays!.games.map((g) => consoleLabel(g.access, { exact: g.endsAtExact }));
     expect(fpd).toEqual([
       { text: "With Game Pass Essential", sub: "Until Sun 6 Dec" },
-      { text: "Free to try", sub: "Until Tue 8 Dec, 10:00 am PT" },
+      { text: "Free to try", sub: "Until Tue 8 Dec, 10 am PT" },
     ]);
     expect(consoleLabel(c.playstation.items[0]!.access, { item: true })).toEqual({ text: "In-game item", sub: "Until Sat 19 Dec" });
     expect(c.switch.items).toEqual([]);
@@ -158,19 +160,27 @@ describe("the Console page's status line", async () => {
   const { consoleStatus } = await import("@/server/views");
   const now = Date.parse("2026-12-05T12:00:00Z");
   const at = "2026-12-05T11:55:00Z";
+  const ok = (id: string, label: string) => ({ id, label, updatedAt: at, stale: false });
 
-  it("says sources ok when none is behind", () => {
-    expect(consoleStatus({ updatedAt: at, sources: [{ id: "ps_plus", label: "PS Plus (PlayStation Blog)", updatedAt: at, stale: false }] }, now)).toMatch(/^Updated .+ · sources ok$/);
+  it("shows only when it was updated while every source is fine, never \"sources ok\"", () => {
+    const s = consoleStatus({ updatedAt: at, sources: [ok("ps_plus", "PS Plus (PlayStation Blog)")] }, now)!;
+    expect(s).toEqual({ updated: "Updated 5 min ago", behind: [] });
+    expect(JSON.stringify(s)).not.toMatch(/sources ok/);
   });
 
-  it("names a source that is behind", () => {
+  it("names a source that is behind, in plain words, with when it was last checked", () => {
     const sources = [
-      { id: "ps_plus", label: "PS Plus (PlayStation Blog)", updatedAt: at, stale: false },
-      { id: "xbox_wire", label: "Xbox Wire feeds", updatedAt: null, stale: true },
-      { id: "pure_xbox", label: "Pure Xbox feed", updatedAt: at, stale: true },
+      ok("ps_plus", "PS Plus (PlayStation Blog)"),
+      { id: "game_pass_leaving", label: "Game Pass leaving list", updatedAt: "2026-12-04T22:00:00Z", stale: true },
+      { id: "game_pass_coming", label: "Game Pass coming list", updatedAt: "2026-12-04T20:00:00Z", stale: true },
+      { id: "gamerpower_console", label: "GamerPower console items", updatedAt: null, stale: true },
+      { id: "something_new", label: "Some new feed", updatedAt: "2026-12-05T00:00:00Z", stale: true },
     ];
-    expect(consoleStatus({ updatedAt: at, sources }, now)).toMatch(/ · Xbox Wire feeds, Pure Xbox feed are behind$/);
-    expect(consoleStatus({ updatedAt: at, sources: sources.slice(0, 2) }, now)).toMatch(/ · Xbox Wire feeds is behind$/);
+    expect(consoleStatus({ updatedAt: at, sources }, now)!.behind).toEqual([
+      "Game Pass info last checked 16 h ago",
+      "In-game items has not been checked yet",
+      "Some new feed last checked 12 h ago",
+    ]);
   });
 
   it("shows nothing before the first read", () => {

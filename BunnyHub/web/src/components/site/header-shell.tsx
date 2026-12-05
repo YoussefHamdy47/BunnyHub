@@ -110,7 +110,7 @@ export function HeaderShell(p: HeaderProps) {
 
   return (
     <header className="fixed inset-x-0 top-0 z-40" data-scrolled={scrolled}>
-      <div className={cn("absolute inset-0 border-b bg-background/70 backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-300", scrolled ? "opacity-100" : "opacity-0")} aria-hidden data-glass />
+      <div className={cn("absolute inset-0 border-b bg-background transition-opacity duration-300", scrolled ? "opacity-100" : "opacity-0")} aria-hidden data-glass />
       <div className="relative mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-6">
         <Logo href={p.home} className="mr-4" />
         <nav aria-label="Main" className="hidden items-center xl:flex">

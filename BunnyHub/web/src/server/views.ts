@@ -119,8 +119,7 @@ export function claimDates(ps: { from: string | null; until: string | null }): s
 // ---- The Console page (contract v8)
 
 export type ConsoleView = {
-  /** "Updated 5 min ago · sources ok", or the sources that are behind. */
-  status: string | null;
+  status: ConsoleStatus | null;
   leaving: Leaving[];
   ps: { tier: string; heading: string; note: string | null; entries: ConsoleEntry[] }[];
   psItems: ConsoleEntry[];
@@ -155,12 +154,36 @@ function consoleItems(items: Console["xbox"]["items"]): Promise<ConsoleEntry[]> 
 /** Cover tiles are 112 px wide, portrait. */
 const TILE_WIDTH = 112;
 
-/** "Updated 5 min ago · sources ok"; a source past its limit is named instead. */
-export function consoleStatus(c: Pick<Console, "updatedAt" | "sources">, now: number): string | null {
+/** What a visitor calls each source; the rest show the bot's own label. */
+const SOURCE_NAMES: [RegExp, string][] = [
+  [/^ps_plus$/, "PS Plus info"],
+  [/^game_pass_/, "Game Pass info"],
+  [/^xbox_wire$/, "Game Pass dates"],
+  [/^(free_play_days|pure_xbox)$/, "Free Play Days info"],
+  [/^gamerpower_console$/, "In-game items"],
+  [/^deals_playstation$/, "PlayStation deals"],
+  [/^deals_xbox$/, "Xbox deals"],
+];
+
+export type ConsoleStatus = {
+  /** "Updated 5 min ago". */
+  updated: string;
+  /** One plain notice per source that is behind: "Game Pass info last checked 14 h ago". */
+  behind: string[];
+};
+
+/** The Console page's status: when it was updated, and a notice for each source that is behind. Never "sources ok". */
+export function consoleStatus(c: Pick<Console, "updatedAt" | "sources">, now: number): ConsoleStatus | null {
   if (!c.updatedAt) return null;
-  const behind = c.sources.filter((s) => s.stale).map((s) => s.label);
-  const sources = behind.length === 0 ? "sources ok" : `${behind.join(", ")} ${behind.length === 1 ? "is" : "are"} behind`;
-  return `Updated ${ago(Date.parse(c.updatedAt), now)} · ${sources}`;
+  const oldest = new Map<string, number | null>();
+  for (const src of c.sources.filter((x) => x.stale)) {
+    const name = SOURCE_NAMES.find(([id]) => id.test(src.id))?.[1] ?? src.label;
+    const at = src.updatedAt ? Date.parse(src.updatedAt) : null;
+    const seen = oldest.get(name);
+    oldest.set(name, seen === undefined ? at : seen === null || at === null ? null : Math.min(seen, at));
+  }
+  const behind = [...oldest].map(([name, at]) => (at === null ? `${name} has not been checked yet` : `${name} last checked ${ago(at, now)}`));
+  return { updated: `Updated ${ago(Date.parse(c.updatedAt), now)}`, behind };
 }
 
 /** Everything the Console page shows, with art chosen to be sharp in a card. */
