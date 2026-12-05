@@ -212,7 +212,7 @@ public final class DealCards {
 
     /** "A, B, C and 2 more". */
     static String newNames(List<Deal> deals) {
-        var names = deals.stream().limit(3).map(d -> "**" + text(d.title(), 60) + "**").toList();
+        var names = deals.stream().limit(3).map(d -> "**" + text(org.bunnys.bunnynexus.details.GameTitles.plain(d.title()), 60) + "**").toList();
         return String.join(", ", names) + (deals.size() > 3 ? " and " + (deals.size() - 3) + " more" : "");
     }
 
@@ -239,7 +239,7 @@ public final class DealCards {
 
     /** Square brackets in a title would end the markdown link early. */
     private static String title(Deal deal, int max) {
-        return text(deal.title().replace('[', '(').replace(']', ')'), max);
+        return text(org.bunnys.bunnynexus.details.GameTitles.plain(deal.title()).replace('[', '(').replace(']', ')'), max);
     }
 
     static String money(long cents) { return String.format(Locale.ROOT, "$%d.%02d", cents / 100, cents % 100); }

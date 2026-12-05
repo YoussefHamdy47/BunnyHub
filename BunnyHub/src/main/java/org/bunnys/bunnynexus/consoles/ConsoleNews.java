@@ -172,21 +172,30 @@ final class ConsoleNews {
     /**
      * What the Console page needs beyond the posts: Xbox Wire's and Pure Xbox's Free Play Days weeks, Xbox Wire's Game
      * Pass dates, the three Game Pass lists as they are now (console games only), when the bot first saw each game on
-     * the Added list, and the console items listed now.
+     * the Added list, the console items listed now, and the PlayStation Blog's newest PS Plus post of each kind (from
+     * the feed, whether or not it was posted to Discord).
      */
     record PageData(List<XboxWire.Week> wire, List<FreeWeekend> pure, XboxWire.Dates dates,
-                    Map<GamePass.Shelf, List<GamePass.Game>> shelves, Map<String, Instant> addedAt, List<ConsoleItem> items) {
-        static final PageData EMPTY = new PageData(List.of(), List.of(), XboxWire.Dates.NONE, Map.of(), Map.of(), List.of());
+                    Map<GamePass.Shelf, List<GamePass.Game>> shelves, Map<String, Instant> addedAt, List<ConsoleItem> items, List<PsPlusPost> ps) {
+        static final PageData EMPTY = new PageData(List.of(), List.of(), XboxWire.Dates.NONE, Map.of(), Map.of(), List.of(), List.of());
+
+        PageData(List<XboxWire.Week> wire, List<FreeWeekend> pure, XboxWire.Dates dates,
+                 Map<GamePass.Shelf, List<GamePass.Game>> shelves, Map<String, Instant> addedAt, List<ConsoleItem> items) {
+            this(wire, pure, dates, shelves, addedAt, items, List.of());
+        }
+
         static final int WEEKS_KEPT = 6;
 
         PageData {
             wire = List.copyOf(wire); pure = List.copyOf(pure); shelves = Map.copyOf(shelves); addedAt = Map.copyOf(addedAt); items = List.copyOf(items);
+            ps = List.copyOf(ps);
         }
-        PageData withWire(List<XboxWire.Week> w) { return new PageData(w.stream().limit(WEEKS_KEPT).toList(), pure, dates, shelves, addedAt, items); }
-        PageData withPure(List<FreeWeekend> p) { return new PageData(wire, p.stream().limit(WEEKS_KEPT).toList(), dates, shelves, addedAt, items); }
-        PageData withDates(XboxWire.Dates d) { return new PageData(wire, pure, d, shelves, addedAt, items); }
-        PageData withShelves(Map<GamePass.Shelf, List<GamePass.Game>> s, Map<String, Instant> a) { return new PageData(wire, pure, dates, s, a, items); }
-        PageData withItems(List<ConsoleItem> i) { return new PageData(wire, pure, dates, shelves, addedAt, i); }
+        PageData withWire(List<XboxWire.Week> w) { return new PageData(w.stream().limit(WEEKS_KEPT).toList(), pure, dates, shelves, addedAt, items, ps); }
+        PageData withPure(List<FreeWeekend> p) { return new PageData(wire, p.stream().limit(WEEKS_KEPT).toList(), dates, shelves, addedAt, items, ps); }
+        PageData withDates(XboxWire.Dates d) { return new PageData(wire, pure, d, shelves, addedAt, items, ps); }
+        PageData withShelves(Map<GamePass.Shelf, List<GamePass.Game>> s, Map<String, Instant> a) { return new PageData(wire, pure, dates, s, a, items, ps); }
+        PageData withItems(List<ConsoleItem> i) { return new PageData(wire, pure, dates, shelves, addedAt, i, ps); }
+        PageData withPs(List<PsPlusPost> p) { return new PageData(wire, pure, dates, shelves, addedAt, items, p); }
         List<FreePlayDays.Week> weeks() { return FreePlayDays.merge(wire, pure); }
     }
 
@@ -258,13 +267,50 @@ final class ConsoleNews {
         var dates = source.xboxWireGamePass();
         weeks.ifPresent(w -> page = page.withWire(w));
         dates.ifPresent(d -> page = page.withDates(d));
+        page = page.withWire(withArt(page.wire(), now));
         status.put("Xbox Wire", weeks.isEmpty() && dates.isEmpty() ? "ok (unchanged)" : "ok");
         return state;
+    }
+
+    /**
+     * Free Play Days pictures, for weeks not over yet: the Game Pass lists' picture when a listed game has the same
+     * title, else the Microsoft Store's for the product the post links the game to, when the store's title is the
+     * same game ({@link XboxWire#sameGame}). A game with no such match keeps no picture.
+     */
+    List<XboxWire.Week> withArt(List<XboxWire.Week> weeks, Instant now) {
+        Instant open = now.minus(Duration.ofDays(1));
+        List<GamePass.Game> listed = page.shelves().values().stream().flatMap(List::stream).toList();
+        Set<String> wanted = new LinkedHashSet<>();
+        for (var w : weeks)
+            for (var g : w.games())
+                if (g.image().isEmpty() && g.until().isAfter(open) && listed.stream().noneMatch(l -> l.image().isPresent() && XboxWire.sameGame(l.title(), g.title())))
+                    g.productId().ifPresent(wanted::add);
+        Map<String, GamePass.Game> store = new HashMap<>();
+        if (!wanted.isEmpty()) {
+            try { for (GamePass.Game game : source.games(List.copyOf(wanted))) store.put(game.id(), game); }
+            catch (IOException | RuntimeException failure) {
+                BunnyLog.warning("[Console] Free Play Days pictures not read | " + FailureDiagnostics.describe(failure));
+            }
+        }
+        List<XboxWire.Week> out = new ArrayList<>();
+        for (var w : weeks) {
+            List<XboxWire.Game> games = new ArrayList<>();
+            for (var g : w.games()) {
+                if (g.image().isPresent() || !g.until().isAfter(open)) { games.add(g); continue; }
+                var art = listed.stream().filter(l -> l.image().isPresent() && XboxWire.sameGame(l.title(), g.title())).findFirst()
+                        .or(() -> g.productId().map(store::get).filter(s -> s.image().isPresent() && XboxWire.sameGame(s.title(), g.title())))
+                        .flatMap(GamePass.Game::image);
+                games.add(art.map(g::withImage).orElse(g));
+            }
+            out.add(new XboxWire.Week(w.from(), w.until(), w.link(), w.published(), games));
+        }
+        return out;
     }
 
     State psPlus(State state, Instant now) throws IOException {
         var feed = source.psPlus();
         if (feed.isEmpty()) return state;
+        page = page.withPs(newestOfEachKind(feed.get()));
         var seen = once(state.psSeen(), feed.get(), PsPlusPost::id, PsPlusPost::published, RECENT, now,
                 post -> {
                     // Each game's Steam rating, looked up once when the post is new (two small requests per game).
@@ -273,6 +319,13 @@ final class ConsoleNews {
                     BunnyLog.success("[Console] New: " + post.heading());
                 });
         return state.withPsSeen(seen);
+    }
+
+    /** The newest post of each kind (monthly games, Game Catalog) in the feed. */
+    static List<PsPlusPost> newestOfEachKind(List<PsPlusPost> feed) {
+        Map<PsPlusPost.Kind, PsPlusPost> newest = new EnumMap<>(PsPlusPost.Kind.class);
+        for (PsPlusPost p : feed) newest.merge(p.kind(), p, (a, b) -> a.published().isAfter(b.published()) ? a : b);
+        return List.copyOf(newest.values());
     }
 
     private Optional<org.bunnys.bunnynexus.ratings.GameRating> rating(String title) {

@@ -43,9 +43,9 @@ final class ConsoleNewsCards {
         boolean pictures = false;
         for (String name : post.games()) {
             var game = details.get(name);
-            if (game == null || detailed == PS_DETAILED) { plain.append("\n- ").append(text(name, 100)); continue; }
+            if (game == null || detailed == PS_DETAILED) { plain.append("\n- ").append(text(org.bunnys.bunnynexus.details.GameTitles.plain(name), 100)); continue; }
             detailed++;
-            var lines = new StringBuilder("**[" + text(name.replace('[', '(').replace(']', ')'), 100) + "](" + game.storeSearch() + ")**");
+            var lines = new StringBuilder("**[" + text(org.bunnys.bunnynexus.details.GameTitles.plain(name).replace('[', '(').replace(']', ')'), 100) + "](" + game.storeSearch() + ")**");
             if (!game.platforms().isEmpty()) lines.append(" · ").append(String.join(", ", game.platforms()));
             game.rating().ifPresent(r -> lines.append("\n").append(r.line()));
             game.blurb().ifPresent(b -> lines.append("\n-# ").append(text(b, PsPlusPost.MAX_BLURB + 5)));
@@ -105,7 +105,7 @@ final class ConsoleNewsCards {
 
     /** "- [Title](link) · Shooter · ★★★★½ 4.6 (4.7K) · PC too · Series X|S optimized", plus the date for upcoming games. */
     static String gamePassLine(GamePass.Game game, GamePass.Shelf shelf) {
-        List<String> parts = new ArrayList<>(List.of("- [" + text(game.title().replace('[', '(').replace(']', ')'), 70) + "](" + game.link() + ")"));
+        List<String> parts = new ArrayList<>(List.of("- [" + text(org.bunnys.bunnynexus.details.GameTitles.plain(game.title()).replace('[', '(').replace(']', ')'), 70) + "](" + game.link() + ")"));
         game.genre().ifPresent(g -> parts.add(text(g, 30)));
         if (game.ratings() > 0) {
             String stars = org.bunnys.bunnynexus.ratings.Stars.of(game.stars());
@@ -139,7 +139,7 @@ final class ConsoleNewsCards {
         role.ifPresent(r -> card.above("<@&" + r + ">").mentionRoles(r));
         var block = new StringBuilder("### Free in-game items for console games");
         for (ConsoleItem item : items.subList(0, Math.min(PER_SHELF, items.size()))) {
-            block.append("\n- [").append(text(item.title().replace('[', '(').replace(']', ')'), 80)).append("](").append(item.link())
+            block.append("\n- [").append(text(org.bunnys.bunnynexus.details.GameTitles.plain(item.title()).replace('[', '(').replace(']', ')'), 80)).append("](").append(item.link())
                     .append(") · ").append(String.join(", ", item.platforms()));
             item.ends().ifPresent(end -> block.append(" · ends <t:").append(end.getEpochSecond()).append(":R>"));
         }

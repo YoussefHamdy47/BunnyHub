@@ -7,7 +7,7 @@ import { plainDay } from "@/lib/console-labels";
 import type { Featured } from "@/components/games/hero";
 import type { GameWithArt } from "@/components/games/game-card";
 import type { Tick } from "@/components/games/ticker";
-import { centsToDollars, endsIn } from "@/lib/format";
+import { ago, centsToDollars, endsIn } from "@/lib/format";
 import { starCount } from "@/lib/discord-text";
 import { isMediaUrl } from "@/lib/media";
 import type { Console, Deal, FreeGame } from "./bot-api/schemas";
@@ -119,6 +119,8 @@ export function claimDates(ps: { from: string | null; until: string | null }): s
 // ---- The Console page (contract v8)
 
 export type ConsoleView = {
+  /** "Updated 5 min ago · sources ok", or the sources that are behind. */
+  status: string | null;
   leaving: Leaving[];
   ps: { tier: string; heading: string; note: string | null; entries: ConsoleEntry[] }[];
   psItems: ConsoleEntry[];
@@ -150,23 +152,38 @@ function consoleItems(items: Console["xbox"]["items"]): Promise<ConsoleEntry[]> 
   );
 }
 
+/** Cover tiles are 112 px wide, portrait. */
+const TILE_WIDTH = 112;
+
+/** "Updated 5 min ago · sources ok"; a source past its limit is named instead. */
+export function consoleStatus(c: Pick<Console, "updatedAt" | "sources">, now: number): string | null {
+  if (!c.updatedAt) return null;
+  const behind = c.sources.filter((s) => s.stale).map((s) => s.label);
+  const sources = behind.length === 0 ? "sources ok" : `${behind.join(", ")} ${behind.length === 1 ? "is" : "are"} behind`;
+  return `Updated ${ago(Date.parse(c.updatedAt), now)} · ${sources}`;
+}
+
 /** Everything the Console page shows, with art chosen to be sharp in a card. */
-export async function consoleView(c: Console): Promise<ConsoleView> {
+export async function consoleView(c: Console, now: number): Promise<ConsoleView> {
   const gp = c.xbox.gamePass;
-  const shelf = async (g: { id: string; title: string; image: string | null; url: string; access: Console["xbox"]["items"][number]["access"] }, meta: string | null): Promise<ConsoleEntry> => ({
+  const shelf = async (g: { id: string; title: string; image: string | null; url: string; access: Console["xbox"]["items"][number]["access"] }, meta: string | null, line: string | null): Promise<ConsoleEntry> => ({
     key: g.id,
     title: g.title,
     art: await sharpArt([g.image], CARD_WIDTH),
     meta,
     description: null,
     access: g.access,
+    line,
     url: g.url,
     store: "Xbox store",
     emoji: emoji("xbox"),
   });
   const fpd = c.xbox.freePlayDays;
   return {
-    leaving: gp.leaving.map((g) => ({ id: g.id, title: g.title, url: g.url, leavingOn: g.leavingOn })),
+    status: consoleStatus(c, now),
+    leaving: await Promise.all(
+      gp.leaving.map(async (g) => ({ id: g.id, title: g.title, url: g.url, leavingOn: g.leavingOn, art: await sharpArt([g.cover, g.image], TILE_WIDTH, 2 / 3) })),
+    ),
     ps: await Promise.all(
       c.playstation.psPlus.map(async (t) => ({
         tier: t.tier,
@@ -180,6 +197,8 @@ export async function consoleView(c: Console): Promise<ConsoleView> {
             meta: g.platforms.join(", ") || null,
             description: g.description,
             access: g.access,
+            // Essential's monthly games are claimed by a day; catalog games stay while they are in the catalog.
+            line: t.tier === "essential" && t.until ? `Until ${plainDay(t.until)}` : null,
             url: g.url,
             store: "PlayStation Store" as const,
             emoji: emoji("playstation"),
@@ -195,22 +214,24 @@ export async function consoleView(c: Console): Promise<ConsoleView> {
           note: fpd.games.length > 0 ? "Play for a few days, then the game locks again unless you buy it." : "Xbox hasn't posted this week's list yet. The roundup has the games.",
           url: fpd.url,
           backupUrl: fpd.backupUrl,
-          entries: fpd.games.map((g) => ({
+          entries: await Promise.all(
+            fpd.games.map(async (g) => ({
             key: g.title,
             title: g.title,
-            art: null,
+            art: await sharpArt([g.image], CARD_WIDTH),
             meta: null,
             description: null,
             access: g.access,
             exact: g.endsAtExact,
             url: g.url,
-            store: fpd.url?.includes("news.xbox.com") ? ("Xbox Wire" as const) : ("Pure Xbox" as const),
+            store: g.url?.includes("xbox.com/en-US/games/store") ? ("Xbox store" as const) : fpd.url?.includes("news.xbox.com") ? ("Xbox Wire" as const) : ("Pure Xbox" as const),
             emoji: emoji("xbox"),
           })),
+          ),
         }
       : null,
-    coming: await Promise.all(gp.coming.map((g) => shelf(g, [g.comingOn ? `Arrives ${plainDay(g.comingOn)}` : "Coming soon", g.genre].filter(Boolean).join(" · ")))),
-    added: await Promise.all(gp.added.map((g) => shelf(g, g.genre))),
+    coming: await Promise.all(gp.coming.map((g) => shelf(g, g.genre, g.comingOn ? `From ${plainDay(g.comingOn)}` : "Date not announced"))),
+    added: await Promise.all(gp.added.map((g) => shelf(g, g.genre, g.addedAt ? `Added ${plainDay(g.addedAt.slice(0, 10))}` : null))),
     xboxItems: await consoleItems(c.xbox.items),
     xboxDeals: await dealsWithArt(c.xbox.deals),
     switchItems: await consoleItems(c.switch.items),

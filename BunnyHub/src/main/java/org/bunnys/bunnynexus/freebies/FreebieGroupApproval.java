@@ -8,7 +8,7 @@ import org.bunnys.utils.Embeds;
 import java.time.Instant;
 import java.util.*;
 import static org.bunnys.bunnynexus.freebies.FreebieMessages.text;
-import static org.bunnys.bunnynexus.freebies.FreebieMessages.title;
+import static org.bunnys.bunnynexus.freebies.FreebieMessages.shownTitle;
 
 /**
  * Confirmation messages of release approvals. The owner confirms exactly the games shown; the preview token in the
@@ -21,7 +21,7 @@ final class FreebieGroupApproval {
     /** The confirmation for a previewed release snapshot; the button carries the scope and the preview token. */
     static MessageCreateData confirm(FreebieOffer offer, List<FreebieOffer> members, boolean wholeRelease, String token, int channels, int guilds) {
         var lines = new StringBuilder();
-        for (var member : members) lines.append("• **").append(text(title(member.title()), 120)).append("**\n");
+        for (var member : members) lines.append("• **").append(text(shownTitle(member.title()), 120)).append("**\n");
         return org.bunnys.handler.cards.Card.fromEmbed(Embeds.of(null, "Send this release?")
                         .setDescription(lines + (members.size() > 1
                                 ? "\nThese " + members.size() + " games are posted together: one message and one ping per channel."

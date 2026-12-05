@@ -46,4 +46,15 @@ class DeploymentTest {
         assertEquals(0, Deployment.testServers("").length, "set to nothing: no test server at all");
         assertEquals(0, Deployment.testServers("abc, 12").length);
     }
+
+    @Test void aTestInstanceRegistersCommandsOnlyInBunnyTimersProductionStaysGlobal() {
+        assertNull(Main.builder("GBF").snapshot().getCommandGuildId(), "production: global commands");
+        String before = System.getProperty(Deployment.TEST_INSTANCE);
+        System.setProperty(Deployment.TEST_INSTANCE, "true");
+        try {
+            assertEquals("1043515676960247828", Main.builder("GBF_test").snapshot().getCommandGuildId());
+        } finally {
+            if (before == null) System.clearProperty(Deployment.TEST_INSTANCE); else System.setProperty(Deployment.TEST_INSTANCE, before);
+        }
+    }
 }

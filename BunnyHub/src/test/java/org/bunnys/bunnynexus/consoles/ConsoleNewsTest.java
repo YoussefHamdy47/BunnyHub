@@ -39,6 +39,34 @@ class ConsoleNewsTest {
         assertEquals(post, PsPlusPost.read(post.toDocument()).orElseThrow(), "saved and read back");
     }
 
+    @Test void aGameCatalogPostGivesItsWholeLineupWithPremiumGamesMarked() {
+        // The shape of the blog's catalog posts: tier headings, then each game as a bold first line in a paragraph.
+        String img = "<figure><img src=\"https://blog.playstation.com/tachyon/2026/11/%s.jpg\" alt=\"\"></figure>"
+                + "<div class=\"ps-image-modal\"><h2 class=\"screen-reader-text\" id=\"m\">View and download image</h2></div>";
+        String html = "<p>Intro naming PlayStation Plus Premium.</p>"
+                + "<h2 class=\"wp-block-heading\"><strong>PlayStation Plus Extra and Premium | Game Catalog&nbsp;</strong></h2>"
+                + img.formatted("a") + "<p><strong>Death Stranding 2: On the Beach | PS5</strong></p><p>Embark on a mission. More.</p>"
+                + img.formatted("b") + "<p class=\"wp-block-paragraph\"><strong>Cricket 26 | PS5, PS4</strong><br><br>&#8220;Bat&#8221; first. Bowl.</p>"
+                + "<h2 class=\"wp-block-heading\"><strong>PlayStation Plus Premium</strong></h2>"
+                + img.formatted("c") + "<p><strong>Soul Reaver 2 | PS5, PS4</strong><br><br>Reassume the role of Raziel. Then more.</p>"
+                + "<h2 class=\"wp-block-heading\"><strong>An update to the PlayStation Plus app on PC</strong></h2>"
+                + "<p><strong>Not a game | PS5</strong></p>";
+        var found = PsPlusPost.details(html, List.of("Death Stranding 2: On the Beach"), true);
+        assertEquals(List.of("Death Stranding 2: On the Beach", "Cricket 26", "Soul Reaver 2"), found.stream().map(PsPlusPost.Game::name).toList(),
+                "the title's games first, then the rest of the lineup; nothing after the catalog headings");
+        assertEquals(List.of(false, false, true), found.stream().map(PsPlusPost.Game::premium).toList());
+        assertEquals(List.of("PS5", "PS4"), found.get(1).platforms());
+        assertEquals(Optional.of("“Bat” first."), found.get(1).blurb(), "entities decoded");
+        assertTrue(found.get(2).image().orElseThrow().endsWith("/c.jpg"), "the picture above the game");
+        assertEquals(Optional.of("Reassume the role of Raziel."), found.get(2).blurb());
+        assertTrue(ConsolePage.premium(found.get(2)));
+        assertFalse(ConsolePage.premium(found.get(1)));
+        assertEquals(found.get(2), PsPlusPost.Game.read(found.get(2).toDocument(Instant.EPOCH)), "premium is saved");
+
+        assertEquals(List.of("Death Stranding 2: On the Beach"), PsPlusPost.details(html, List.of("Death Stranding 2: On the Beach")).stream()
+                .map(PsPlusPost.Game::name).toList(), "monthly posts keep to the title's games");
+    }
+
     @Test void eachPsPlusGameGetsItsPlatformsPictureAndBlurb() throws IOException {
         var post = PsPlusPost.parse(fixture("playstation-blog.xml")).getFirst();
         assertEquals(3, post.details().size());

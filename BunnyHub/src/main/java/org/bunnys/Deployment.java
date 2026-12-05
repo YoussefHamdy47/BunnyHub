@@ -43,5 +43,8 @@ public final class Deployment {
         return java.util.Arrays.stream(raw.split("[,\\s]+")).filter(id -> id.matches("[0-9]{17,20}")).distinct().toArray(String[]::new);
     }
 
+    /** The only server a test instance registers slash commands in (BunnyTimers). Production stays global. */
+    public static final String TEST_COMMAND_SERVER = "1043515676960247828";
+
     public static boolean testInstance() { return Boolean.getBoolean(TEST_INSTANCE); }
 }

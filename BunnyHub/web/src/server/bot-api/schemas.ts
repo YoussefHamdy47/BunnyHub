@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { plainTitle } from "@/lib/titles";
 
 /**
  * zod schemas for Bot API contract v6 (contract/, section 5.4.1), one per response shape. Objects are strict: a
@@ -24,6 +25,8 @@ const snowflake = z.string().regex(/^[0-9]{17,20}$/);
 const DELETED_USER = "Deleted user";
 const slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/);
 const text = z.string().max(10_000);
+/** A game's title, shown without ™ and ® (lib/titles.ts). */
+const title = text.transform(plainTitle);
 const count = z.number().int().nonnegative();
 const detailsId = z.string().regex(/^(steam|epic|gog|fanatical|playstation|xbox|nintendo|other):[A-Za-z0-9._:-]{1,80}$/);
 
@@ -37,7 +40,7 @@ const regions = z.strictObject({ blocked: z.array(country).max(300), only: z.arr
 
 export const FreeGame = z.strictObject({
   id,
-  title: text,
+  title,
   store: z.strictObject({ id: slug, name: text, emoji: httpsUrl.nullable() }),
   section: slug,
   platforms: text.nullable(),
@@ -50,7 +53,7 @@ export const FreeGame = z.strictObject({
   detailsId: detailsId.nullable(),
   genres: z.array(text).max(3),
   popularity: count.nullable(),
-  postTitle: text,
+  postTitle: title,
   description: text,
   regions,
   checkoutUrl: httpsUrl.nullable(),
@@ -74,7 +77,7 @@ export const FreeList = z.strictObject({ updatedAt: instant.nullable(), loading:
 
 export const Deal = z.strictObject({
   id,
-  title: text,
+  title,
   store: z.strictObject({ id: slug, name: text }),
   priceCents: count,
   normalCents: count,
@@ -98,10 +101,10 @@ const PsTier = z.strictObject({
   from: z.iso.date().nullable(),
   until: z.iso.date().nullable(),
   url: httpsUrl.nullable(),
-  games: z.array(z.strictObject({ name: text, platforms: z.array(text), image: httpsUrl.nullable(), description: text.nullable(), url: httpsUrl.nullable(), access: Access })).max(60),
+  games: z.array(z.strictObject({ name: title, platforms: z.array(text), image: httpsUrl.nullable(), description: text.nullable(), url: httpsUrl.nullable(), access: Access })).max(60),
 });
-const ConsoleItem = z.strictObject({ id, title: text, platforms: z.array(text).max(6), endsAt: instant.nullable(), image: httpsUrl.nullable(), url: httpsUrl, access: Access });
-const shelfGame = { id, title: text, image: httpsUrl.nullable(), genre: text.nullable(), url: httpsUrl, access: Access };
+const ConsoleItem = z.strictObject({ id, title, platforms: z.array(text).max(6), endsAt: instant.nullable(), image: httpsUrl.nullable(), url: httpsUrl, access: Access });
+const shelfGame = { id, title, image: httpsUrl.nullable(), cover: httpsUrl.nullable(), genre: text.nullable(), url: httpsUrl, access: Access };
 
 export const Console = z.strictObject({
   updatedAt: instant.nullable(),
@@ -113,12 +116,12 @@ export const Console = z.strictObject({
       until: z.iso.date().nullable(),
       url: httpsUrl.nullable(),
       image: httpsUrl.nullable(),
-      games: z.array(z.strictObject({ name: text, platforms: z.array(text), image: httpsUrl.nullable(), description: text.nullable(), url: httpsUrl.nullable() })).max(40),
+      games: z.array(z.strictObject({ name: title, platforms: z.array(text), image: httpsUrl.nullable(), description: text.nullable(), url: httpsUrl.nullable() })).max(40),
     })
     .nullable(),
-  gamePass: z.array(z.strictObject({ id, title: text, image: httpsUrl.nullable(), genre: text.nullable(), url: httpsUrl, addedAt: instant })).max(60),
+  gamePass: z.array(z.strictObject({ id, title, image: httpsUrl.nullable(), genre: text.nullable(), url: httpsUrl, addedAt: instant })).max(60),
   // Contract v8: the Console page. The two fields above are deprecated.
-  sources: z.array(z.strictObject({ id: slug, updatedAt: instant })).max(40),
+  sources: z.array(z.strictObject({ id: slug, label: text, updatedAt: instant.nullable(), stale: z.boolean() })).max(40),
   playstation: z.strictObject({ psPlus: z.array(PsTier).max(6), items: z.array(ConsoleItem).max(100), deals: z.array(Deal).max(50) }),
   xbox: z.strictObject({
     gamePass: z.strictObject({
@@ -132,7 +135,7 @@ export const Console = z.strictObject({
         until: z.iso.date(),
         url: httpsUrl.nullable(),
         backupUrl: httpsUrl.nullable(),
-        games: z.array(z.strictObject({ title: text, url: httpsUrl.nullable(), endsAt: instant, endsAtExact: z.boolean(), access: Access })).max(40),
+        games: z.array(z.strictObject({ title, url: httpsUrl.nullable(), image: httpsUrl.nullable(), endsAt: instant, endsAtExact: z.boolean(), access: Access })).max(40),
       })
       .nullable(),
     items: z.array(ConsoleItem).max(100),
@@ -147,7 +150,7 @@ export const Commands = z.strictObject({ commands: z.array(z.strictObject({ usag
 
 export const GameDetails = z.strictObject({
   id: detailsId,
-  title: text,
+  title,
   source: slug,
   updatedAt: instant,
   shortDescription: text.nullable(),

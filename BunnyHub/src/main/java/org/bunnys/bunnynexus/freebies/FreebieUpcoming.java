@@ -50,7 +50,7 @@ public record FreebieUpcoming(String title, URI page, Optional<URI> image, Insta
     static String listSection(List<FreebieUpcoming> games) {
         var text = new StringBuilder("### Free next week\n");
         for (var game : games.subList(0, Math.min(4, games.size())))
-            text.append("[").append(FreebieMessages.text(game.title(), 100)).append("](").append(game.page()).append(") · <t:")
+            text.append("[").append(FreebieMessages.text(FreebieMessages.shownTitle(game.title()), 100)).append("](").append(game.page()).append(") · <t:")
                     .append(game.start().getEpochSecond()).append(":R>\n");
         return text.toString().strip();
     }

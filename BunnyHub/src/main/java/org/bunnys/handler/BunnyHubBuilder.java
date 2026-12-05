@@ -226,6 +226,19 @@ public class BunnyHubBuilder {
         return this;
     }
 
+    private String commandGuildId;
+
+    /**
+     * Registers every slash command in this one server only and clears the global list, so the commands can be used
+     * nowhere else (a test bot that shares servers with others). Null (the default): commands are global.
+     */
+    public BunnyHubBuilder setCommandGuildOnly(String guildId) {
+        this.commandGuildId = guildId;
+        return this;
+    }
+
+    public String getCommandGuildId() { return commandGuildId; }
+
     // Getters so BunnyHub can read the configuration safely
 
 

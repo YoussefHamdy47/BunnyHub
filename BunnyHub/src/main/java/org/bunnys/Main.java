@@ -32,6 +32,8 @@ public class Main {
                 .addIntents(GatewayIntent.GUILD_MESSAGES, GatewayIntent.DIRECT_MESSAGES)
                 .addDeveloperIds("333644367539470337")
                 .addTestServerIds(Deployment.testServers(TokenLoader.getEnvQuietly("TEST_SERVERS")))
+                // A test instance shares servers with other people: its commands exist only in its own test server.
+                .setCommandGuildOnly(Deployment.testInstance() ? Deployment.TEST_COMMAND_SERVER : null)
                 .setLogActions(false);
     }
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BotUnavailable } from "@/components/games/bot-unavailable";
 import { DealCard } from "@/components/games/deal-card";
 import { CardGrid, LeavingSoon, Platform, Shelf } from "@/components/games/console-page";
+import { ConsoleTabs } from "@/components/games/console-tabs";
 import { Empty, PageHead } from "@/components/site/page-head";
 import { consoleNews, countView, renderTime } from "@/server/public-data";
 import { consoleView } from "@/server/views";
@@ -17,16 +18,13 @@ export default async function ConsolePage({ searchParams }: PageProps<"/console"
   countView("/console", (await searchParams).ref);
   const news = await consoleNews();
   const now = renderTime();
-  const v = news ? await consoleView(news.data) : null;
+  const v = news ? await consoleView(news.data, now) : null;
   const loading = news?.data.loading ?? false;
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6">
-      <PageHead title="Console">What PS Plus and Game Pass include, what you can play for a few days, and console deals. Memberships are always named.</PageHead>
-      <nav aria-label="Platforms" className="-mt-2 mb-8 flex gap-4 text-lg">
-        <a href="#playstation" className="underline-offset-4 hover:underline">PlayStation</a>
-        <a href="#xbox" className="underline-offset-4 hover:underline">Xbox</a>
-        <a href="#switch" className="underline-offset-4 hover:underline">Switch</a>
-      </nav>
+      <PageHead title="Console">PS Plus, Game Pass, free trials and console deals in one place.</PageHead>
+      {v?.status && <p className="-mt-4 mb-6 text-sm text-muted-foreground">{v.status}</p>}
+      <ConsoleTabs />
       {!news && <BotUnavailable what="This page" />}
       {v && (
         <>

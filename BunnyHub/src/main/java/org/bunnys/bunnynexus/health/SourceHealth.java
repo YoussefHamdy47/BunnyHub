@@ -98,6 +98,26 @@ public final class SourceHealth {
         return out;
     }
 
+    /**
+     * How one source stands, for pages. {@code stale}: past its limit without a success (the same rule as the
+     * warning). A source never reported yet is not stale: it has not run.
+     */
+    public record Status(String id, String label, Optional<Instant> lastSuccess, boolean stale) {}
+
+    /** Every source's status, in the order the sources were given. */
+    public List<Status> statuses(Instant now) { return statuses(sources.values(), store, now); }
+
+    /** The same for sources another system reports (deal stores), read from the shared store. */
+    public static List<Status> statuses(Collection<Source> sources, Store store, Instant now) {
+        List<Status> out = new ArrayList<>();
+        for (Source s : sources) {
+            var row = store.find(s.id());
+            boolean stale = row.map(r -> !Duration.between(r.reference(), now).minus(s.limit()).isNegative()).orElse(false);
+            out.add(new Status(s.id(), s.label(), row.flatMap(Row::lastSuccess), stale));
+        }
+        return out;
+    }
+
     static String warning(Source source, Row row, Instant now) {
         String since = row.lastSuccess().map(s -> "Last success <t:" + s.getEpochSecond() + ":R>.").orElse("No success since <t:" + row.since().getEpochSecond() + ":R>.");
         String problem = row.lastProblem().isBlank() ? "" : " Last problem: " + row.lastProblem() + ".";

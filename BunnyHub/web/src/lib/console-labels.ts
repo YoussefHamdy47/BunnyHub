@@ -1,46 +1,44 @@
 import type { Access } from "@/server/bot-api/schemas";
 
 /**
- * What a Console page entry is shown as (contract v8), exactly as the owner set it:
+ * What a Console page entry is shown as (contract v8): one short label, then a date line under it. Every card uses
+ * this, so the labels look the same everywhere:
  *
- * | access                                   | label                                   | line under it      |
- * | ---------------------------------------- | --------------------------------------- | ------------------ |
- * | in-game item (any access)                | In-game item                            |                    |
- * | free                                     | Free                                    |                    |
- * | subscription, PS Plus Essential          | Free with PS Plus Essential             |                    |
- * | subscription, PS Plus Extra / Premium    | With PS Plus Extra / With PS Plus Premium |                  |
- * | subscription, Game Pass (or a plan)      | With Game Pass / With Game Pass Ultimate |                   |
- * | trial needing a plan (Free Play Days)    | With Game Pass Essential                | Try until {date}   |
- * | trial anyone can play                    | Free to try until {time}                |                    |
- * | unknown, or a kind this site doesn't know | Giveaway                               |                    |
+ * | access                                   | label                        | date line under it                 |
+ * | ---------------------------------------- | ---------------------------- | ---------------------------------- |
+ * | in-game item (any access)                | In-game item                 | Until {date}, when it ends         |
+ * | free                                     | Free                         | Until {date}, when it ends         |
+ * | subscription, PS Plus Essential          | Free with PS Plus Essential  | the page's line (Until {claim day})|
+ * | subscription, PS Plus Extra / Premium    | With PS Plus Extra / Premium | the page's line, if any            |
+ * | subscription, Game Pass (or a plan)      | With Game Pass               | the page's line (From {day})       |
+ * | trial needing a plan (Free Play Days)    | With Game Pass Essential     | Until {date}                       |
+ * | trial anyone can play                    | Free to try                  | Until {date}                       |
+ * | unknown, or a kind this site doesn't know| Giveaway                     |                                    |
  *
+ * A date with a known time shows it ("Until Tue 8 Dec, 10:00 am PT"); a day-only date doesn't ("Until Sun 6 Dec").
  * "Free" is said only for `free`, Essential's monthly games (claimed and kept with the membership) and trials anyone
- * can play. Nothing that needs a membership to play is "free" except PS Plus Essential's monthly games, and that
- * always names the membership.
+ * can play. Nothing else that needs a membership reads as free.
  */
 export type ConsoleLabel = { text: string; sub: string | null };
 
-type Options = { item?: boolean; exact?: boolean };
+type Options = { item?: boolean; exact?: boolean; /** The date line when the access has no end of its own. */ line?: string | null };
 
 const PS_PLUS = /^ps-plus-(essential|extra|premium)$/;
 
-export function consoleLabel(access: Access, { item = false, exact = false }: Options = {}): ConsoleLabel {
-  if (item) return { text: "In-game item", sub: null };
+export function consoleLabel(access: Access, { item = false, exact = false, line = null }: Options = {}): ConsoleLabel {
+  const until = access.until ? `Until ${pacific(access.until, exact)}` : null;
+  if (item) return { text: "In-game item", sub: until ?? line };
   const service = access.service;
   switch (access.kind) {
     case "free":
-      return { text: "Free", sub: null };
+      return { text: "Free", sub: until ?? line };
     case "subscription": {
-      if (!service) return { text: "Needs a subscription", sub: null };
+      if (!service) return { text: "Needs a subscription", sub: until ?? line };
       const ps = PS_PLUS.exec(service.id);
-      if (ps) return { text: ps[1] === "essential" ? `Free with ${service.name}` : `With ${service.name}`, sub: null };
-      return { text: `With ${service.name}`, sub: null };
+      return { text: ps?.[1] === "essential" ? `Free with ${service.name}` : `With ${service.name}`, sub: until ?? line };
     }
-    case "trial": {
-      const until = access.until ? pacific(access.until, exact) : null;
-      if (service) return { text: `With ${service.name}`, sub: until ? `Try until ${until}` : null };
-      return { text: until ? `Free to try until ${until}` : "Free to try", sub: null };
-    }
+    case "trial":
+      return { text: service ? `With ${service.name}` : "Free to try", sub: until ?? line };
     default:
       return { text: "Giveaway", sub: null };
   }

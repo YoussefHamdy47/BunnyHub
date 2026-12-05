@@ -124,7 +124,8 @@ class FakePublicData implements PublicData {
                         "https://store.playstation.com/en-us/search/Hogwarts%20Legacy")));
         var art = Optional.of("https://store-images.s-microsoft.com/image/apps.2.jpg?w=800");
         var leaving = new org.bunnys.bunnynexus.consoles.ConsolePage.Shelved(new org.bunnys.bunnynexus.consoles.GamePass.Game("9NBLGGH4R315",
-                "Final Fantasy", art, true, Optional.empty(), Optional.of("Role playing"), 4.5, 900, List.of()),
+                "Final Fantasy\u2122", art, true, Optional.empty(), Optional.of("Role playing"), 4.5, 900, List.of(),
+                Optional.of("https://store-images.s-microsoft.com/image/apps.2c.jpg?w=300")),
                 Optional.of(java.time.LocalDate.of(2026, 12, 31)), Optional.empty());
         var leavingUndated = new org.bunnys.bunnynexus.consoles.ConsolePage.Shelved(new org.bunnys.bunnynexus.consoles.GamePass.Game("9PJ06TZX4NMH",
                 "Symphonia", Optional.empty(), true, Optional.empty()), Optional.empty(), Optional.empty());
@@ -137,12 +138,15 @@ class FakePublicData implements PublicData {
                 Optional.of(URI.create("https://news.xbox.com/en-us/2026/12/03/free-play-days-12-03-2026/")),
                 Optional.of(URI.create("https://www.purexbox.com/news/2026/12/free-play-days-try-these-xbox-games-for-free-december-3-9")),
                 Instant.parse("2026-12-03T16:00:00Z"), List.of(
-                new org.bunnys.bunnynexus.consoles.XboxWire.Game("House Flipper 2", Instant.parse("2026-12-07T07:59:00Z"), false, Optional.of("Essential")),
+                new org.bunnys.bunnynexus.consoles.XboxWire.Game("House Flipper 2", Instant.parse("2026-12-07T07:59:00Z"), false, Optional.of("Essential"),
+                        Optional.of("9N67Z2D5PHW2"), Optional.of("https://store-images.s-microsoft.com/image/apps.3.jpg?w=800")),
                 new org.bunnys.bunnynexus.consoles.XboxWire.Game("Diablo IV Season 16", Instant.parse("2026-12-08T18:00:00Z"), true, Optional.empty())));
         var item = new org.bunnys.bunnynexus.consoles.ConsoleItem("gamerpower:3412", "Destiny 2 Emblem Key", URI.create("https://www.gamerpower.com/destiny-2-emblem-key-giveaway"),
                 List.of("PlayStation", "Xbox", "PC"), Optional.of(Instant.parse("2026-12-20T02:00:00Z")), Optional.of("https://www.gamerpower.com/offers/1/x.jpg"));
         return new org.bunnys.bunnynexus.consoles.ConsolePage(List.of(monthly, catalog), List.of(leaving, leavingUndated), List.of(coming), List.of(added),
-                Optional.of(week), List.of(item), Map.of("ps_plus", NOW.minusSeconds(300)));
+                Optional.of(week), List.of(item), List.of(
+                new org.bunnys.bunnynexus.health.SourceHealth.Status("ps_plus", "PS Plus (PlayStation Blog)", Optional.of(NOW.minusSeconds(300)), false),
+                new org.bunnys.bunnynexus.health.SourceHealth.Status("pure_xbox", "Pure Xbox feed", Optional.of(NOW.minusSeconds(50_000)), true)));
     }
 
     Optional<org.bunnys.bunnynexus.consoles.ConsolePage> consolePage = Optional.of(samplePage());

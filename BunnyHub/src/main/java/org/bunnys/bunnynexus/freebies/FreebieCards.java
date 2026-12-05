@@ -8,7 +8,7 @@ import net.dv8tion.jda.api.entities.emoji.Emoji;
 import org.bunnys.utils.AppDesign;
 import org.bunnys.utils.Embeds;
 import static org.bunnys.bunnynexus.freebies.FreebieMessages.text;
-import static org.bunnys.bunnynexus.freebies.FreebieMessages.title;
+import static org.bunnys.bunnynexus.freebies.FreebieMessages.shownTitle;
 
 /**
  * The one public game card and its claim button, built only from the reviewed offer's saved metadata. Every store and
@@ -80,7 +80,7 @@ final class FreebieCards {
     /** {@code steps}: include the source's claim steps (DMs and the owner's review preview). */
     static MessageEmbed embed(FreebieOffer offer, String footer, boolean steps) {
         String mark = emoji(offer.store());
-        var card = Embeds.of(mark, text(title(offer.title()), 250 - mark.length()))
+        var card = Embeds.of(mark, text(shownTitle(offer.title()), 250 - mark.length()))
                 .setAuthor("BunnyNexus • " + (offer.bonus() ? "FREE BONUS" : "FREE GAME") + " • " + offer.store().label(), null, icon(offer.store()))
                 .setUrl(offer.claimUrl().toString())
                 .setDescription(text(offer.description(), 300))

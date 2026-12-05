@@ -402,6 +402,9 @@ public final class FreebieMessages {
         return new MessageCreateBuilder().setEmbeds(embed.build()).setAllowedMentions(List.of()).build();
     }
 
+    /** A title as shown in Discord: {@link #title} without ™ and ® (matching and stored titles keep them). */
+    static String shownTitle(String raw) { return org.bunnys.bunnynexus.details.GameTitles.plain(title(raw)); }
+
     /** GamerPower titles end in "(Store) Giveaway"; the store is already shown separately. */
     static String title(String raw) {
         String title = raw.strip();

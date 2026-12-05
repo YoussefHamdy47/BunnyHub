@@ -76,6 +76,15 @@ class DealCardsTest {
         assertTrue(text.contains("\\*Bold\\*"));
     }
 
+    @Test void titlesShowWithoutTrademarkMarks() {
+        var deal = new Deal("steam:2", DealStore.STEAM, "Battlefield™ 6 ®", URI.create("https://store.steampowered.com/app/2/"),
+                199, 1999, 90, 90, 5000, Optional.empty());
+        String text = DealCards.listCard(new DealSnapshot(List.of(deal), DealFixtures.FETCHED, 1), Optional.empty(), 0).plainText();
+        assertTrue(text.contains("Battlefield 6"), text);
+        assertFalse(text.contains("™") || text.contains("®"));
+        assertEquals("**Battlefield 6**", DealCards.newNames(List.of(deal)));
+    }
+
     @Test void aBoardWithAPingRoleOffersAGetPingedButton() throws Exception {
         var snapshot = DealFixtures.snapshot();
         var card = DealCards.boardCard(snapshot, DealCards.Notice.NONE, Optional.of("500000000000000001"));

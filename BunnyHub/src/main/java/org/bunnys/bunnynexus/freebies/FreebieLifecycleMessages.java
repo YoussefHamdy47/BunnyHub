@@ -16,7 +16,7 @@ import org.bunnys.utils.Embeds;
 import java.time.Instant;
 import java.util.*;
 import static org.bunnys.bunnynexus.freebies.FreebieMessages.text;
-import static org.bunnys.bunnynexus.freebies.FreebieMessages.title;
+import static org.bunnys.bunnynexus.freebies.FreebieMessages.shownTitle;
 
 /**
  * The ended card and the ending-soon reminder. Pure builders. The ended card is derived from the posted message
@@ -167,7 +167,7 @@ final class FreebieLifecycleMessages {
         int room = Math.max(60, 3500 / due.size() - 120);
         var lines = new StringBuilder();
         for (var d : due) {
-            lines.append("**[").append(text(title(d.offer().title()), Math.min(150, room))).append("](")
+            lines.append("**[").append(text(shownTitle(d.offer().title()), Math.min(150, room))).append("](")
                     .append(d.offer().claimUrl().toASCIIString()).append(")**");
             d.alertUrl().ifPresent(url -> lines.append(" · [alert](").append(url).append(")"));
             lines.append("\n");
@@ -179,7 +179,7 @@ final class FreebieLifecycleMessages {
         List<Button> buttons = new ArrayList<>();
         if (due.size() == 1) buttons.add(FreebieCards.claimButton(due.getFirst().offer()));
         else for (var d : due.subList(0, Math.min(5, due.size())))
-            buttons.add(Button.link(d.offer().claimUrl().toString(), FreebieMessages.label("Claim " + title(d.offer().title()))));
+            buttons.add(Button.link(d.offer().claimUrl().toString(), FreebieMessages.label("Claim " + shownTitle(d.offer().title()))));
         card.buttons(buttons).footer(reminderReference(key));
         if (!roleIds.isEmpty()) {
             var sorted = new TreeSet<>(roleIds);

@@ -54,16 +54,16 @@ final class PublicReads {
     record ConsoleDto(String updatedAt, boolean loading, PsPlusDto psPlus, List<GamePassDto> gamePass, List<SourceDto> sources,
                       PlayStationDto playstation, XboxDto xbox, @com.fasterxml.jackson.annotation.JsonProperty("switch") SwitchDto nintendoSwitch) {}
     // Contract v8: the Console page.
-    record SourceDto(String id, String updatedAt) {}
+    record SourceDto(String id, String label, String updatedAt, boolean stale) {}
     record TierGameDto(String name, List<String> platforms, String image, String description, String url, AccessDto access) {}
     record TierDto(String tier, String month, String from, String until, String url, List<TierGameDto> games) {}
     record ItemDto(String id, String title, List<String> platforms, String endsAt, String image, String url, AccessDto access) {}
     record PlayStationDto(List<TierDto> psPlus, List<ItemDto> items, List<DealDto> deals) {}
-    record LeavingDto(String id, String title, String image, String genre, String url, String leavingOn, AccessDto access) {}
-    record ComingDto(String id, String title, String image, String genre, String url, String comingOn, AccessDto access) {}
-    record AddedDto(String id, String title, String image, String genre, String url, String addedAt, AccessDto access) {}
+    record LeavingDto(String id, String title, String image, String cover, String genre, String url, String leavingOn, AccessDto access) {}
+    record ComingDto(String id, String title, String image, String cover, String genre, String url, String comingOn, AccessDto access) {}
+    record AddedDto(String id, String title, String image, String cover, String genre, String url, String addedAt, AccessDto access) {}
     record ShelvesDto(List<LeavingDto> leaving, List<ComingDto> coming, List<AddedDto> added) {}
-    record FreePlayGameDto(String title, String url, String endsAt, boolean endsAtExact, AccessDto access) {}
+    record FreePlayGameDto(String title, String url, String image, String endsAt, boolean endsAtExact, AccessDto access) {}
     record FreePlayDaysDto(String from, String until, String url, String backupUrl, List<FreePlayGameDto> games) {}
     record XboxDto(ShelvesDto gamePass, FreePlayDaysDto freePlayDays, List<ItemDto> items, List<DealDto> deals) {}
     record SwitchDto(List<ItemDto> items) {}
@@ -257,7 +257,7 @@ final class PublicReads {
                 link(g.link()).orElse(null), g.addedAt().toString())).filter(g -> g.url() != null).toList();
         var page = data.consolePage().orElse(org.bunnys.bunnynexus.consoles.ConsolePage.EMPTY);
         return new ConsoleDto(time(data.consoleUpdatedAt()), now.isEmpty(), ps, gp,
-                page.sources().entrySet().stream().map(e -> new SourceDto(e.getKey(), e.getValue().toString())).toList(),
+                page.sources().stream().map(st -> new SourceDto(st.id(), DetailsText.line(st.label(), 80), time(st.lastSuccess()), st.stale())).toList(),
                 new PlayStationDto(page.psPlus().stream().map(PublicReads::tier).toList(), items(page, "PlayStation"), consoleDeals(DealStore.PLAYSTATION)),
                 new XboxDto(shelves(page), page.freePlayDays().map(PublicReads::freePlayDays).orElse(null), items(page, "Xbox"), consoleDeals(DealStore.XBOX)),
                 // Switch shows only owner-reviewed items, and there are none yet.
@@ -284,15 +284,18 @@ final class PublicReads {
 
     private static ShelvesDto shelves(org.bunnys.bunnynexus.consoles.ConsolePage page) {
         return new ShelvesDto(
-                page.leaving().stream().map(s -> new LeavingDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), genre(s), s.game().link(),
+                page.leaving().stream().map(s -> new LeavingDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), cover(s), genre(s), s.game().link(),
                         s.date().map(Object::toString).orElse(null), GAME_PASS)).toList(),
-                page.coming().stream().map(s -> new ComingDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), genre(s), s.game().link(),
+                page.coming().stream().map(s -> new ComingDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), cover(s), genre(s), s.game().link(),
                         s.date().map(Object::toString).orElse(null), GAME_PASS)).toList(),
-                page.added().stream().map(s -> new AddedDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), genre(s), s.game().link(),
+                page.added().stream().map(s -> new AddedDto(s.game().id(), DetailsText.line(s.game().title(), 200), image(s), cover(s), genre(s), s.game().link(),
                         time(s.addedAt()), GAME_PASS)).toList());
     }
 
     private static String image(org.bunnys.bunnynexus.consoles.ConsolePage.Shelved s) { return s.game().image().flatMap(MediaHosts::allowed).orElse(null); }
+
+    /** Portrait box art for small tiles; null when the store has none. */
+    private static String cover(org.bunnys.bunnynexus.consoles.ConsolePage.Shelved s) { return s.game().cover().flatMap(MediaHosts::allowed).orElse(null); }
 
     private static String genre(org.bunnys.bunnynexus.consoles.ConsolePage.Shelved s) {
         return s.game().genre().map(x -> DetailsText.line(x, 60)).filter(x -> !x.isEmpty()).orElse(null);
@@ -306,7 +309,9 @@ final class PublicReads {
         String url = w.xboxWire().or(w::pureXbox).flatMap(PublicReads::link).orElse(null);
         String backup = w.xboxWire().isPresent() ? w.pureXbox().flatMap(PublicReads::link).orElse(null) : null;
         return new FreePlayDaysDto(w.from().toString(), w.until().toString(), url, backup, w.games().stream().map(g -> new FreePlayGameDto(
-                DetailsText.line(g.title(), 200), url, g.until().toString(), g.exact(), new AccessDto("trial",
+                // The game's own store page when the post links one, else the post.
+                DetailsText.line(g.title(), 200), g.productId().map(id -> "https://www.xbox.com/en-US/games/store/x/" + id).orElse(url),
+                g.image().flatMap(MediaHosts::allowed).orElse(null), g.until().toString(), g.exact(), new AccessDto("trial",
                 g.gamePass().map(plan -> new ServiceDto("game-pass-" + plan.toLowerCase(Locale.ROOT), "Game Pass " + plan)).orElse(null),
                 g.until().toString()))).toList());
     }

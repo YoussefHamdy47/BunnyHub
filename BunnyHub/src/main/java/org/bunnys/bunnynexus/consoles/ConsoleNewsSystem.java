@@ -16,6 +16,8 @@ import org.bunnys.utils.FailureDiagnostics;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.*;
@@ -129,7 +131,17 @@ public final class ConsoleNewsSystem {
     public static Optional<ConsolePage> page(Instant now) {
         var system = instance;
         if (system == null) return Optional.empty();
-        return Optional.of(ConsolePage.of(system.store.recent(now.minus(ConsoleNews.KEEP)), system.store.page(), system.health.lastSuccesses(), now));
+        return Optional.of(ConsolePage.of(system.store.recent(now.minus(ConsoleNews.KEEP)), system.store.page(), sources(system, now), now));
+    }
+
+    /** The console sources, then the PlayStation and Xbox deal stores (read from the same health store). */
+    private static List<org.bunnys.bunnynexus.health.SourceHealth.Status> sources(ConsoleNewsSystem system, Instant now) {
+        List<org.bunnys.bunnynexus.health.SourceHealth.Status> all = new ArrayList<>(system.health.statuses(now));
+        try {
+            all.addAll(org.bunnys.bunnynexus.health.SourceHealth.statuses(org.bunnys.bunnynexus.deals.DealSystem.consoleSources(),
+                    new org.bunnys.bunnynexus.health.SourceHealth.Mongo(DB.getDatabase()), now));
+        } catch (RuntimeException unreadable) { /* the console sources alone */ }
+        return all;
     }
 
     public static synchronized void shutdown() {

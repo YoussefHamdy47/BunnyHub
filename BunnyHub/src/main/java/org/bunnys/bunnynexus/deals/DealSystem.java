@@ -102,6 +102,12 @@ public final class DealSystem {
 
     public static Optional<DealSystem> current() { return Optional.ofNullable(instance); }
 
+    /** The PlayStation and Xbox deal stores' health sources, for the Console page's status line. */
+    public static List<org.bunnys.bunnynexus.health.SourceHealth.Source> consoleSources() {
+        var ids = Set.of(DealRefresh.sourceId(DealStore.PLAYSTATION), DealRefresh.sourceId(DealStore.XBOX));
+        return DealRefresh.sources().stream().filter(s -> ids.contains(s.id())).toList();
+    }
+
     private final DealPrices.Store prices;
 
     /** Price history is a nice-to-have: if the database refuses it, deals still show, without badges. */

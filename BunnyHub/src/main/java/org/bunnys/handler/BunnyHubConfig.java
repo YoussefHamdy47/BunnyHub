@@ -16,6 +16,7 @@ public final class BunnyHubConfig {
     private final String developerName;
     private final String developerUrl;
     private final List<String> testServerIds;
+    private final String commandGuildId;
     private final String commandPackage;
     private final String buttonPackage;
     private final String modalPackage;
@@ -43,6 +44,7 @@ public final class BunnyHubConfig {
         this.developerName = builder.getDeveloperName();
         this.developerUrl = builder.getDeveloperUrl();
         this.testServerIds = List.copyOf(builder.getTestServerIds());
+        this.commandGuildId = builder.getCommandGuildId();
         this.commandPackage = builder.getCommandPackage();
         this.buttonPackage = builder.getButtonPackage();
         this.modalPackage = builder.getModalPackage();
@@ -66,6 +68,8 @@ public final class BunnyHubConfig {
     public String getDeveloperName() { return developerName; }
     public String getDeveloperUrl() { return developerUrl; }
     public List<String> getTestServerIds() { return testServerIds; }
+    /** The one server every slash command is registered in, or null when they are global. */
+    public String getCommandGuildId() { return commandGuildId; }
     public String getCommandPackage() { return commandPackage; }
     public String getButtonPackage() { return buttonPackage; }
     public String getModalPackage() { return modalPackage; }

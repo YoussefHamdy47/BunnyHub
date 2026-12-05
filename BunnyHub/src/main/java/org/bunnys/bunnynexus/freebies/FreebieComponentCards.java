@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 import static org.bunnys.bunnynexus.freebies.FreebieAnnouncementCards.Member;
 import static org.bunnys.bunnynexus.freebies.FreebieAnnouncementCards.Status;
 import static org.bunnys.bunnynexus.freebies.FreebieMessages.text;
-import static org.bunnys.bunnynexus.freebies.FreebieMessages.title;
+import static org.bunnys.bunnynexus.freebies.FreebieMessages.shownTitle;
 
 /**
  * Announcement pages as Discord Components V2 messages (FREEBIE_COMPONENTS_V2): one plain card (no accent colour).
@@ -212,12 +212,12 @@ final class FreebieComponentCards {
         List<ContainerChildComponent> parts = new ArrayList<>();
         offer.image().ifPresent(i -> parts.add(MediaGallery.of(art(offer, i))));
         if (m.status() != Status.LIVE) {
-            parts.add(TextDisplay.of("## " + FreebieLifecycleMessages.ENDED_PREFIX + text(title(offer.title()), 200) + "\n**"
+            parts.add(TextDisplay.of("## " + FreebieLifecycleMessages.ENDED_PREFIX + text(shownTitle(offer.title()), 200) + "\n**"
                     + (m.status() == Status.WITHDRAWN ? FreebieLifecycleMessages.WITHDRAWN_TEXT : FreebieLifecycleMessages.ENDED_TEXT) + "**"));
             parts.add(TextDisplay.of(SUBTEXT + m.footer()));
             return Container.of(parts);
         }
-        String heading = "## [" + linkText(title(offer.title()), detail == Detail.BARE ? 80 : 200) + "](" + offer.claimUrl() + ")";
+        String heading = "## [" + linkText(shownTitle(offer.title()), detail == Detail.BARE ? 80 : 200) + "](" + offer.claimUrl() + ")";
         parts.add(TextDisplay.of(detail == Detail.FULL && !offer.description().isBlank()
                 ? heading + "\n" + excerpt(offer.description(), 300) : heading));
         parts.add(Separator.createDivider(Separator.Spacing.SMALL));
@@ -263,14 +263,14 @@ final class FreebieComponentCards {
             var offer = m.offer();
             if (dividers || i == 0) parts.add(Separator.createDivider(Separator.Spacing.SMALL));
             if (m.status() != Status.LIVE) {
-                parts.add(TextDisplay.of("### ~~" + text(title(offer.title()), titleRoom) + "~~\n"
+                parts.add(TextDisplay.of("### ~~" + text(shownTitle(offer.title()), titleRoom) + "~~\n"
                         + (m.status() == Status.WITHDRAWN ? FreebieLifecycleMessages.WITHDRAWN_TEXT : FreebieLifecycleMessages.ENDED_TEXT)));
                 continue;
             }
             boolean links = detail.compareTo(Detail.NO_LINKS) < 0;
             var body = new StringBuilder("### ").append(links
-                    ? "[" + linkText(title(offer.title()), titleRoom) + "](" + offer.claimUrl() + ")"
-                    : text(title(offer.title()), titleRoom)).append("\n").append(deal(offer, false));
+                    ? "[" + linkText(shownTitle(offer.title()), titleRoom) + "](" + offer.claimUrl() + ")"
+                    : text(shownTitle(offer.title()), titleRoom)).append("\n").append(deal(offer, false));
             m.facts().rating().ifPresent(r -> body.append("\n").append(r.line()));
             m.facts().repeat().ifPresent(r -> body.append("\n").append(SUBTEXT).append("Repeated Free Game · ").append(repeatLine(r)));
             // Each extra line is subtext of its own: the store (mixed pages), a short description, the region

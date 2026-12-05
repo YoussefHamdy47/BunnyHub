@@ -25,7 +25,14 @@
   } ],
   "sources" : [ {
     "id" : "ps_plus",
-    "updatedAt" : "2026-11-30T11:55:00Z"
+    "label" : "PS Plus (PlayStation Blog)",
+    "updatedAt" : "2026-11-30T11:55:00Z",
+    "stale" : false
+  }, {
+    "id" : "pure_xbox",
+    "label" : "Pure Xbox feed",
+    "updatedAt" : "2026-11-29T22:06:40Z",
+    "stale" : true
   } ],
   "playstation" : {
     "psPlus" : [ {
@@ -107,8 +114,9 @@
     "gamePass" : {
       "leaving" : [ {
         "id" : "9NBLGGH4R315",
-        "title" : "Final Fantasy",
+        "title" : "Final Fantasy™",
         "image" : "https://store-images.s-microsoft.com/image/apps.2.jpg?w=800",
+        "cover" : "https://store-images.s-microsoft.com/image/apps.2c.jpg?w=300",
         "genre" : "Role playing",
         "url" : "https://www.xbox.com/en-US/games/store/x/9NBLGGH4R315",
         "leavingOn" : "2026-12-31",
@@ -124,6 +132,7 @@
         "id" : "9PJ06TZX4NMH",
         "title" : "Symphonia",
         "image" : null,
+        "cover" : null,
         "genre" : null,
         "url" : "https://www.xbox.com/en-US/games/store/x/9PJ06TZX4NMH",
         "leavingOn" : null,
@@ -140,6 +149,7 @@
         "id" : "9N8WTRRSQ5FK",
         "title" : "Schedule I",
         "image" : null,
+        "cover" : null,
         "genre" : null,
         "url" : "https://www.xbox.com/en-US/games/store/x/9N8WTRRSQ5FK",
         "comingOn" : "2026-12-10",
@@ -156,6 +166,7 @@
         "id" : "9NBLGGH1Z7TW",
         "title" : "Ori and the Will of the Wisps",
         "image" : "https://store-images.s-microsoft.com/image/apps.1.jpg?w=800",
+        "cover" : null,
         "genre" : "Platformer",
         "url" : "https://www.xbox.com/en-US/games/store/x/9NBLGGH1Z7TW",
         "addedAt" : "2026-11-27T10:00:00Z",
@@ -176,7 +187,8 @@
       "backupUrl" : "https://www.purexbox.com/news/2026/12/free-play-days-try-these-xbox-games-for-free-december-3-9",
       "games" : [ {
         "title" : "House Flipper 2",
-        "url" : "https://news.xbox.com/en-us/2026/12/03/free-play-days-12-03-2026/",
+        "url" : "https://www.xbox.com/en-US/games/store/x/9N67Z2D5PHW2",
+        "image" : "https://store-images.s-microsoft.com/image/apps.3.jpg?w=800",
         "endsAt" : "2026-12-07T07:59:00Z",
         "endsAtExact" : false,
         "access" : {
@@ -190,6 +202,7 @@
       }, {
         "title" : "Diablo IV Season 16",
         "url" : "https://news.xbox.com/en-us/2026/12/03/free-play-days-12-03-2026/",
+        "image" : null,
         "endsAt" : "2026-12-08T18:00:00Z",
         "endsAtExact" : true,
         "access" : {

@@ -17,7 +17,8 @@ import java.util.*;
 
 /** The hosts the console news reads, and nothing else. Blocking: call from the console news thread. */
 final class ConsoleFeeds implements ConsoleNews.Source, AutoCloseable {
-    static final String PS_FEED = "https://" + PsPlusPost.HOST + "/feed/";
+    /** The PlayStation Plus category only: on the main feed, a month-old Game Catalog post is pushed out by other news within days. */
+    static final String PS_FEED = "https://" + PsPlusPost.HOST + "/category/ps-plus/feed/";
     static final Set<String> HOSTS = Set.of(PsPlusPost.HOST, GamePass.SIGLS, GamePass.CATALOG, FreeWeekend.HOST, ConsoleItem.HOST, XboxWire.HOST);
     static final int MAX_BYTES = 4 * 1024 * 1024;
     static final Duration TIMEOUT = Duration.ofSeconds(20);

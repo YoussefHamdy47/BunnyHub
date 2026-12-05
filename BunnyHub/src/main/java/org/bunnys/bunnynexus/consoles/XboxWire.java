@@ -36,7 +36,13 @@ public final class XboxWire {
      * {@code gamePass}: the lowest Game Pass plan the post names as needed ("Essential"), empty when anyone with an
      * Xbox account can play.
      */
-    public record Game(String title, Instant until, boolean exact, Optional<String> gamePass) {}
+    public record Game(String title, Instant until, boolean exact, Optional<String> gamePass, Optional<String> productId, Optional<String> image) {
+        public Game(String title, Instant until, boolean exact, Optional<String> gamePass) {
+            this(title, until, exact, gamePass, Optional.empty(), Optional.empty());
+        }
+
+        Game withImage(String url) { return new Game(title, until, exact, gamePass, productId, Optional.of(url)); }
+    }
 
     /** One Free Play Days post: the week's main window ({@code from} to {@code until}, days) and its games. */
     public record Week(LocalDate from, LocalDate until, URI link, Instant published, List<Game> games) {
@@ -45,7 +51,8 @@ public final class XboxWire {
         Document toDocument() {
             return new Document("from", from.toString()).append("until", until.toString()).append("link", link.toString())
                     .append("published", Date.from(published)).append("games", games.stream().map(g -> new Document("title", g.title())
-                            .append("until", Date.from(g.until())).append("exact", g.exact()).append("gamePass", g.gamePass().orElse(null))).toList());
+                            .append("until", Date.from(g.until())).append("exact", g.exact()).append("gamePass", g.gamePass().orElse(null))
+                            .append("productId", g.productId().orElse(null)).append("image", g.image().orElse(null))).toList());
         }
 
         static Optional<Week> read(Document d) {
@@ -53,7 +60,9 @@ public final class XboxWire {
                 var link = URI.create(d.getString("link"));
                 if (!HOST.equals(link.getHost())) return Optional.empty();
                 List<Game> games = d.getList("games", Document.class, List.of()).stream().map(g -> new Game(g.getString("title"),
-                        g.getDate("until").toInstant(), g.getBoolean("exact", false), Optional.ofNullable(g.getString("gamePass")))).toList();
+                        g.getDate("until").toInstant(), g.getBoolean("exact", false), Optional.ofNullable(g.getString("gamePass")),
+                        Optional.ofNullable(g.getString("productId")).filter(id -> STORE_ID.matcher(id).matches()),
+                        Optional.ofNullable(g.getString("image")).filter(GamePass::imageHost))).toList();
                 return Optional.of(new Week(LocalDate.parse(d.getString("from")), LocalDate.parse(d.getString("until")), link,
                         d.getDate("published").toInstant(), games));
             } catch (RuntimeException unreadable) { return Optional.empty(); }
@@ -139,7 +148,52 @@ public final class XboxWire {
             Moment end = moment(anyone, 8, published);
             for (String title : titles(anyone.group(1))) games.put(title, new Game(title, end.instant(), end.exact(), Optional.empty()));
         }
-        return Optional.of(new Week(from, until, item.link(), item.published(), List.copyOf(games.values())));
+        // Each game's store page, from the post's own link on its name.
+        var links = storeLinks(item.html());
+        List<Game> linked = games.values().stream().map(g -> {
+            var id = Optional.ofNullable(links.get(normalize(g.title()))).or(() -> Optional.ofNullable(links.get(base(g.title()))));
+            return new Game(g.title(), g.until(), g.exact(), g.gamePass(), id, Optional.empty());
+        }).toList();
+        return Optional.of(new Week(from, until, item.link(), item.published(), linked));
+    }
+
+    static final Pattern STORE_ID = Pattern.compile("^[0-9A-Z]{12}$");
+    /** {@code <a href="https://www.xbox.com/en-GB/games/store/diablo-iv/9nqrcd3w41l3">Diablo IV</a>}. */
+    private static final Pattern STORE_LINK = Pattern.compile("<a\\s[^>]*href=\"https://(?:www\\.)?xbox\\.com/[a-zA-Z-]{2,5}/games/store/[^/\"]+/([0-9A-Za-z]{12})/?\"[^>]*>(.*?)</a>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+    /** The product IDs the post links game names to, by {@link #normalize normalized} link text; the first link of a name wins. */
+    static Map<String, String> storeLinks(String html) {
+        Map<String, String> out = new HashMap<>();
+        Matcher m = STORE_LINK.matcher(html);
+        while (m.find()) {
+            String name = normalize(text(m.group(2)));
+            if (!name.isEmpty()) out.putIfAbsent(name, m.group(1).toUpperCase(Locale.ROOT));
+        }
+        return out;
+    }
+
+    private static final Pattern SUFFIX = Pattern.compile("\\s+(?:season\\s+\\d+|game\\s+preview|(?:standard|deluxe|digital\\s+deluxe|ultimate|gold|complete|definitive"
+            + "|premium|enhanced|anniversary|special|game\\s+of\\s+the\\s+year|goty|cross\\s+gen|xbox\\s+series\\s+x\\s+s|xbox\\s+one)\\s+edition)$");
+
+    /**
+     * A {@link #normalize normalized} title without a season or edition at its end ("Diablo IV Season 16" and "Diablo IV"
+     * are both "diablo iv"). Only for finding a game's picture, never for its dates.
+     */
+    static String base(String title) {
+        String s = normalize(title);
+        for (int i = 0; i < 2; i++) {
+            String next = SUFFIX.matcher(s).replaceFirst("");
+            if (next.equals(s) || next.isEmpty()) break;
+            s = next;
+        }
+        return s;
+    }
+
+    /** The same game for picture purposes: equal titles, or equal without a season or edition at the end. */
+    static boolean sameGame(String a, String b) {
+        String na = normalize(a), nb = normalize(b);
+        return !na.isEmpty() && (na.equals(nb) || base(a).equals(base(b)));
     }
 
     /** "Ultimate, Premium and Essential" is "Essential": the lowest plan named. */
