@@ -120,30 +120,43 @@ class GuildAccessTest {
 
     @Test void atMostFourLookupsRunAtOnce() throws Exception {
         Member member = mock(Member.class);
-        CountDownLatch release = new CountDownLatch(1);
-        AtomicInteger running = new AtomicInteger(), peak = new AtomicInteger();
+        CountDownLatch entered = new CountDownLatch(DiscordView.REST_IN_FLIGHT);
+        CountDownLatch rejected = new CountDownLatch(8 - DiscordView.REST_IN_FLIGHT);
+        Queue<CompletableFuture<Member>> calls = new ConcurrentLinkedQueue<>();
         Guild guild = mock(Guild.class);
         when(guild.getId()).thenReturn(GUILD);
         @SuppressWarnings("unchecked") CacheRestAction<Member> action = mock(CacheRestAction.class, RETURNS_SELF);
-        when(action.submit()).thenAnswer(a -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-            peak.accumulateAndGet(running.incrementAndGet(), Math::max);
-            try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-            running.decrementAndGet();
-            return member;
-        }));
+        // Keep requests in flight without depending on the common pool's CPU-dependent worker count.
+        when(action.submit()).thenAnswer(a -> {
+            var call = new CompletableFuture<Member>();
+            calls.add(call);
+            entered.countDown();
+            return call;
+        });
         when(guild.retrieveMemberById(anyString())).thenReturn(action);
         var view = DiscordView.of(client(guild), new RateLimiter(clock), clock);
         ExecutorService pool = Executors.newFixedThreadPool(8);
         List<Future<DiscordView.MemberCheck>> results = new ArrayList<>();
-        for (int i = 0; i < 8; i++) { String user = "30000000000000003" + i; results.add(pool.submit(() -> view.member(GUILD, user))); }
-        for (int i = 0; i < 50 && running.get() < DiscordView.REST_IN_FLIGHT; i++) TimeUnit.MILLISECONDS.sleep(20);
-        TimeUnit.MILLISECONDS.sleep(100);
-        release.countDown();
-        int busy = 0;
-        for (var f : results) if (f.get(5, TimeUnit.SECONDS) == DiscordView.MemberCheck.BUSY) busy++;
-        pool.shutdownNow();
-        assertEquals(DiscordView.REST_IN_FLIGHT, peak.get());
-        assertEquals(8 - DiscordView.REST_IN_FLIGHT, busy);
+        try {
+            for (int i = 0; i < 8; i++) {
+                String user = "30000000000000003" + i;
+                results.add(pool.submit(() -> {
+                    var result = view.member(GUILD, user);
+                    if (result == DiscordView.MemberCheck.BUSY) rejected.countDown();
+                    return result;
+                }));
+            }
+            assertTrue(entered.await(2, TimeUnit.SECONDS), "four requests entered");
+            assertTrue(rejected.await(500, TimeUnit.MILLISECONDS), "the other four were refused while requests stayed in flight");
+            assertEquals(DiscordView.REST_IN_FLIGHT, calls.size());
+            calls.forEach(call -> call.complete(member));
+            int busy = 0;
+            for (var f : results) if (f.get(5, TimeUnit.SECONDS) == DiscordView.MemberCheck.BUSY) busy++;
+            assertEquals(8 - DiscordView.REST_IN_FLIGHT, busy);
+        } finally {
+            calls.forEach(call -> call.complete(member));
+            pool.shutdownNow();
+        }
     }
 
     /** A lookup already on the wire is cut off after 3 s and cancelled (JDA's own timeout() only bounds its queue). */
