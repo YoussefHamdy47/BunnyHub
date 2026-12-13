@@ -96,10 +96,6 @@ public final class FreebieDashboard {
     }
 
     /** Every dashboard control re-checks this: the clicker still manages the server the control was built for. */
-    public static boolean canManage(Guild guild, Member member, String guildId) {
-        return guild != null && member != null && guild.getId().equals(guildId) && member.hasPermission(Permission.MANAGE_SERVER);
-    }
-
     public static MessageEditData asEdit(Reply reply) {
         return reply.card().edit();
     }
@@ -122,7 +118,7 @@ public final class FreebieDashboard {
         var text = new StringBuilder(notice == null || notice.isBlank() ? "" : notice + "\n\n")
                 .append("Get a ping here whenever a game goes free to keep. Pick one:\n\n")
                 .append("**Set Up Everything** · one click. I create a **Free Games** category with a read-only `#free-games` channel, ")
-                .append("a ping role for each kind of game (PC, indie, console, mobile) and a role picker so members choose their own pings")
+                .append("a ping role for each kind of game (PC, indie, PlayStation, Xbox, Switch, mobile) and a role picker so members choose their own pings")
                 .append(deals ? ", plus `#deals` for big discounts" : "").append(". Games that are free right now are posted straight away.\n")
                 .append("**Use My Own Channel** · pick a channel and, if you like, a role to ping.\n")
                 .append("**Choose Myself** · set a channel, launchers and pings for each kind of game.");
@@ -165,7 +161,10 @@ public final class FreebieDashboard {
             extras.add(Button.primary(RUN_PREFIX + ":" + DealBoardSetup.AUTO_ACTION + ":" + id, "Create Deals Board"));
         updatesOff.ifPresent(off -> extras.add(Button.secondary(RUN_PREFIX + ":" + UPDATES + ":" + id + ":" + (off ? "on" : "off"),
                 off ? "Turn Product Updates On" : "Turn Product Updates Off")));
-        List<ActionRow> rows = new ArrayList<>(List.of(ActionRow.of(sections), ActionRow.of(
+        // Six sections and the Deals Board: Discord allows five buttons a row.
+        List<ActionRow> rows = new ArrayList<>();
+        for (int i = 0; i < sections.size(); i += 5) rows.add(ActionRow.of(sections.subList(i, Math.min(i + 5, sections.size()))));
+        rows.addAll(List.of(ActionRow.of(
                 (saved.isEmpty() ? Button.primary(NAV_PREFIX + ":" + QUICK + ":" + id, "Use My Own Channel")
                         : Button.secondary(NAV_PREFIX + ":" + QUICK + ":" + id, "Use My Own Channel")),
                 Button.secondary(NAV_PREFIX + ":" + AUTO + ":" + id, "Create Channels for Me"),

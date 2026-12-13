@@ -127,10 +127,15 @@ final class FreebieSourceStore {
                 String decision = decisions == null ? null : decisions.getString(token);
                 if ("separate".equals(decision)) return materialize(existing, token, now);
                 Document pending = existing.get("sourceCandidates", Document.class);
+                // The owner already decided ("ignore") or is asked on a card (pending): neither is silent.
                 if ("ignore".equals(decision) || pending != null && pending.containsKey(token)) return false;
-                if ("PURGED".equals(existing.getString("state"))) return false;
+                if ("PURGED".equals(existing.getString("state"))) {
+                    FreebieSetAside.note(c.identity(), FreebieSetAside.describe(existing, c.identity()),
+                            "listed again, but its record was purged by retention");
+                    return false;
+                }
                 List<org.bson.conversions.Bson> seen = new ArrayList<>(List.of(
-                        set("lastSeenAt", Date.from(now)), set("missingPolls", 0), set("gone", false),
+                        set("lastSeenAt", Date.from(now)), set("missingPolls", 0), set("gone", false), unset("goneAt"),
                         set("evidence." + c.provider().id, new Document("missing", 0).append("seenAt", Date.from(now)).append("identity", c.identity()))));
                 // Offers stored before a source reported a price get it the next time they are seen, while still in
                 // review: approved cards keep exactly what the owner approved.
@@ -141,13 +146,16 @@ final class FreebieSourceStore {
                 // Conditional on the state read, so rules chosen for a pending review never land on an approved offer.
                 var applied = offers.updateOne(and(eq("_id", existing.getString("_id")), eq("state", existing.getString("state"))), combine(seen));
                 if (applied.getMatchedCount() == 0) continue;
-                return false;
+                return listedAgain(existing, c, now);
             }
             var verified = verifiedMatch(c, now);
             if (verified.isPresent()) {
                 Match match = verified.get();
                 // Ambiguous repeat giveaways and edition/add-on differences: an owner decides; nothing joins automatically.
-                boolean owner = match.ambiguous() || FreebieIdentity.editionConflict(match.row().getString("title"), c.title());
+                // So does a report of a giveaway whose record is no longer live (expired, rejected or stopped): joining it
+                // would set the report aside with no card, so the owner gets the question card instead.
+                boolean owner = match.ambiguous() || FreebieIdentity.editionConflict(match.row().getString("title"), c.title())
+                        || !LIVE.contains(match.row().getString("state"));
                 if (owner ? reserve(match.row(), c, fresh) : join(match.row(), c, now)) return false;
                 continue;
             }
@@ -164,6 +172,42 @@ final class FreebieSourceStore {
         throw new IllegalStateException("Source identity contention; retry later");
     }
     record Match(Document row, boolean ambiguous) {}
+
+    /** States whose offer has (or is getting) its own review card, so a report joining it is represented. */
+    static final Set<String> LIVE = Set.of("PENDING", "APPROVED", "COMPLETED");
+
+    /**
+     * A report of an offer already on record. Live: nothing to do (it has its card). Expired by the bot, not the owner,
+     * and not past its end: the feed lists it as active again, so it goes back to review with a new card (this was how a
+     * giveaway that dropped off the feed for two polls before its review was set aside for good). Anything else is
+     * logged once with the reason. True when the offer is back in review.
+     */
+    private boolean listedAgain(Document existing, FreebieFeed.Candidate c, Instant now) {
+        String state = existing.getString("state");
+        if (LIVE.contains(state)) return false;
+        String what = FreebieSetAside.describe(existing, c.identity());
+        Date end = existing.getDate("endsAt");
+        boolean ended = end != null && !end.toInstant().isAfter(now);
+        if ("EXPIRED".equals(state) && existing.get("decidedBy") == null && !ended && !existing.getBoolean("stoppedByOwner", false)) {
+            var reopened = offers.updateOne(and(eq("_id", existing.getString("_id")), eq("state", "EXPIRED"), eq("decidedBy", null)),
+                    combine(set("state", "PENDING"), inc("revision", 1L), set("updatedAt", Date.from(now)), set("reviewMessageId", null),
+                            unset("reviewPostToken"), unset("reviewPostUntil"), unset("reviewPostAttempted"), unset("reviewPostChannelId"),
+                            set("reopenedAt", Date.from(now))));
+            if (reopened.getModifiedCount() == 1) {
+                FreebieSetAside.tell("Back in review: " + what + " is listed as active again after it was expired without a decision.");
+                return true;
+            }
+            return false;
+        }
+        String why = switch (state) {
+            case "EXPIRED" -> ended ? "listed again after its end date; it expired" : "listed again, but it expired after an owner decision";
+            case "REJECTED" -> "listed again, but the owner rejected it";
+            case "STOPPED" -> "listed again, but it was stopped" + (existing.getBoolean("stoppedByOwner", false) ? " by the owner" : " after it ended");
+            default -> "listed again in state " + state;
+        };
+        FreebieSetAside.note(c.identity(), what, why);
+        return false;
+    }
 
     /**
      * The saved giveaway this report verifiably describes: the same normalized Epic product page, the same launcher
@@ -241,7 +285,7 @@ final class FreebieSourceStore {
         Document evidence = new Document(saved.get("evidence", Document.class).get(child.getString("source"), Document.class));
         evidence.put("seenAt", Date.from(now));
         offers.updateOne(and(eq("_id", id), ne("state", "PURGED")), combine(set("lastSeenAt", Date.from(now)),
-                set("gone", false), set("evidence." + child.getString("source"), evidence)));
+                set("gone", false), unset("goneAt"), set("evidence." + child.getString("source"), evidence)));
         return result.getUpsertedId() != null;
     }
     Optional<Document> conflict() {
@@ -320,7 +364,7 @@ final class FreebieSourceStore {
             boolean absent = evidence.values().stream().allMatch(v -> ((Document) v).getInteger("missing", 0) >= 2);
             if (!absent) continue;
             Document changed = offers.findOneAndUpdate(and(eq("_id", d.getString("_id")), eq("evidence", evidence), ne("gone", true)),
-                    set("gone", true), new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
+                    combine(set("gone", true), set("goneAt", Date.from(Instant.now()))), new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
             if (changed != null) ended.add(FreebieOffer.read(changed));
         }
         return ended;

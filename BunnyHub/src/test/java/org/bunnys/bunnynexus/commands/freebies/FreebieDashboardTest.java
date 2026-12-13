@@ -41,7 +41,7 @@ class FreebieDashboardTest {
         assertEquals(Optional.of(CHANNEL), major.mainChannel());
         assertEquals(Optional.empty(), major.role(), "mixed roles have no single default");
         assertEquals(Optional.of(ROLE), states.get(FreebieSection.MOBILE).role());
-        assertFalse(states.get(FreebieSection.CONSOLE).on());
+        assertFalse(states.get(FreebieSection.PLAYSTATION).on());
     }
 
     @Test void sectionButtonCarriesItsStateIntoTheForm() {
@@ -69,13 +69,13 @@ class FreebieDashboardTest {
     }
 
     @Test void anOffSectionOpensWithEveryLauncherTickedAndNoDefaults() {
-        var state = FreebieDashboard.states(List.of()).get(FreebieSection.CONSOLE);
+        var state = FreebieDashboard.states(List.of()).get(FreebieSection.PLAYSTATION);
         String[] args = FreebieDashboard.sectionButton(guild(), state).getCustomId().split(":", -1);
         assertEquals("-", args[4]);
         assertEquals("-", args[5]);
         var labels = FreebieDashboardForms.sectionForm(args).orElseThrow().getComponents().stream().map(c -> (Label) c).toList();
         assertTrue(labels.get(0).getChild().asEntitySelectMenu().getDefaultValues().isEmpty());
-        assertEquals(Set.of("playstation", "psplus", "gamepass", "xbox", "switch"), ticked(labels.get(2).getChild().asStringSelectMenu().getOptions()));
+        assertEquals(Set.of("playstation"), ticked(labels.get(2).getChild().asStringSelectMenu().getOptions()));
     }
 
     @Test void malformedSectionIdsAreRefused() {
@@ -192,7 +192,8 @@ class FreebieDashboardTest {
         var guild = guild();
         when(guild.getSelfMember()).thenReturn(mock(net.dv8tion.jda.api.entities.SelfMember.class));
         var empty = FreebieDashboard.advanced(guild, List.of(), null);
-        var row = empty.rows().get(1).getButtons();
+        assertEquals(List.of(5, 1), empty.rows().subList(0, 2).stream().map(r -> r.getButtons().size()).toList(), "six sections: five buttons a row at most");
+        var row = empty.rows().get(2).getButtons();
         assertEquals(List.of("Use My Own Channel", "Create Channels for Me", "Launcher Pings", "Post Role Picker", "Help"),
                 row.stream().map(b -> b.getLabel()).toList());
         assertEquals(net.dv8tion.jda.api.components.buttons.ButtonStyle.PRIMARY, row.getFirst().getStyle());
@@ -208,12 +209,12 @@ class FreebieDashboardTest {
     }
 
     @Test void autoSetupControlsCarryTheChosenSections() {
-        var view = FreebieDashboard.autoSetup(GUILD, EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.CONSOLE));
+        var view = FreebieDashboard.autoSetup(GUILD, EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.PLAYSTATION));
         var buttons = view.rows().get(1).getComponents().stream().map(c -> c.asButton().getCustomId()).toList();
-        assertEquals(FreebieDashboard.RUN_PREFIX + ":one:" + GUILD + ":mc", buttons.get(0));
-        assertEquals(FreebieDashboard.RUN_PREFIX + ":split:" + GUILD + ":mc", buttons.get(1));
+        assertEquals(FreebieDashboard.RUN_PREFIX + ":one:" + GUILD + ":ms", buttons.get(0));
+        assertEquals(FreebieDashboard.RUN_PREFIX + ":split:" + GUILD + ":ms", buttons.get(1));
         var picker = view.rows().getFirst().getComponents().getFirst().asStringSelectMenu();
-        assertEquals(Set.of("m", "c"), ticked(picker.getOptions()));
+        assertEquals(Set.of("m", "s"), ticked(picker.getOptions()));
         for (var row : view.rows()) for (var c : row.getComponents())
             if (c instanceof net.dv8tion.jda.api.components.attribute.ICustomId custom) assertTrue(custom.getCustomId().length() <= 100);
     }
@@ -261,11 +262,11 @@ class FreebieDashboardTest {
         var saved = List.of(new Subscription(GUILD, "9223372036854775804", FreebieStore.EPIC, Optional.empty()),
                 new Subscription(GUILD, "9223372036854775805", FreebieStore.PLAYSTATION, Optional.empty()),
                 new Subscription(GUILD, "9223372036854775806", FreebieStore.ANDROID, Optional.empty()));
-        var pcAndConsole = EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.CONSOLE);
+        var pcAndConsole = EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.PLAYSTATION);
         // Their current channels are replaced; mobile's is kept.
         assertEquals(3, FreebieAutoSetup.channelsAfterAutoSetup(saved, pcAndConsole, true));
         assertEquals(2, FreebieAutoSetup.channelsAfterAutoSetup(saved, pcAndConsole, false));
-        assertEquals(4, FreebieAutoSetup.channelsAfterAutoSetup(List.of(), EnumSet.allOf(FreebieSection.class), true));
+        assertEquals(6, FreebieAutoSetup.channelsAfterAutoSetup(List.of(), EnumSet.allOf(FreebieSection.class), true));
     }
 
     @Test void rolePickerNeverPingsAndMergesSharedRoles() {

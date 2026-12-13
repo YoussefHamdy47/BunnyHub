@@ -21,6 +21,7 @@ class ConsoleTipsIT {
     final Instant now = Instant.parse("2026-12-01T12:00:00Z");
     final Map<String, byte[]> responses = new HashMap<>();
     final List<String> posted = new ArrayList<>();
+    final List<MessageCreateData> cards = new ArrayList<>();
     int newGames;
 
     @BeforeAll void start() throws Exception { replica = new LocalReplicaSet(); }
@@ -29,7 +30,7 @@ class ConsoleTipsIT {
         db = replica.client.getDatabase("tips_it_" + UUID.randomUUID().toString().replace("-", ""));
         repository = new FreebieRepository(db);
         repository.installIndexes();
-        responses.clear(); posted.clear(); newGames = 0;
+        responses.clear(); posted.clear(); cards.clear(); newGames = 0;
         String empty = "<?xml version=\"1.0\"?><rss><channel></channel></rss>";
         for (var s : ConsoleHeadlines.SOURCES) responses.put(s.feed().toString(), empty.getBytes());
     }
@@ -44,7 +45,7 @@ class ConsoleTipsIT {
             }
             @Override public void commit() {}
             @Override public void rollback() {}
-        }, () -> {}, (FreebieStore store, MessageCreateData card) -> posted.add(store.id() + " " + card.getComponents().size()),
+        }, () -> {}, (FreebieStore store, MessageCreateData card) -> cards.add(card) && posted.add(store.id() + " " + card.getComponents().size()),
                 repository, () -> newGames++, Clock.fixed(now, ZoneOffset.UTC));
     }
 
@@ -87,6 +88,23 @@ class ConsoleTipsIT {
         assertEquals(Date.from(Instant.parse("2026-12-03T09:59:59Z")), offer.getDate("endsAt"), "the store's own end date");
         assertEquals("Microsoft Store", FreebieOffer.read(offer).sourceLabel());
         assertFalse(tips.add(tip, store, "", "").added(), "never twice");
+    }
+
+    @Test void aTipKeepsOnlyFactsAndNeverTheirHeadline() {
+        String link = "https://www.purexbox.com/news/2026/12/free-game";
+        String theirs = "Xbox Makes 2021 Game Free For Limited Time, No Game Pass Required";
+        headline(theirs, link, now.minus(Duration.ofHours(2)));
+        // A tip saved before this rule still carries a headline.
+        db.getCollection(ConsoleTips.COLLECTION).insertOne(new Document("_id", "old0000000000000").append("link", "https://www.purexbox.com/news/old")
+                .append("title", "Their old headline").append("source", "Pure Xbox").append("store", "xbox").append("foundAt", Date.from(now)).append("state", "posted"));
+        assertEquals(1, tips().run());
+        Document tip = db.getCollection(ConsoleTips.COLLECTION).find(eq("_id", ConsoleTips.id(link))).first();
+        assertEquals(new TreeSet<>(List.of("_id", "link", "source", "store", "published", "foundAt", "state", "postedAt")), new TreeSet<>(tip.keySet()));
+        assertFalse(db.getCollection(ConsoleTips.COLLECTION).find(eq("_id", "old0000000000000")).first().containsKey("title"), "old headlines are dropped");
+        String shown = cards.getFirst().toData().toString();
+        assertFalse(shown.contains("Limited Time") || shown.contains("2021 Game"), shown);
+        assertTrue(shown.contains("Pure Xbox has a story that may be about an Xbox game free to keep."), shown);
+        assertTrue(shown.contains(link), shown);
     }
 
     @Test void aPlayStationLinkNeedsATitleAndOldOrForeignLinksAreRefused() {

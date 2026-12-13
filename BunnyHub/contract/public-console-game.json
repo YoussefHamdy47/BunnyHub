@@ -1,0 +1,100 @@
+{
+  "publicId" : "xboxleave2",
+  "slug" : "sniper-ghost-warrior-contracts-2",
+  "platform" : "xbox",
+  "productId" : "9NBLGGH4R315",
+  "title" : "Sniper Ghost Warrior Contracts 2",
+  "image" : "https://store-images.s-microsoft.com/image/apps.4785.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.e813deee-e288-45a9-8144-e68d43e154f1?w=1920",
+  "storeUrl" : "https://www.xbox.com/en-US/games/store/x/9NBLGGH4R315",
+  "status" : "listed",
+  "goneAt" : null,
+  "ways" : [ {
+    "kind" : "subscription",
+    "service" : {
+      "id" : "game-pass",
+      "name" : "Game Pass"
+    },
+    "day" : "2026-12-15",
+    "until" : null,
+    "priceCents" : null,
+    "normalCents" : null,
+    "percentOff" : null
+  }, {
+    "kind" : "deal",
+    "service" : null,
+    "day" : null,
+    "until" : "2026-12-10T08:00:00Z",
+    "priceCents" : 1199,
+    "normalCents" : 3999,
+    "percentOff" : 70
+  } ],
+  "rating" : {
+    "stars" : 3.6,
+    "count" : 1134
+  },
+  "esrb" : "M",
+  "mature" : {
+    "level" : "mature"
+  },
+  "details" : {
+    "id" : "xbox:9NV8BWGH15GN",
+    "title" : "Sniper Ghost Warrior Contracts 2",
+    "source" : "xbox",
+    "updatedAt" : "2026-11-30T12:00:00Z",
+    "shortDescription" : "Sniper Ghost Warrior players have never taken down targets from such extreme distances before. Sniper Ghost Warrior Contracts 2 introduces fans to a dramatic single-player campaign where the stakes are at their highest, deep inside enemy territory.",
+    "about" : [ "Sniper Ghost Warrior Contracts 2 now includes ‘Butcher’s Banquet’: a major expansion which introduces an entirely new and expansive region - The Temple - complete with all-new objectives and some of your most deadly contracts, yet.", "The stunning desert-like area, made up of luscious oases, dramatic waterfalls, and mysterious temples, might look picturesque, but make no mistake - it’s no holiday destination. Following the recent turmoil in Kuamar, a new threat has been allowed to surface. The movement is led by the notorious Mahmoud Zarza... aka ‘The Butcher’. Unpredictable and incredibly dangerous (hence the monika), we need you to eliminate him and his equally-lethal associates, and in doing so, put a stop to the faction's rapid uprising… as only you know how.", "Sniper Ghost Warrior Contracts 2 marks the most challenging entry to the acclaimed series yet, introducing extreme long-range sniping with targets over 1000m away. Featuring a dramatic single-player campaign set in modern day Middle East, experience high-pressure tactical combat, deep inside enemy territory. Take on the role of Raven, Contract Sniper Assassin, as he embarks on a new series of contracts in a lawless region of the Middle East, located along the Lebanese and Syrian borders. Tasked with a seemingly impossible task, your mission is to topple an insidious criminal syndicate and bring them to justice.", "EXTREME-RANGE SNIPING", "Series veterans are in for a challenge, as Sniper Ghost Warrior Contracts 2 demands a new level of skill, focus, and precision, with many targets now over a 1000m away - a first for the series.", "NEXT - LEVEL REALISM", "Developed by the same studio behind the original game, Contracts 2 pushes new boundaries with its hyper-realistic sniping experience; master a wide arsenal of weaponry based on realistic military equipment; explore vast terrains with an enhanced level of detail; and confront the series’ most lifelike enemies to date.", "PLAN YOUR ASSAULT", "Equipped with all-new equipment, each highly replayable contract can be completed in a variety of ways. Replay the mission with a different approach to complete all objectives, ready to spend your earnings on improved gadgets and weaponry.", "UPGRADED VISUALS", "Contracts 2 introduces new levels of fidelity, with optimized visuals, improved FPS, and an enhanced game engine, resulting in the best looking entry to the series yet. Pull off ultra realistic stealth kills, captured in viscerally graphic detail thanks to the cinematic bullet cam." ],
+    "genres" : [ "Shooter" ],
+    "tags" : [ ],
+    "developers" : [ "CI Games" ],
+    "publishers" : [ "CI Games" ],
+    "releaseDate" : "2021-06-04",
+    "releaseText" : null,
+    "platforms" : [ "pc", "xbox" ],
+    "screenshots" : [ {
+      "thumb" : "https://store-images.s-microsoft.com/image/apps.33211.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.d37de1c0-8eb2-477c-ab82-cadb3c984f0f?w=640",
+      "full" : "https://store-images.s-microsoft.com/image/apps.33211.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.d37de1c0-8eb2-477c-ab82-cadb3c984f0f?w=1920"
+    }, {
+      "thumb" : "https://store-images.s-microsoft.com/image/apps.51057.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.73794286-b996-4b76-bf2f-5577007af799?w=640",
+      "full" : "https://store-images.s-microsoft.com/image/apps.51057.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.73794286-b996-4b76-bf2f-5577007af799?w=1920"
+    }, {
+      "thumb" : "https://store-images.s-microsoft.com/image/apps.57207.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.f854d9c0-a327-4189-9f22-1a03d7a0ed13?w=640",
+      "full" : "https://store-images.s-microsoft.com/image/apps.57207.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.f854d9c0-a327-4189-9f22-1a03d7a0ed13?w=1920"
+    }, {
+      "thumb" : "https://store-images.s-microsoft.com/image/apps.49286.14403486953530579.6bfc3ab0-0fcb-4aba-afa5-8c49b9b8755d.cf516563-e07a-4a80-9231-22988c86958f?w=640",
+      "full" : "https://store-images.s-microsoft.com/image/apps.49286.14403486953530579.6bfc3ab0-0fcb-4aba-afa5-8c49b9b8755d.cf516563-e07a-4a80-9231-22988c86958f?w=1920"
+    }, {
+      "thumb" : "https://store-images.s-microsoft.com/image/apps.29778.14403486953530579.6bfc3ab0-0fcb-4aba-afa5-8c49b9b8755d.f2275a6b-1bb4-48db-b52d-d7b26dde4b44?w=640",
+      "full" : "https://store-images.s-microsoft.com/image/apps.29778.14403486953530579.6bfc3ab0-0fcb-4aba-afa5-8c49b9b8755d.f2275a6b-1bb4-48db-b52d-d7b26dde4b44?w=1920"
+    }, {
+      "thumb" : "https://store-images.s-microsoft.com/image/apps.23055.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.4b221bb8-093c-48ff-b565-036b3c1e918a?w=640",
+      "full" : "https://store-images.s-microsoft.com/image/apps.23055.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.4b221bb8-093c-48ff-b565-036b3c1e918a?w=1920"
+    }, {
+      "thumb" : "https://store-images.s-microsoft.com/image/apps.57207.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.f854d9c0-a327-4189-9f22-1a03d7a0ed13?w=640",
+      "full" : "https://store-images.s-microsoft.com/image/apps.57207.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.f854d9c0-a327-4189-9f22-1a03d7a0ed13?w=1920"
+    }, {
+      "thumb" : "https://store-images.s-microsoft.com/image/apps.46268.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.5d394117-1376-4e41-aafa-ecf3e8a2e1d7?w=640",
+      "full" : "https://store-images.s-microsoft.com/image/apps.46268.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.5d394117-1376-4e41-aafa-ecf3e8a2e1d7?w=1920"
+    } ],
+    "trailer" : {
+      "poster" : "https://store-images.s-microsoft.com/image/apps.64407.14403486953530579.8b4d5859-c0ba-42f4-a4b1-7157a546eaa8.db8735af-0bf2-4988-912a-b16f6285f739?w=1280",
+      "mp4" : null,
+      "webm" : null,
+      "hls" : "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftassets/eece1466-7f48-41ea-b630-3e4479f1783b-AVS.m3u8?packagedStreaming=true"
+    },
+    "reviews" : null,
+    "mature" : {
+      "violence" : false,
+      "sexual" : false,
+      "horror" : false,
+      "level" : "mature"
+    },
+    "languages" : {
+      "shown" : [ ],
+      "more" : 0
+    },
+    "controller" : null,
+    "links" : {
+      "store" : "https://www.xbox.com/en-US/games/store/x/9NV8BWGH15GN"
+    }
+  }
+}

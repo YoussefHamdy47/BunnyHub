@@ -61,7 +61,7 @@ class FreebieSenderPacingTest {
         notifier = new FreebieNotifier(repository, () -> client, clock, scheduler);
         sender = new FreebieSender(repository, () -> client, scheduler, clock, notifier)
                 .withLifecycle(new FreebieLifecycleWorker(repository, mock(FreebieSubscriptions.class), scheduler, clock))
-                .withDms(new FreebieDmWorker(repository, scheduler, clock))
+                .withDms(new FreebieDmWorker(repository, new FreebieDmGate(), () -> true, scheduler, clock))
                 .withBroadcasts(new FreebieBroadcastWorker(repository, scheduler, clock))
                 .withAnnouncements(mock(FreebieAnnouncementSender.class), new FreebieAnnouncementWorker(repository, features, scheduler, clock),
                         new FreebiePublisher(repository, features, scheduler, clock));

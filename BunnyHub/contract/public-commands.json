@@ -1,0 +1,9 @@
+{
+  "commands" : [ {
+    "usage" : "/deals",
+    "description" : "Current game deals"
+  }, {
+    "usage" : "/freegames setup",
+    "description" : "Set up free-game alerts for this server"
+  } ]
+}

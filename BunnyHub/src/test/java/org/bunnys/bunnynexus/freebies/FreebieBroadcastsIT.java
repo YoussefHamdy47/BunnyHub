@@ -113,7 +113,7 @@ class FreebieBroadcastsIT {
 
     @Test void aSectionNobodyHasExplainsHowToReachTheOthers() {
         var problem = assertInstanceOf(FreebieBroadcasts.Problem.class,
-                broadcasts.preview("owner", "T", "B", FreebieBroadcasts.target(String.valueOf(FreebieSection.CONSOLE.code()), false)));
+                broadcasts.preview("owner", "T", "B", FreebieBroadcasts.target(String.valueOf(FreebieSection.PLAYSTATION.code()), false)));
         assertTrue(problem.text().contains("main channel"));
     }
 

@@ -55,7 +55,8 @@ class ConsoleNewsStoreIT {
         assertEquals(4, open.size(), "the second create of the same ID changed nothing");
         assertEquals(Optional.of(ps), open.get(0).psPlus());
         assertEquals(List.of(game), open.get(1).gamePass().get(GamePass.Shelf.ADDED));
-        assertEquals(Optional.of(weekend), open.get(2).weekend());
+        // Facts only: a Pure Xbox picture is never kept.
+        assertEquals(Optional.of(new FreeWeekend(weekend.id(), weekend.dates(), weekend.link(), weekend.published(), Optional.empty())), open.get(2).weekend());
         assertEquals(List.of(item), open.get(3).items());
 
         assertTrue(store.claim("gamepass:1", "111"));

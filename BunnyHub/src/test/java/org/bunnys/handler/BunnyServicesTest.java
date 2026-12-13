@@ -23,7 +23,7 @@ class BunnyServicesTest {
 
     @Test void discoversTheBotsServicesByConvention() {
         var types = BunnyServices.discover(ClassScanner.of("org.bunnys.services"), "org.bunnys.services").stream().map(Object::getClass).toList();
-        assertEquals(List.of(org.bunnys.services.BumpReminderService.class, org.bunnys.services.ConsoleNewsService.class, FreeGameAlerts.class, org.bunnys.services.GameDeals.class, MailBridgeService.class, MemoryReport.class, org.bunnys.services.ProductUpdateService.class, org.bunnys.services.RatingStars.class, org.bunnys.services.ShowcaseService.class, StudyMenus.class, org.bunnys.services.TopggStats.class), types);
+        assertEquals(List.of(org.bunnys.services.BotApiService.class, org.bunnys.services.BumpReminderService.class, org.bunnys.services.ConsoleNewsService.class, FreeGameAlerts.class, org.bunnys.services.GameDeals.class, MailBridgeService.class, MemoryReport.class, org.bunnys.services.ProductUpdateService.class, org.bunnys.services.RatingStars.class, org.bunnys.services.ServerSweepService.class, org.bunnys.services.ShowcaseService.class, StudyMenus.class, org.bunnys.services.SwitchNewsService.class, org.bunnys.services.TopggStats.class), types);
     }
 
     @Test void aFailedStartIsSkippedAndStopsRunInReverseOrder() {
@@ -34,6 +34,21 @@ class BunnyServicesTest {
         assertEquals(List.of("start a", "start b", "stop b", "stop a"), log);
         services.stopAll();
         assertEquals(4, log.size(), "services are stopped once");
+    }
+
+    /** Audit finding 3: the Bot API drains its running writes before the systems they use stop. */
+    @Test void aServiceThatStopsFirstStopsBeforeEveryOther() {
+        List<String> log = new ArrayList<>();
+        record First(String name, List<String> log) implements BunnyService {
+            @Override public void start(BunnyHub client) { log.add("start " + name); }
+            @Override public void shutdown() { log.add("stop " + name); }
+            @Override public boolean stopsFirst() { return true; }
+        }
+        var services = new BunnyServices();
+        services.start(null, List.of(new First("api", log), new Probe("alerts", log, false), new Probe("deals", log, false)));
+        services.stopAll();
+        assertEquals(List.of("start api", "start alerts", "start deals", "stop api", "stop deals", "stop alerts"), log);
+        assertTrue(new org.bunnys.services.BotApiService().stopsFirst());
     }
 
     @Test void basePackageSetsEveryDiscoveryRoot() {
@@ -78,7 +93,7 @@ class BunnyServicesTest {
 
     @Test void scannerMatchesWholePackagesOnly() {
         var scanner = ClassScanner.of("org.bunnys");
-        assertEquals(11, scanner.find(BunnyService.class, "org.bunnys.services").size());
+        assertEquals(14, scanner.find(BunnyService.class, "org.bunnys.services").size());
         assertTrue(scanner.find(BunnyService.class, "org.bunnys.serv").isEmpty(), "a name prefix is not a package");
         assertTrue(scanner.find(BunnyService.class, "org.bunnys.commands").isEmpty(), "wrong kind in a package");
     }

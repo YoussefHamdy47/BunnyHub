@@ -16,6 +16,8 @@ import org.bunnys.utils.FailureDiagnostics;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.*;
@@ -40,17 +42,35 @@ public final class ConsoleNewsSystem {
     private final ScheduledExecutorService executor;
     private final ConsoleFeeds feeds;
     private final ConsoleNews news;
+    private final ConsoleNewsStore store;
     private final Clock clock;
+    private final org.bunnys.bunnynexus.health.SourceHealth health;
 
     private ConsoleNewsSystem(ConsoleNewsStore store, FreebieSubscriptions subscriptions, Supplier<JDA> jda, Clock clock) {
         executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("BunnyConsoleNews").daemon().factory());
         feeds = new ConsoleFeeds(AGENT);
         this.clock = clock;
+        this.store = store;
         var news = new ConsoleNews(feeds, store, new DiscordPosts(jda), subscriptions::forStore,
                 () -> FreebieSystem.current().map(s -> s.repository().sendingPaused()).orElse(false));
+        health = new org.bunnys.bunnynexus.health.SourceHealth(ConsoleNews.sources(), new org.bunnys.bunnynexus.health.SourceHealth.Mongo(DB.getDatabase()),
+                org.bunnys.bunnynexus.health.SourceHealth.discord(jda, org.bunnys.Deployment.testInstance()));
+        news.withHealth(health);
+        // Extra alerts in DMs: queued with the post, sent by the free-game DM queue (which keeps its own rules).
+        news.withDms((extra, key, postId, until, now) -> {
+            try {
+                org.bunnys.bunnynexus.freebies.FreebieDmNews.plan(new org.bunnys.bunnynexus.freebies.FreebieDmNews.News(
+                        org.bunnys.bunnynexus.freebies.FreebieDmNews.extraId(extra, key), Optional.of(extra), extra.section, false, until, CONSOLE_POST, postId), now);
+            } catch (RuntimeException failure) {
+                BunnyLog.warning("[Console] " + extra.label + " DMs not queued | " + FailureDiagnostics.describe(failure));
+            }
+        });
+        org.bunnys.bunnynexus.freebies.FreebieDmNews.register(new DmContent(store));
         this.news = news;
         executor.scheduleWithFixedDelay(() -> {
             try {
+                // A split that failed at startup (a database hiccup) is tried again here; once done this costs nothing.
+                org.bunnys.bunnynexus.freebies.ConsoleSplit.ensure(DB.getDatabase());
                 migrate(store, subscriptions, clock.instant());
                 news.run(clock.instant());
             } catch (RuntimeException failure) {
@@ -84,6 +104,7 @@ public final class ConsoleNewsSystem {
         }
         if (client.getMongoManager() == null || !client.getMongoManager().isConnected()) { BunnyLog.warning("[Console] Off: no database."); return; }
         try {
+            org.bunnys.bunnynexus.freebies.ConsoleSplit.atStartup(DB.getDatabase());
             var store = new ConsoleNewsStore(DB.getDatabase());
             store.installIndexes();
             instance = new ConsoleNewsSystem(store, new FreebieSubscriptions(DB.getDatabase()), client::getJDA, Clock.systemUTC());
@@ -101,7 +122,8 @@ public final class ConsoleNewsSystem {
     public static void catchUp(java.util.List<FreebieSubscriptions.Subscription> channel) {
         var system = instance;
         if (system == null) return;
-        var wanted = channel.stream().filter(s -> s.store() == FreebieStore.PS_PLUS || s.store() == FreebieStore.GAME_PASS).toList();
+        var wanted = channel.stream().filter(s -> s.store() == FreebieStore.PS_PLUS || s.store() == FreebieStore.PS_PLUS_CATALOG
+                || s.store() == FreebieStore.GAME_PASS).toList();
         if (wanted.isEmpty()) return;
         system.executor.execute(() -> {
             try {
@@ -113,12 +135,46 @@ public final class ConsoleNewsSystem {
         });
     }
 
+    /** The PS Plus and Game Pass games the Bot API lists, from the stored posts only; empty while console news is off. */
+    public static Optional<ConsoleCurrent> current(Instant now) {
+        var system = instance;
+        return system == null ? Optional.empty() : Optional.of(ConsoleCurrent.of(system.store.recent(now.minus(ConsoleNews.KEEP)), now));
+    }
+
+    /** What the Console page shows (contract v8), from stored data only; empty while console news is off. */
+    public static Optional<ConsolePage> page(Instant now) {
+        var system = instance;
+        if (system == null) return Optional.empty();
+        return Optional.of(ConsolePage.of(system.store.recent(now.minus(ConsoleNews.KEEP)), system.store.page(), sources(system, now), now));
+    }
+
+    /** The console sources, then the PlayStation and Xbox deal stores (read from the same health store). */
+    private static List<org.bunnys.bunnynexus.health.SourceHealth.Status> sources(ConsoleNewsSystem system, Instant now) {
+        List<org.bunnys.bunnynexus.health.SourceHealth.Status> all = new ArrayList<>(system.health.statuses(now));
+        try {
+            all.addAll(org.bunnys.bunnynexus.health.SourceHealth.statuses(org.bunnys.bunnynexus.deals.DealSystem.consoleSources(),
+                    new org.bunnys.bunnynexus.health.SourceHealth.Mongo(DB.getDatabase()), now));
+        } catch (RuntimeException unreadable) { /* the console sources alone */ }
+        return all;
+    }
+
     public static synchronized void shutdown() {
         var system = instance;
         instance = null;
         if (system == null) return;
         system.executor.shutdownNow();
         system.feeds.close();
+    }
+
+    /** A news DM whose content is a console post. */
+    static final String CONSOLE_POST = "console";
+
+    /** News DM content: console posts by id, and anything else registered later (Switch news) by its own kind. */
+    record DmContent(ConsoleNewsStore store) implements org.bunnys.bunnynexus.freebies.FreebieDmNews.Content {
+        @Override public Optional<org.bunnys.handler.cards.Card> card(String kind, String ref) {
+            if (CONSOLE_POST.equals(kind)) return store.find(ref).map(p -> p.card(Optional.empty()));
+            return org.bunnys.bunnynexus.nintendo.SwitchNewsSystem.dmCard(kind, ref);
+        }
     }
 
     private record DiscordPosts(Supplier<JDA> jda) implements ConsoleNews.Discord {

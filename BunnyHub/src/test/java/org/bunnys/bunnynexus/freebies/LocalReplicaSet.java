@@ -17,6 +17,8 @@ public final class LocalReplicaSet implements AutoCloseable {
     final List<Process> processes = new ArrayList<>();
     final List<MongoClient> direct = new ArrayList<>();
     public MongoClient client;
+    /** The replica set's connection string, for tools run outside the JVM (mongosh). */
+    public String uri;
 
     public LocalReplicaSet() throws Exception {
         String executable = System.getProperty("bunny.test.mongod");
@@ -62,7 +64,8 @@ public final class LocalReplicaSet implements AutoCloseable {
                             // MongoDB 9 requires the election timeout to exceed the heartbeat interval (2 s by default).
                             .append("settings", new Document("electionTimeoutMillis", 2000).append("heartbeatIntervalMillis", 500))));
             String hosts = String.join(",", ports.stream().map(p -> "127.0.0.1:" + p).toList());
-            client = connect("mongodb://" + hosts + "/?replicaSet=" + name, 20);
+            uri = "mongodb://" + hosts + "/?replicaSet=" + name;
+            client = connect(uri, 20);
             client.getDatabase("admin").runCommand(new Document("ping", 1));
             System.out.println("TEST_REPLICA_SET " + directory + " MongoDB=" + client.getDatabase("admin")
                     .runCommand(new Document("buildInfo", 1)).getString("version"));

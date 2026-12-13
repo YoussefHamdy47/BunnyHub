@@ -43,10 +43,10 @@ class DealRefreshTest {
 
     @Test void aGoodRefreshUsesFourRequestsAndPublishes() {
         assertEquals(DealRefresh.EVERY, refresh.run());
-        assertEquals(4, source.requests, "two Steam searches, one Steam item request, one GOG page");
-        assertEquals(33, source.askedFor.size(), "only the 33 search rows showing 75% off or more are looked up");
+        assertEquals(5, source.requests, "two Steam searches, two Steam item requests (100 games each), one GOG page");
+        assertTrue(source.askedFor.size() <= DealIntake.MAX_ROWS, "every search row is looked up, 100 per request");
         var snapshot = published.get();
-        assertEquals(58, snapshot.deals().size());
+        assertEquals(287, snapshot.deals().size(), "every game on sale: 187 Steam, 100 GOG");
         assertEquals(now, snapshot.fetchedAt());
         assertSame(snapshot, saved.get());
         for (int i = 1; i < snapshot.deals().size(); i++)
@@ -58,8 +58,17 @@ class DealRefreshTest {
         source.gogFailure = new DealFeed.Failed("HTTP 503", Optional.empty());
         refresh.run();
         var snapshot = published.get();
-        assertEquals(33, snapshot.forStore(Optional.of(DealStore.GOG)).size(), "GOG deals from the last refresh");
-        assertEquals(25, snapshot.forStore(Optional.of(DealStore.STEAM)).size());
+        assertEquals(100, snapshot.forStore(Optional.of(DealStore.GOG)).size(), "GOG deals from the last refresh");
+        assertEquals(187, snapshot.forStore(Optional.of(DealStore.STEAM)).size());
+    }
+
+    @Test void aStoreThatAnswersWithNoDealsKeepsItsLastDeals() {
+        refresh.run();
+        int gog = published.get().forStore(Optional.of(DealStore.GOG)).size();
+        assertTrue(gog > 0);
+        source.gogFailure = new DealFeed.Ok("{\"products\":[]}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        refresh.run();
+        assertEquals(gog, published.get().forStore(Optional.of(DealStore.GOG)).size(), "an empty page does not wipe GOG from every board");
     }
 
     @Test void whenEveryStoreFailsTheOldSnapshotStaysAndItBacksOff() {

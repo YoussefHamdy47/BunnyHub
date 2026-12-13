@@ -54,9 +54,9 @@ public final class FreebieConnectCommand extends BunnySubcommand {
 
         var text = new StringBuilder("**" + guild.getName() + "** → #" + channel.getName() + "\n");
         for (FreebieSection section : FreebieSection.values()) {
-            var saved = FreebieServerSetup.saveSection(guild, section, channel, role, EnumSet.copyOf(section.stores()),
-                    null, ctx.getUser().getId(), system.subscriptions());
-            text.append(saved.notice()).append('\n');
+            var saved = org.bunnys.bunnynexus.settings.GuildFreebieSettings.saveSectionAsOwner(guild, section, channel, role,
+                    EnumSet.copyOf(section.stores()), ctx.getUser().getId(), system.subscriptions());
+            text.append(saved.result().notice()).append('\n');
         }
         if (postCurrent) {
             var caughtUp = system.catchUpChannel(guild.getId(), channel.getId(), (FreebieStore store) -> true);

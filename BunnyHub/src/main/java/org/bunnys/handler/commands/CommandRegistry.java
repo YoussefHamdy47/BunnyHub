@@ -6,6 +6,7 @@ import org.bunnys.handler.BunnyHub;
 import org.bunnys.utils.BunnyLog;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -40,11 +41,19 @@ public class CommandRegistry {
     private final List<String> developerIdsView;
     private final List<String> testServerIds;
 
+    /** When set, every command is registered in this one server and the global list is cleared. */
+    private final String commandGuildId;
+
     public CommandRegistry(BunnyHub client, List<String> developerIds, List<String> testServerIds) {
+        this(client, developerIds, testServerIds, null);
+    }
+
+    public CommandRegistry(BunnyHub client, List<String> developerIds, List<String> testServerIds, String commandGuildId) {
         this.client = client;
         this.developerIds = List.copyOf(developerIds);
         this.developerIdsView = Collections.unmodifiableList(this.developerIds);
         this.testServerIds = List.copyOf(testServerIds);
+        this.commandGuildId = commandGuildId == null || commandGuildId.isBlank() ? null : commandGuildId.strip();
     }
 
     public List<String> getTestServerIds() { return testServerIds; }
@@ -137,6 +146,7 @@ public class CommandRegistry {
     }
 
     public void deployCommands(JDA jda) {
+        if (commandGuildId != null) { deployToOneGuild(jda); return; }
         List<CommandData> global = new ArrayList<>();
         Map<String, List<CommandData>> perGuild = new HashMap<>();
 
@@ -178,6 +188,36 @@ public class CommandRegistry {
                     err -> BunnyLog.error("[CommandRegistry] Test command deploy failed for "
                             + guild.getName(), err));
         });
+    }
+
+    /** Every command in one server, nothing global: the global list is replaced by an empty one first. */
+    static List<CommandData> guildOnlyDefinitions(Collection<BunnyCommand> commands) {
+        List<CommandData> all = new ArrayList<>();
+        for (BunnyCommand command : commands) all.addAll(command.buildCommandDefinitions());
+        return all;
+    }
+
+    private void deployToOneGuild(JDA jda) {
+        List<CommandData> all = guildOnlyDefinitions(routes.commands().values());
+        warnIfUserInstallOff(jda);
+        // Removes commands an earlier run registered globally, so they disappear from every other server.
+        jda.updateCommands().queue(
+                ok -> BunnyLog.success("[CommandRegistry] Global commands cleared; commands are registered in one server only."),
+                err -> BunnyLog.error("[CommandRegistry] Clearing global commands failed", err));
+        Guild guild = jda.getGuildById(commandGuildId);
+        if (guild == null) {
+            BunnyLog.warning("[CommandRegistry] Command server " + commandGuildId + " is not reachable; no commands registered.");
+            return;
+        }
+        guild.updateCommands().addCommands(all).queue(
+                ok -> {
+                    Map<String, String> ids = new HashMap<>();
+                    for (Command deployed : ok)
+                        if (deployed.getType() == Command.Type.SLASH) ids.put(deployed.getName(), deployed.getId());
+                    commandIds = Map.copyOf(ids);
+                    BunnyLog.success("[CommandRegistry] Registered " + all.size() + " commands in " + guild.getName() + " only.");
+                },
+                err -> BunnyLog.error("[CommandRegistry] Command deploy failed for " + guild.getName(), err));
     }
 
     public synchronized int clearCommands() {

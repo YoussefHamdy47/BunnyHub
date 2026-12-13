@@ -25,13 +25,32 @@ class FreebieSectionTest {
             assertEquals(section.priority(), section == FreebieSection.MAJOR_PC);
             assertEquals(section, FreebieSection.byCode(String.valueOf(section.code())).orElseThrow());
         }
-        assertEquals(FreebieStore.values().length, covered);
+        assertEquals(Arrays.stream(FreebieStore.values()).filter(FreebieStore::offered).count(), covered, "every offered store is in one section");
+        assertTrue(FreebieStore.CONSOLE_ITEMS.retired());
+        assertFalse(FreebieStore.CONSOLE_ITEMS.offered());
+    }
+
+    /**
+     * Release check 2026-12: Nintendo Life stays off (NINTENDO_LIFE_ENABLED isn't set in tests or production), so the
+     * Switch news choice, which only that source fills, is not offered: a server ticking it would get nothing.
+     */
+    @Test void switchNewsIsNotOfferedWhileNintendoLifeIsOff() {
+        assertFalse(org.bunnys.bunnynexus.nintendo.SwitchNewsSystem.enabled(org.bunnys.handler.utils.TokenLoader::getEnvQuietly));
+        assertFalse(FreebieStore.SWITCH_NEWS.offered());
+        assertFalse(FreebieStore.SWITCH_NEWS.retired(), "not retired: rows saved while it was on are still read as Switch news");
+        assertEquals(List.of(FreebieStore.SWITCH, FreebieStore.SWITCH_ITEMS), FreebieSection.SWITCH.stores());
+        assertEquals("", org.bunnys.bunnynexus.commands.freebies.FreebieDashboardForms.newsNote(FreebieSection.SWITCH),
+                "the picker doesn't advertise Switch Online news");
+        assertTrue(FreebieStore.offered(FreebieStore.SWITCH_NEWS, true), "with the source on it is offered");
+        assertFalse(FreebieStore.offered(FreebieStore.SWITCH_NEWS, false));
         assertEquals(FreebieSection.values().length, Arrays.stream(FreebieSection.values()).map(FreebieSection::code).distinct().count());
         assertTrue(FreebieSection.byCode("mm").isEmpty());
         var some = EnumSet.of(FreebieSection.MOBILE, FreebieSection.MAJOR_PC);
         assertEquals("mp", FreebieSection.encode(some));
         assertEquals(some, FreebieSection.decode("pm"));
-        assertEquals(EnumSet.of(FreebieSection.CONSOLE), FreebieSection.decode("c?x"));
+        assertEquals(FreebieSection.CONSOLES, FreebieSection.decode("c?x"), "the old Console code reads as all three consoles; unknown codes are skipped");
+        assertEquals(EnumSet.of(FreebieSection.XBOX), FreebieSection.decode("?x"));
+        assertEquals("sxn", FreebieSection.encode(FreebieSection.decode("c")), "c is read, never written");
     }
 
     @Test void minorSectionsCanBeReviewedInTheirOwnChannel() {

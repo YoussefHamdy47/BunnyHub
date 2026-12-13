@@ -75,7 +75,7 @@ public final class FreeGamesCommand {
             if (!dms.enabled()) { ctx.replyCard(org.bunnys.handler.cards.Card.fromEmbed(SystemEmbeds.notice("Free-game DMs", "Personal DM alerts are turned off right now.")), true); return; }
             String user = ctx.getUser().getId();
             // Subscribers get the off switch right here, so changing and stopping DMs is one command.
-            ctx.replyCard(FreebieDm.pickerCard(user, dms.current(user)), true);
+            ctx.replyCard(FreebieDm.pickerCard(user, dms.current(user), dms.status(user).extras()), true);
         }
     }
 

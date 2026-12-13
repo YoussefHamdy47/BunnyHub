@@ -16,7 +16,9 @@ import java.util.*;
  *   <li>otherwise, if what it shows changed → the message is edited silently;</li>
  *   <li>otherwise nothing.</li>
  * </ul>
- * The first post never pings. Runs on the deals thread.
+ * The first post never pings. An old board message is only ever deleted after its replacement is up (a repost, or the
+ * first board or post after a move or a switch to posts), so no failure or delay can leave the channel without a board.
+ * Runs on the deals thread.
  */
 final class DealBoard {
     /** Game IDs remembered as already shown, so a game bouncing in and out of a launcher's top 3 never reposts. */
@@ -48,6 +50,8 @@ final class DealBoard {
         List<DealRepository.Board> boardsOn(String afterId, int limit);
         void posted(String guildId, String channelId, String messageId, List<String> shownGames, String contentKey, Instant now, boolean pinged);
         void edited(String guildId, String messageId, String contentKey);
+        /** The board message a move or a switch to posts replaced is deleted. */
+        void replaced(String guildId, String messageId);
         int markFailed(String guildId, String day, String reason);
     }
 
@@ -87,7 +91,7 @@ final class DealBoard {
         String after = "";
         for (List<DealRepository.Board> page; !(page = store.boardsOn(after, PAGE)).isEmpty(); after = page.getLast().guildId()) {
             for (var board : page) {
-                Action action = update(board, view);
+                Action action = safely(board, () -> update(board, view));
                 counts.merge(action, 1, Integer::sum);
                 if (action != Action.NOTHING && !pause()) return;
             }
@@ -100,8 +104,29 @@ final class DealBoard {
     /** One server's board, right after setup changed it. */
     Action updateOne(String guildId, DealSnapshot snapshot) {
         if (!discord.ready() || snapshot.stale(clock.instant())) return Action.NOTHING;
-        return store.board(guildId).filter(DealRepository.Board::on).map(board -> update(board, snapshot)).orElse(Action.NOTHING);
+        return store.board(guildId).filter(DealRepository.Board::on).map(board -> safely(board, () -> update(board, snapshot))).orElse(Action.NOTHING);
     }
+
+    /**
+     * One board's update, so that whatever goes wrong with it (a card that would not build, a database error) leaves
+     * its last good message up, untouched, and never stops the other boards or fails the refresh. It is tried again
+     * next refresh. Not counted toward turning the board off: the server did nothing wrong.
+     */
+    private Action safely(DealRepository.Board board, java.util.function.Supplier<Action> update) {
+        try { return update.get(); }
+        catch (RuntimeException failure) {
+            BunnyLog.warning("[Deals] Board in " + board.guildId() + " not updated; its last board stays up | "
+                    + org.bunnys.utils.FailureDiagnostics.describe(failure));
+            return Action.FAILED;
+        }
+    }
+
+    /**
+     * Setup saved the board: post or edit it now. A board message from before a move or a switch to posts is not
+     * deleted here: it goes once the new board or first post is out (now, or after the next refresh if the deals are
+     * stale, Discord is away or the post failed).
+     */
+    Action changed(String guildId, DealSnapshot snapshot) { return updateOne(guildId, snapshot); }
 
     Action update(DealRepository.Board board, DealSnapshot snapshot) { return update(board, View.of(snapshot)); }
 
@@ -115,19 +140,25 @@ final class DealBoard {
         Instant now = clock.instant();
         DealSnapshot snapshot = view.snapshot();
         List<Deal> shown = view.shown();
-        Optional<String> role = board.ping().roleId();
+        Optional<String> role = board.ping().buttonRole();
         String key = view.key(role);
         if (board.style() == DealRepository.Style.POSTS) return posts(board, snapshot, shown, key, now);
+        // A refresh that found no deals at all is far likelier a store glitch than every sale ending at once: the last
+        // good board stays as it is.
+        if (shown.isEmpty() && board.messageId().isPresent()) return Action.NOTHING;
         if (board.messageId().isEmpty()) return post(board, snapshot, DealCards.Notice.NONE, shown, key, now, false);
         List<Deal> fresh = shown.stream().filter(d -> !board.shownGames().contains(d.id())).toList();
         if (!fresh.isEmpty()) {
             boolean ping = mayPing(board, fresh, now);
-            discord.delete(board.guildId(), board.channelId(), board.messageId().get());
-            var notice = new DealCards.Notice(ping ? board.ping().roleId() : Optional.empty(), fresh);
-            return post(board, snapshot, notice, shown, key, now, ping);
+            var notice = new DealCards.Notice(ping ? board.ping().roles(fresh) : List.of(), fresh);
+            // The new message first: if it can't go out, the old board stays up and the next refresh tries again.
+            Action action = post(board, snapshot, notice, shown, key, now, ping);
+            if (action != Action.FAILED) discord.delete(board.guildId(), board.channelId(), board.messageId().get());
+            return action;
         }
         if (board.contentKey().filter(key::equals).isPresent()) return Action.NOTHING;
         var result = discord.edit(board.guildId(), board.channelId(), board.messageId().get(), view.edit(role));
+        // Someone deleted the board (Unknown Message): post a new one; post() saves its ID for the next edit.
         if (result.gone()) return post(board, snapshot, DealCards.Notice.NONE, shown, key, now, false);
         if (result.failure().isPresent()) return failed(board, result.failure().get(), now);
         store.edited(board.guildId(), board.messageId().get(), key);
@@ -145,26 +176,36 @@ final class DealBoard {
         if (fresh.isEmpty()) return Action.NOTHING;
         if (!first && board.postedAt().get().plus(POST_GAP).isAfter(now)) return Action.NOTHING;
         boolean ping = !first && mayPing(board, fresh, now);
-        var message = DealCards.post(snapshot, fresh, first, ping ? board.ping().roleId() : Optional.empty(), board.ping().roleId());
+        var message = DealCards.post(snapshot, fresh, first, ping ? board.ping().roles(fresh) : List.of(), board.ping().buttonRole());
         var result = discord.post(board.guildId(), board.channelId(), message);
         if (result.messageId().isEmpty()) return failed(board, result.failure().orElse("Discord refused the post"), now);
         store.posted(board.guildId(), board.channelId(), result.messageId().get(), remember(board.shownGames(), shown), key, now, ping);
+        retireReplaced(board, result.messageId().get());
         return ping ? Action.PINGED : Action.POSTED;
     }
 
     /** A role is set, it covers a launcher of one of the new deals, and its cooldown has passed. */
     static boolean mayPing(DealRepository.Board board, List<Deal> fresh, Instant now) {
         var ping = board.ping();
-        if (ping.roleId().isEmpty() || fresh.stream().noneMatch(d -> ping.covers(d.store()))) return false;
+        if (ping.roles(fresh).isEmpty()) return false;
         return board.lastPingAt().map(at -> !now.isBefore(at.plus(Duration.ofHours(ping.everyHours())))).orElse(true);
     }
 
     private Action post(DealRepository.Board board, DealSnapshot snapshot, DealCards.Notice notice, List<Deal> shown,
                         String key, Instant now, boolean pinged) {
-        var result = discord.post(board.guildId(), board.channelId(), DealCards.board(snapshot, notice, board.ping().roleId()));
+        var result = discord.post(board.guildId(), board.channelId(), DealCards.board(snapshot, notice, board.ping().buttonRole()));
         if (result.messageId().isEmpty()) return failed(board, result.failure().orElse("Discord refused the post"), now);
         store.posted(board.guildId(), board.channelId(), result.messageId().get(), remember(board.shownGames(), shown), key, now, pinged);
+        retireReplaced(board, result.messageId().get());
         return pinged ? Action.PINGED : board.messageId().isEmpty() ? Action.POSTED : Action.REPOSTED;
+    }
+
+    /** The new board or post is out: the board message it replaces (after a move or a switch to posts) goes now. */
+    private void retireReplaced(DealRepository.Board board, String newMessageId) {
+        board.replaces().filter(old -> !old.messageId().equals(newMessageId)).ifPresent(old -> {
+            discord.delete(board.guildId(), old.channelId(), old.messageId());
+            store.replaced(board.guildId(), old.messageId());
+        });
     }
 
     /** What is on the board now first, then what was shown before, up to {@link #REMEMBERED}. */

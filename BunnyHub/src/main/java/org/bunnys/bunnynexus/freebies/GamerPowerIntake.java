@@ -47,6 +47,7 @@ public final class GamerPowerIntake {
         if (httpStatus != 200) return failed(Problem.HTTP_STATUS);
         var candidates = new ArrayList<Candidate>(); var ids = new HashSet<String>();
         int seen = 0, rejected = 0;
+        var otherKinds = new ArrayList<String>();
         try (var parser = JSON.createParser(body)) {
             if (parser.nextToken() != JsonToken.START_ARRAY) return failed(Problem.MALFORMED_RESPONSE);
             while (parser.nextToken() != JsonToken.END_ARRAY) {
@@ -70,7 +71,10 @@ public final class GamerPowerIntake {
                 // DLC, loot, beta and other giveaway kinds are listed too; they are skipped, not invalid, so they never
                 // make a feed partial. A missing or malformed type is still a rejected row.
                 String type = fields.get("type");
-                if (type != null && !type.isBlank() && type.length() <= 32 && !type.equals("Game")) continue;
+                if (type != null && !type.isBlank() && type.length() <= 32 && !type.equals("Game")) {
+                    if (sourceId != null && sourceId.matches("[1-9][0-9]{0,18}")) otherKinds.add(sourceId + " (" + type.replaceAll("[^A-Za-z0-9 -]", "") + ")");
+                    continue;
+                }
                 try {
                     var candidate = candidate(fields, fetchedAt);
                     candidates.add(candidate);
@@ -81,6 +85,8 @@ public final class GamerPowerIntake {
             // Never retain/log raw parser errors: they may quote untrusted response content.
             return failed(Problem.MALFORMED_RESPONSE);
         }
+        // Not silent either: each listing skipped as another kind is logged once (by ID and kind only, never its text).
+        FreebieSetAside.otherKinds(otherKinds);
         if (rejected > 0) return new Batch(State.PARTIAL, Problem.INVALID_ITEMS, candidates, rejected);
         return new Batch(candidates.isEmpty() ? State.EMPTY : State.CANDIDATES, Problem.NONE, candidates, 0);
     }

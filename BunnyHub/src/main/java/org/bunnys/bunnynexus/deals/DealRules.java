@@ -6,19 +6,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What counts as a good deal, and the order deals are shown in. Pure: the same rows always give the same list.
- * Free games are never deals (they belong to /free-games).
+ * What counts as a deal, and the order deals are shown in. Pure: the same rows always give the same list. Every game
+ * on sale is a deal, whatever its discount or rating (unrated games rank last); free games never are (they belong to
+ * /free-games).
  */
 final class DealRules {
-    static final int MIN_PERCENT_OFF = 75, MAX_KEPT = 60;
-    /** Steam: percent positive and review count. */
-    static final int MIN_STEAM_RATING = 85, MIN_STEAM_REVIEWS = 1000;
-    /** GOG: stars in tenths (43 = 4.3 of 5) and review count; GOG has far fewer reviews than Steam. */
-    static final int MIN_GOG_RATING = 43, MIN_GOG_REVIEWS = 100;
-    /** PlayStation and Xbox: stars in tenths and how many players rated; both stores have many ratings. */
-    static final int MIN_CONSOLE_RATING = 43, MIN_PLAYSTATION_RATINGS = 1000, MIN_XBOX_RATINGS = 500;
-    /** Nintendo games not on Steam: the critics' score out of 100 (IGDB) and how many critics it averages. */
-    static final int MIN_CRITIC_SCORE = 80, MIN_CRITIC_REVIEWS = 5;
     /**
      * How many players' reviews one critic review stands for when ranking: critics are few, but each played the whole
      * game. Without it, a game 40 critics scored 90 would rank below every Steam deal; with it, it ranks like one
@@ -28,23 +20,12 @@ final class DealRules {
 
     private DealRules() {}
 
+    /** On sale for real money: a price above zero and below the usual price. */
     static boolean qualifies(Deal deal) {
-        if (deal.saleCents() <= 0 || deal.saleCents() >= deal.normalCents() || deal.percentOff() < MIN_PERCENT_OFF) return false;
-        return switch (deal.store()) {
-            case STEAM -> deal.rating() >= MIN_STEAM_RATING && deal.reviews() >= MIN_STEAM_REVIEWS;
-            case GOG -> deal.rating() >= MIN_GOG_RATING && deal.reviews() >= MIN_GOG_REVIEWS;
-            case PLAYSTATION -> deal.rating() >= MIN_CONSOLE_RATING && deal.reviews() >= MIN_PLAYSTATION_RATINGS;
-            case XBOX -> deal.rating() >= MIN_CONSOLE_RATING && deal.reviews() >= MIN_XBOX_RATINGS;
-            // Rated by Steam players of the same game, or by critics when it is not on Steam.
-            case NINTENDO -> deal.critics() ? deal.rating() >= MIN_CRITIC_SCORE && deal.reviews() >= MIN_CRITIC_REVIEWS
-                    : deal.rating() >= MIN_STEAM_RATING && deal.reviews() >= MIN_STEAM_REVIEWS;
-        };
+        return deal.saleCents() > 0 && deal.saleCents() < deal.normalCents();
     }
 
-    /**
-     * Qualifying rows, one per game per store (a later, cheaper row replaces the earlier one).
-     * Rank every candidate before keeping the best {@link #MAX_KEPT}.
-     */
+    /** Qualifying rows, one per game per store (a later, cheaper row replaces the earlier one), best first. All of them. */
     static List<Deal> rank(List<Deal> rows) {
         Map<String, Deal> games = new LinkedHashMap<>();
         for (Deal row : rows) {
@@ -56,7 +37,7 @@ final class DealRules {
                 games.put(row.id(), row);
             }
         }
-        return byRelevance(List.copyOf(games.values())).stream().limit(MAX_KEPT).toList();
+        return byRelevance(List.copyOf(games.values()));
     }
 
     /**

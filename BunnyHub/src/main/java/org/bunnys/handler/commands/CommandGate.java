@@ -107,6 +107,16 @@ public final class CommandGate {
         return null;
     }
 
+    /** A developer, in a configured test server. Nobody when either list is empty, and nobody in a DM ({@code guildId} null). */
+    public static boolean developerInTestServer(CommandRegistry registry, String userId, String guildId) {
+        return guildId != null && registry.getDeveloperIds().contains(userId) && registry.getTestServerIds().contains(guildId);
+    }
+
+    /** What anyone else is told by a control that is {@code developerInTestServer} only. */
+    public static MessageEmbed notPublic() {
+        return SystemEmbeds.denied("Not available", "This isn't available any more.");
+    }
+
     private static MessageEmbed checkCooldown(CommandContext ctx, BunnyCommand command, BunnySubcommand subcommand) {
         int seconds = (subcommand != null && subcommand.getCooldown() > 0)
                 ? subcommand.getCooldown()

@@ -37,9 +37,16 @@ public final class FreebieBroadcasts {
      * otherwise its first alert channel by section). With a section: servers with an alert channel for it, in that
      * channel; a server without one is skipped, or with {@code fallback} gets it in its main channel.
      */
-    record Target(Optional<FreebieSection> section, boolean fallback) {
+    record Target(Optional<FreebieSection> section, boolean fallback, boolean consoles) {
         static final Target ALL = new Target(Optional.empty(), false);
+        Target(Optional<FreebieSection> section, boolean fallback) { this(section, fallback, false); }
+        /** A draft saved for the old single Console section reaches servers with any console channel, never every server. */
+        static Target legacyConsole(boolean fallback) { return new Target(Optional.of(FreebieSection.PLAYSTATION), fallback, true); }
+        boolean matches(FreebieSection s) {
+            return consoles ? FreebieSection.CONSOLES.contains(s) : section.map(s::equals).orElse(false);
+        }
         String describe() {
+            if (consoles) return "servers with a console channel" + (fallback ? " (others: their main channel)" : " (others are skipped)");
             return section.map(s -> "servers with a **" + s.label() + "** channel" + (fallback ? " (others: their main channel)" : " (others are skipped)"))
                     .orElse("every server, in its main free-game channel (the major PC one when set)");
         }
@@ -68,7 +75,7 @@ public final class FreebieBroadcasts {
         Map<String, FreebieSubscriptions.Subscription> main = new TreeMap<>(), inSection = new TreeMap<>();
         for (var s : subscriptions.all(FreebieSubscriptions.MAX_PER_GUILD * 20_000)) {
             keepBest(main, s);
-            if (target.section().map(section -> s.store().section() == section).orElse(false)) keepBest(inSection, s);
+            if (target.matches(s.store().section())) keepBest(inSection, s);
         }
         Map<String, Recipient> result = new TreeMap<>();
         if (target.section().isEmpty()) { main.forEach((g, s) -> result.put(g, new Recipient(s, false))); return result; }
@@ -85,6 +92,7 @@ public final class FreebieBroadcasts {
     }
 
     static Target target(String section, boolean fallback) {
+        if (String.valueOf(FreebieSection.LEGACY_CONSOLE).equals(section)) return Target.legacyConsole(fallback);
         return new Target(Optional.ofNullable(section).flatMap(FreebieSection::byCode), fallback);
     }
 

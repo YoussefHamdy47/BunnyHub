@@ -403,7 +403,7 @@ class FreebieRepositoryIT {
         subscribe(guild, "240000000000000002", FreebieStore.GOG);
         assertEquals(new FreebieSubscriptions.Audience(2, 1), subscriptions.audience(FreebieStore.GOG), "two channels, one server");
         assertEquals(new FreebieSubscriptions.Audience(0, 0), subscriptions.audience(FreebieStore.SWITCH));
-        assertThrows(IllegalArgumentException.class, () -> subscriptions.setSection(guild, FreebieSection.CONSOLE, pc,
+        assertThrows(IllegalArgumentException.class, () -> subscriptions.setSection(guild, FreebieSection.PLAYSTATION, pc,
                 EnumSet.of(FreebieStore.EPIC), Optional.empty(), "1", now));
 
         // Full server: a section that had a channel to itself can still move, because its old slot is freed.
@@ -418,7 +418,7 @@ class FreebieRepositoryIT {
         assertEquals(FreebieSubscriptions.MAX_CHANNELS_PER_GUILD,
                 subscriptions.forGuild(full).stream().map(FreebieSubscriptions.Subscription::channelId).distinct().count());
 
-        assertEquals(FreebieSubscriptions.MAX_CHANNELS_PER_GUILD - 1, subscriptions.clearSection(full, FreebieSection.CONSOLE));
+        assertEquals(FreebieSubscriptions.MAX_CHANNELS_PER_GUILD - 1, subscriptions.clearSection(full, FreebieSection.PLAYSTATION));
         assertEquals(List.of(FreebieStore.STEAM), subscriptions.forGuild(full).stream().map(FreebieSubscriptions.Subscription::store).toList());
     }
 }

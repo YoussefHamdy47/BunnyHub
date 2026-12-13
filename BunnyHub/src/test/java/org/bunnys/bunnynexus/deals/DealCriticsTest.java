@@ -19,14 +19,17 @@ class DealCriticsTest {
         return new Deal("steam:1", DealStore.STEAM, "Some Game", URI.create("https://store.steampowered.com/app/1/"), 499, 1999, 75, percent, reviews, Optional.empty());
     }
 
-    @Test void criticsNeedAGoodScoreFromEnoughOfThem() {
+    @Test void everyNintendoDealIsShownWhateverItsScore() {
         assertTrue(DealRules.qualifies(nintendo(85, 60)));
-        assertTrue(DealRules.qualifies(nintendo(DealRules.MIN_CRITIC_SCORE, DealRules.MIN_CRITIC_REVIEWS)));
-        assertFalse(DealRules.qualifies(nintendo(79, 60)), "score too low");
-        assertFalse(DealRules.qualifies(nintendo(95, 4)), "too few critics");
+        assertTrue(DealRules.qualifies(nintendo(40, 1)), "a low score from few critics still shows, ranked lower");
         var steamRated = new DealConsoleIntake.NintendoRow("70010000000002", "Hades", URI.create("https://www.nintendo.com/us/store/products/hades/"),
                 1499, 5999, 75, Optional.empty(), Optional.empty()).withRating(85, 60);
-        assertFalse(DealRules.qualifies(steamRated), "Steam players still need Steam's review count");
+        assertTrue(DealRules.qualifies(steamRated));
+        var unrated = new DealConsoleIntake.NintendoRow("70010000000003", "Unknown", URI.create("https://www.nintendo.com/us/store/products/unknown/"),
+                1499, 1999, 25, Optional.empty(), Optional.empty()).unrated();
+        assertTrue(DealRules.qualifies(unrated), "25% off and unrated: still a deal");
+        assertTrue(DealRules.ORDER.compare(nintendo(85, 60), unrated) < 0, "rated ranks before unrated");
+        assertEquals(DealCards.NOT_RATED, DealCards.rating(unrated));
     }
 
     @Test void theCardSaysCritics() {

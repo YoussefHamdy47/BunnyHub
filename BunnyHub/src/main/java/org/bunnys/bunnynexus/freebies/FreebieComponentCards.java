@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 import static org.bunnys.bunnynexus.freebies.FreebieAnnouncementCards.Member;
 import static org.bunnys.bunnynexus.freebies.FreebieAnnouncementCards.Status;
 import static org.bunnys.bunnynexus.freebies.FreebieMessages.text;
-import static org.bunnys.bunnynexus.freebies.FreebieMessages.title;
+import static org.bunnys.bunnynexus.freebies.FreebieMessages.shownTitle;
 
 /**
  * Announcement pages as Discord Components V2 messages (FREEBIE_COMPONENTS_V2): one plain card (no accent colour).
@@ -212,18 +212,19 @@ final class FreebieComponentCards {
         List<ContainerChildComponent> parts = new ArrayList<>();
         offer.image().ifPresent(i -> parts.add(MediaGallery.of(art(offer, i))));
         if (m.status() != Status.LIVE) {
-            parts.add(TextDisplay.of("## " + FreebieLifecycleMessages.ENDED_PREFIX + text(title(offer.title()), 200) + "\n**"
+            parts.add(TextDisplay.of("## " + FreebieLifecycleMessages.ENDED_PREFIX + text(shownTitle(offer.title()), 200) + "\n**"
                     + (m.status() == Status.WITHDRAWN ? FreebieLifecycleMessages.WITHDRAWN_TEXT : FreebieLifecycleMessages.ENDED_TEXT) + "**"));
             parts.add(TextDisplay.of(SUBTEXT + m.footer()));
             return Container.of(parts);
         }
-        String heading = "## [" + linkText(title(offer.title()), detail == Detail.BARE ? 80 : 200) + "](" + offer.claimUrl() + ")";
+        String heading = "## [" + linkText(shownTitle(offer.title()), detail == Detail.BARE ? 80 : 200) + "](" + offer.claimUrl() + ")";
         parts.add(TextDisplay.of(detail == Detail.FULL && !offer.description().isBlank()
                 ? heading + "\n" + excerpt(offer.description(), 300) : heading));
         parts.add(Separator.createDivider(Separator.Spacing.SMALL));
         // The labeled lines of the earlier featured card: the deal, the claim window, platforms and region.
         var facts = new StringJoiner("\n");
         facts.add("**The deal** " + price(offer));
+        m.facts().repeat().ifPresent(r -> facts.add("**Repeated Free Game** " + repeatLine(r)));
         m.facts().rating().ifPresent(r -> facts.add("**Players** " + r.line()));
         facts.add("**Claim window** " + offer.endsAt().map(e -> "Ends <t:" + e.getEpochSecond() + ":R> · <t:" + e.getEpochSecond() + ":f>"
                 + (offer.realEnd().isEmpty() ? " (estimated)" : "")).orElse("No end date listed"));
@@ -262,15 +263,16 @@ final class FreebieComponentCards {
             var offer = m.offer();
             if (dividers || i == 0) parts.add(Separator.createDivider(Separator.Spacing.SMALL));
             if (m.status() != Status.LIVE) {
-                parts.add(TextDisplay.of("### ~~" + text(title(offer.title()), titleRoom) + "~~\n"
+                parts.add(TextDisplay.of("### ~~" + text(shownTitle(offer.title()), titleRoom) + "~~\n"
                         + (m.status() == Status.WITHDRAWN ? FreebieLifecycleMessages.WITHDRAWN_TEXT : FreebieLifecycleMessages.ENDED_TEXT)));
                 continue;
             }
             boolean links = detail.compareTo(Detail.NO_LINKS) < 0;
             var body = new StringBuilder("### ").append(links
-                    ? "[" + linkText(title(offer.title()), titleRoom) + "](" + offer.claimUrl() + ")"
-                    : text(title(offer.title()), titleRoom)).append("\n").append(deal(offer, false));
+                    ? "[" + linkText(shownTitle(offer.title()), titleRoom) + "](" + offer.claimUrl() + ")"
+                    : text(shownTitle(offer.title()), titleRoom)).append("\n").append(deal(offer, false));
             m.facts().rating().ifPresent(r -> body.append("\n").append(r.line()));
+            m.facts().repeat().ifPresent(r -> body.append("\n").append(SUBTEXT).append("Repeated Free Game · ").append(repeatLine(r)));
             // Each extra line is subtext of its own: the store (mixed pages), a short description, the region
             // restriction as flags, then mobile versions.
             var line = new StringJoiner(" · ");
@@ -361,6 +363,22 @@ final class FreebieComponentCards {
         int space = head.lastIndexOf(' ');
         String cut = space >= max / 2 ? head.substring(0, space) : head;
         return text(cut.replaceAll("[,;:\\-–—]+$", ""), max) + "…";
+    }
+
+    /** {@link #excerpt}'s cut as plain text, for the website: the same place, without Discord's markdown escapes. */
+    /** "Last free on Epic Games Store, ended 3 March 2025". No count: the history may not reach back far enough. */
+    static String repeatLine(FreebieRepeat r) {
+        return "Last free on " + r.store().label() + r.endedAt().map(e -> ", ended <t:" + e.getEpochSecond() + ":D>").orElse("");
+    }
+
+    static String cutAt(String raw, int max) {
+        String flat = raw.replaceAll("\\s+", " ").strip();
+        if (flat.length() <= max) return flat;
+        String head = flat.substring(0, max - 1);
+        int sentence = Math.max(head.lastIndexOf(". "), Math.max(head.lastIndexOf("! "), head.lastIndexOf("? ")));
+        if (sentence >= max / 2) return head.substring(0, sentence + 1);
+        int space = head.lastIndexOf(' ');
+        return (space >= max / 2 ? head.substring(0, space) : head).replaceAll("[,;:\\-–—]+$", "") + "…";
     }
 
     /** {@code ~~$9.99~~ → **Free** · Ends in 3 days}; the full card adds the absolute time. */

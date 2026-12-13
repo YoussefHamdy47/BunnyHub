@@ -161,11 +161,15 @@ public final class DealBoardSetup {
      */
     public static boolean save(Guild guild, StandardGuildMessageChannel channel, Optional<String> role, Set<DealStore> stores, int hours,
                      DealRepository.Style style, String userId, DealSystem deals) {
-        var before = deals.repository().setBoard(guild.getId(), channel.getId(), new DealRepository.Ping(role, stores, hours), style, userId, deals.now());
-        // An old board message goes when the board moves or becomes posts; posts are never deleted.
-        before.filter(b -> b.messageId().isPresent() && b.style() == DealRepository.Style.BOARD
-                        && (!b.channelId().equals(channel.getId()) || style != DealRepository.Style.BOARD))
-                .ifPresent(b -> deals.removeBoardMessage(guild.getId(), b.channelId(), b.messageId().get()));
+        return save(guild, channel, role, DealRepository.Ping.sameForConsoles(role), stores, hours, style, userId, deals);
+    }
+
+    /** As above, with each console's own ping role ({@code role} is the PC launchers'). */
+    public static boolean save(Guild guild, StandardGuildMessageChannel channel, Optional<String> role, Map<DealStore, String> consoleRoles,
+                               Set<DealStore> stores, int hours, DealRepository.Style style, String userId, DealSystem deals) {
+        deals.repository().setBoard(guild.getId(), channel.getId(), new DealRepository.Ping(role, stores, hours, consoleRoles), style,
+                userId, deals.now());
+        // An old board message (after a move or a switch to posts) is deleted by the deals thread once the new one is up.
         deals.boardChanged(guild.getId());
         return refreshRolePanel(guild);
     }
@@ -179,7 +183,7 @@ public final class DealBoardSetup {
     /** The board's ping role, when members may pick it from the role picker. */
     public static Optional<Role> pickableRole(Guild guild) {
         return DealSystem.current().flatMap(system -> system.repository().board(guild.getId()))
-                .filter(DealRepository.Board::on).flatMap(b -> b.ping().roleId()).map(guild::getRoleById)
+                .filter(DealRepository.Board::on).flatMap(b -> b.ping().buttonRole()).map(guild::getRoleById)
                 .filter(role -> FreebieServerSetup.selfAssignable(role, guild.getSelfMember()));
     }
 }

@@ -155,16 +155,16 @@ class FreebieExistingSetupTest {
         var everything = mock(Role.class); when(everything.getId()).thenReturn("6");
         // Auto-setup's Console role: every console launcher that is on by default, without in-game items.
         Map<Role, Set<FreebieStore>> roles = new LinkedHashMap<>();
-        roles.put(console, EnumSet.copyOf(FreebieSection.CONSOLE.stores().stream().filter(FreebieStore::defaultOn).toList()));
+        roles.put(console, EnumSet.copyOf(FreebieSection.PLAYSTATION.stores().stream().filter(FreebieStore::defaultOn).toList()));
         var card = FreebieServerSetup.rolePanelCard(roles, Optional.empty());
         var buttons = net.dv8tion.jda.api.components.tree.MessageComponentTree.of(card.components())
                 .findAll(net.dv8tion.jda.api.components.buttons.Button.class);
-        assertEquals("Console", buttons.getFirst().getLabel());
-        assertTrue(card.plainText().contains("**Console**\n"), card.plainText());
+        assertEquals("PlayStation", buttons.getFirst().getLabel());
+        assertTrue(card.plainText().contains("**PlayStation**\n"), card.plainText());
         assertFalse(card.plainText().contains("PlayStation,"), "no launcher list as the title");
         // With in-game items ticked it is still the whole section.
-        roles.put(console, EnumSet.copyOf(FreebieSection.CONSOLE.stores()));
-        assertTrue(FreebieServerSetup.rolePanelCard(roles, Optional.empty()).plainText().contains("**Console**\n"));
+        roles.put(console, EnumSet.copyOf(FreebieSection.PLAYSTATION.stores()));
+        assertTrue(FreebieServerSetup.rolePanelCard(roles, Optional.empty()).plainText().contains("**PlayStation**\n"));
         // One role for every default launcher is "All free games".
         Map<Role, Set<FreebieStore>> all = new LinkedHashMap<>();
         all.put(everything, EnumSet.copyOf(java.util.Arrays.stream(FreebieStore.values()).filter(FreebieStore::defaultOn).toList()));
@@ -172,7 +172,7 @@ class FreebieExistingSetupTest {
         // A role missing a default launcher is still labelled by launcher.
         Map<Role, Set<FreebieStore>> partial = new LinkedHashMap<>();
         partial.put(console, EnumSet.of(FreebieStore.PLAYSTATION, FreebieStore.XBOX));
-        assertFalse(FreebieServerSetup.rolePanelCard(partial, Optional.empty()).plainText().contains("**Console**"));
+        assertFalse(FreebieServerSetup.rolePanelCard(partial, Optional.empty()).plainText().contains("**PlayStation**"));
     }
 
     @Test void rolePickerOffersTheDealsRoleOnceWithItsOwnTitle() {
@@ -182,7 +182,7 @@ class FreebieExistingSetupTest {
         roles.put(all, EnumSet.copyOf(FreebieSection.MAJOR_PC.stores()));
         var card = FreebieServerSetup.rolePanelCard(roles, Optional.of(deals));
         assertTrue(card.plainText().contains("Free Game and Deal Pings"));
-        assertTrue(card.plainText().contains("**Game deals**\n<:steam:705062577817780315> <:GOG:1572185523924115587> <:PlayStation:1572185535043215361> <:Xbox:1572185536851091466> <:Switch:1572185538616631337> 75% off"));
+        assertTrue(card.plainText().contains("**Game deals**\n<:steam:705062577817780315> <:GOG:1572185523924115587> <:PlayStation:1572185535043215361> <:Xbox:1572185536851091466> <:Switch:1572185538616631337> every sale, best-rated first"));
         assertTrue(card.plainText().contains("<:Epic:824679104220626954> <:steam:705062577817780315>"), "launcher emojis, not names");
         var ids = net.dv8tion.jda.api.components.tree.MessageComponentTree.of(card.components())
                 .findAll(net.dv8tion.jda.api.components.buttons.Button.class).stream().map(b -> b.getCustomId()).toList();
@@ -206,6 +206,9 @@ class FreebieExistingSetupTest {
         when(guild.getPublicRole()).thenReturn(everyone);
         when(guild.getChannels(true)).thenReturn(List.of());
         when(actor.getId()).thenReturn("42");
+        // The admin can see and post in the channels picked for reuse (audit finding 1 checks this per channel).
+        when(actor.hasPermission(org.mockito.ArgumentMatchers.any(net.dv8tion.jda.api.entities.channel.middleman.GuildChannel.class),
+                org.mockito.ArgumentMatchers.any(net.dv8tion.jda.api.Permission[].class))).thenReturn(true);
         when(actor.hasPermission(org.mockito.ArgumentMatchers.any(net.dv8tion.jda.api.Permission[].class))).thenReturn(true);
         when(self.hasPermission(org.mockito.ArgumentMatchers.any(net.dv8tion.jda.api.Permission[].class))).thenReturn(true);
         when(self.hasPermission(org.mockito.ArgumentMatchers.<Collection<net.dv8tion.jda.api.Permission>>any())).thenReturn(true);
@@ -243,8 +246,7 @@ class FreebieExistingSetupTest {
 
         var sections = EnumSet.of(FreebieSection.MAJOR_PC);
         var found = FreebieExistingSetup.scan(guild, sections, false);
-        String notice = FreebieAutoSetup.run(guild, actor, sections, false, subscriptions, found);
-        verify(pickers).posted(eq(GUILD), any(), eq("900"), any());
+        String notice = FreebieAutoSetup.run(guild, actor, sections, false, subscriptions, found);        verify(pickers).posted(eq(GUILD), any(), eq("900"), any());
 
         assertTrue(notice.startsWith("✅"), notice);
         var remaining = EnumSet.copyOf(FreebieSection.MAJOR_PC.stores());

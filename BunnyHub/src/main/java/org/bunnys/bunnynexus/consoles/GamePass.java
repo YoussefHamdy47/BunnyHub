@@ -31,11 +31,16 @@ public final class GamePass {
      * the like.
      */
     public record Game(String id, String title, Optional<String> image, boolean console, Optional<LocalDate> release,
-                       Optional<String> genre, double stars, long ratings, List<String> tags) {
+                       Optional<String> genre, double stars, long ratings, List<String> tags, Optional<String> cover) {
         public Game { tags = List.copyOf(tags); }
 
         public Game(String id, String title, Optional<String> image, boolean console, Optional<LocalDate> release) {
-            this(id, title, image, console, release, Optional.empty(), 0, 0, List.of());
+            this(id, title, image, console, release, Optional.empty(), 0, 0, List.of(), Optional.empty());
+        }
+
+        public Game(String id, String title, Optional<String> image, boolean console, Optional<LocalDate> release,
+                    Optional<String> genre, double stars, long ratings, List<String> tags) {
+            this(id, title, image, console, release, genre, stars, ratings, tags, Optional.empty());
         }
 
         public String link() { return "https://www.xbox.com/en-US/games/store/x/" + id; }
@@ -43,7 +48,7 @@ public final class GamePass {
         Document toDocument() {
             return new Document("id", id).append("title", title).append("image", image.orElse(null)).append("console", console)
                     .append("release", release.map(LocalDate::toString).orElse(null)).append("genre", genre.orElse(null))
-                    .append("stars", stars).append("ratings", ratings).append("tags", tags);
+                    .append("stars", stars).append("ratings", ratings).append("tags", tags).append("cover", cover.orElse(null));
         }
 
         static Optional<Game> read(Document d) {
@@ -53,7 +58,8 @@ public final class GamePass {
                 return Optional.of(new Game(id, d.getString("title"), Optional.ofNullable(d.getString("image")).filter(GamePass::imageHost),
                         d.getBoolean("console", true), Optional.ofNullable(d.getString("release")).map(LocalDate::parse),
                         Optional.ofNullable(d.getString("genre")), d.get("stars") instanceof Number n ? n.doubleValue() : 0,
-                        d.get("ratings") instanceof Number r ? r.longValue() : 0, d.getList("tags", String.class, List.of())));
+                        d.get("ratings") instanceof Number r ? r.longValue() : 0, d.getList("tags", String.class, List.of()),
+                        Optional.ofNullable(d.getString("cover")).filter(GamePass::imageHost)));
             } catch (RuntimeException unreadable) { return Optional.empty(); }
         }
     }
@@ -127,21 +133,25 @@ public final class GamePass {
                         stars = Math.clamp(avg.doubleValue(), 0, 5);
                         ratings = count.longValue();
                     }
-                games.add(new Game(id, title.strip(), image(local.getFirst()), console(p), release(p), genre, stars, ratings, tags));
+                games.add(new Game(id, title.strip(), image(local.getFirst(), ART, 800), console(p), release(p), genre, stars, ratings, tags,
+                        image(local.getFirst(), COVER, 300)));
             }
         } catch (RuntimeException unreadable) { return List.of(); }
         return games;
     }
 
-    private static Optional<String> image(Document local) {
+    /** Portrait box art for small cover tiles. */
+    private static final List<String> COVER = List.of("Poster", "BoxArt");
+
+    /** The first picture of {@code purposes} (in that order), as a copy {@code width} pixels wide: the originals are up to 4K. */
+    private static Optional<String> image(Document local, List<String> purposes, int width) {
         var images = local.getList("Images", Document.class, List.of());
-        for (String purpose : ART)
+        for (String purpose : purposes)
             for (Document image : images)
                 if (purpose.equals(image.getString("ImagePurpose")) && image.getString("Uri") != null) {
                     String uri = image.getString("Uri");
                     String full = uri.startsWith("//") ? "https:" + uri : uri;
-                    // A smaller copy: the originals are up to 4K.
-                    if (imageHost(full)) return Optional.of(full.contains("?") ? full : full + "?w=800");
+                    if (imageHost(full)) return Optional.of(full.contains("?") ? full : full + "?w=" + width);
                 }
         return Optional.empty();
     }

@@ -15,11 +15,10 @@ import java.util.*;
  * to the store's own page. Pure.
  */
 public final class DealCards {
-    public static final int PER_PAGE = 8;
     public static final String PREFIX = "deals";
     static final String ALL = "all";
-    /** Under every heading: what "good" means, and the order. */
-    static final String SUBTITLE = "-# 75% off or more · most loved first (high ratings from lots of players), then biggest discount, then lowest price";
+    /** Under every heading: the order. */
+    static final String SUBTITLE = "-# Every deal · most loved first (high ratings from lots of players), then biggest discount, then lowest price";
     /** Above every footer: the stores price by region, so a reader elsewhere may see another price or currency. */
     static final String REGIONAL = "-# Prices are US store prices in USD. Stores price by region, so yours may be different.";
     static final String CREDIT = "Prices from each store";
@@ -34,27 +33,60 @@ public final class DealCards {
         return listCard(snapshot, store, page).edit();
     }
 
-    public static int pages(DealSnapshot snapshot, Optional<DealStore> store) {
-        return Math.max(1, (snapshot.forStore(store).size() + PER_PAGE - 1) / PER_PAGE);
+    /** How many pages the list has: as many as its deals need ({@link #pageStarts}). */
+    public static int pages(DealSnapshot snapshot, Optional<DealStore> store) { return pageStarts(snapshot, store).size(); }
+
+    /** Characters a list page or the board leaves free under Discord's 4000, for safety. */
+    static final int ROOM = 64;
+    /** A page number wider than any real one, so a page measured with it fits whatever page it turns out to be. */
+    private static final int WIDEST_PAGE = 999;
+
+    /**
+     * Where each page of the list starts. Pages are filled one deal at a time for as long as the whole page (heading,
+     * deals with their buttons, footer and paging buttons, emoji markup included) stays within Discord's 4000
+     * characters and 40 components, so long titles make fewer deals per page and short ones more. Every deal is on
+     * exactly one page; a page always has at least one.
+     */
+    static List<Integer> pageStarts(DealSnapshot snapshot, Optional<DealStore> store) {
+        List<Deal> deals = snapshot.forStore(store);
+        List<Integer> starts = new ArrayList<>(List.of(0));
+        int from = 0;
+        while (from < deals.size()) {
+            int to = from + 1;
+            while (to < deals.size() && fits(listPage(snapshot, store, deals, from, to + 1, WIDEST_PAGE - 1, WIDEST_PAGE), ROOM)) to++;
+            from = to;
+            if (from < deals.size()) starts.add(from);
+        }
+        return starts;
     }
+
+    /** Whether the card would build with {@code room} characters to spare. */
+    static boolean fits(Card.Builder card, int room) { return card.fits() && card.remainingText() >= room; }
 
     static Card listCard(DealSnapshot snapshot, Optional<DealStore> store, int page) {
         List<Deal> deals = snapshot.forStore(store);
-        String heading = "### " + (deals.isEmpty() ? store.map(s -> "Good deals on " + s.badge()).orElse("Good deals right now")
-                : count(deals.size()) + store.map(s -> " good deals on " + s.badge()).orElse(" good deals right now"));
         long fetched = snapshot.fetchedAt().getEpochSecond();
         if (deals.isEmpty()) {
-            return Card.builder().text(heading + "\nNo deals" + store.map(s -> " on " + s.label).orElse("")
-                            + " pass the bar right now. Deals are checked every 3 hours.")
+            return Card.builder().text("### " + store.map(s -> "Deals on " + s.badge()).orElse("Deals right now") + "\nNo deals"
+                            + store.map(s -> " on " + s.label).orElse("") + " right now. Deals are checked every 3 hours.")
                     .text(REGIONAL + "\n-# Updated <t:" + fetched + ":R> · " + CREDIT).build();
         }
-        int pages = pages(snapshot, store);
+        var starts = pageStarts(snapshot, store);
+        int pages = starts.size();
         int shown = Math.clamp(page, 0, pages - 1);
+        int to = shown + 1 < pages ? starts.get(shown + 1) : deals.size();
+        return listPage(snapshot, store, deals, starts.get(shown), to, shown, pages).build();
+    }
+
+    /** Deals {@code from} to {@code to} of the list as page {@code page} of {@code pages}, not yet checked. */
+    private static Card.Builder listPage(DealSnapshot snapshot, Optional<DealStore> store, List<Deal> deals, int from, int to, int page, int pages) {
+        String heading = "### " + count(deals.size()) + store.map(s -> " deals on " + s.badge()).orElse(" deals right now");
         var card = Card.builder().text(heading + "\n" + SUBTITLE).divider();
-        for (Deal deal : deals.subList(shown * PER_PAGE, Math.min(deals.size(), (shown + 1) * PER_PAGE))) section(card, deal, snapshot.lowest(deal));
-        card.divider().text(REGIONAL + "\n-# Page " + (shown + 1) + " of " + pages + " · updated <t:" + fetched + ":R> · " + CREDIT);
-        if (pages > 1) card.buttons(paging(store, shown, pages));
-        return card.build();
+        for (Deal deal : deals.subList(from, to)) section(card, deal, snapshot.lowest(deal));
+        card.divider().text(REGIONAL + "\n-# Page " + (page + 1) + " of " + pages + " · deals " + (from + 1) + "–" + to + " of " + deals.size()
+                + " · updated <t:" + snapshot.fetchedAt().getEpochSecond() + ":R> · " + CREDIT);
+        if (pages > 1) card.buttons(paging(store, page, pages));
+        return card;
     }
 
     /** Previous / Next. A disabled button gets its own ID so the two never collide. */
@@ -67,29 +99,56 @@ public final class DealCards {
         return List.of(previous, next);
     }
 
-    /** Games per launcher on the board. */
+    /** Most games per launcher on the board, so it stays easy to read; fewer when they would not fit. */
     public static final int PER_LAUNCHER = 4;
     /** Launchers in board order. */
     static final List<DealStore> BOARD_ORDER = List.of(DealStore.values());
+    /** Kept free on the board for the "new deals" line and role mentions a repost adds above it. */
+    static final int NOTICE_ROOM = 500;
+    /** A role ID as long as any, to measure the board with its role button. */
+    private static final String WIDEST_ROLE = "9".repeat(20);
 
     /** Why a board is (re)posted: the new deals it names, and the role pinged for them, if any. */
-    public record Notice(Optional<String> pingRole, List<Deal> newDeals) {
-        public static final Notice NONE = new Notice(Optional.empty(), List.of());
+    public record Notice(List<String> pingRoles, List<Deal> newDeals) {
+        public static final Notice NONE = new Notice(List.of(), List.of());
+        public Notice { pingRoles = List.copyOf(pingRoles); }
+        public Notice(Optional<String> pingRole, List<Deal> newDeals) { this(pingRole.stream().toList(), newDeals); }
+        String mentions() { return String.join(" ", pingRoles.stream().map(r -> "<@&" + r + ">").toList()); }
     }
 
-    /** What the board shows: the {@value #PER_LAUNCHER} highest-ranked deals of each launcher that has any, in board order. */
+    /**
+     * What the board shows: the highest-ranked deals of every launcher that has any, in board order. Launchers take
+     * turns adding their next deal (up to {@value #PER_LAUNCHER} each) while the whole board, with room for a notice and
+     * the role button, still fits one message; so every launcher shows its best deals before any shows more. Every
+     * launcher with deals keeps its heading, count and button, even when no line of it fits.
+     */
     public static Map<DealStore, List<Deal>> boardDeals(DealSnapshot snapshot) {
-        Map<DealStore, List<Deal>> shown = new LinkedHashMap<>();
+        Map<DealStore, List<Deal>> all = new LinkedHashMap<>();
         for (DealStore store : BOARD_ORDER) {
             var deals = snapshot.forStore(Optional.of(store));
-            if (!deals.isEmpty()) shown.put(store, deals.subList(0, Math.min(PER_LAUNCHER, deals.size())));
+            if (!deals.isEmpty()) all.put(store, deals);
         }
-        return shown;
+        Map<DealStore, Integer> take = new EnumMap<>(DealStore.class);
+        all.keySet().forEach(store -> take.put(store, 0));
+        for (int round = 0; round < PER_LAUNCHER; round++) {
+            for (DealStore store : all.keySet()) {
+                if (all.get(store).size() <= round || take.get(store) < round) continue; // Out of deals, or out of room earlier.
+                take.put(store, round + 1);
+                if (!fits(boardPage(snapshot, Notice.NONE, Optional.of(WIDEST_ROLE), shown(all, take)), NOTICE_ROOM + ROOM)) take.put(store, round);
+            }
+        }
+        return shown(all, take);
+    }
+
+    private static Map<DealStore, List<Deal>> shown(Map<DealStore, List<Deal>> all, Map<DealStore, Integer> take) {
+        Map<DealStore, List<Deal>> out = new LinkedHashMap<>();
+        all.forEach((store, deals) -> out.put(store, deals.subList(0, take.get(store))));
+        return out;
     }
 
     /**
      * The deals board a server picks in setup: one block per launcher, and one button per launcher that shows anyone
-     * that launcher's full list privately. Shared by everyone, so it has no paging of its own.
+     * that launcher's full list privately, page by page. Shared by everyone, so it has no paging of its own.
      */
     public static MessageCreateData board(DealSnapshot snapshot, Notice notice) { return board(snapshot, notice, Optional.empty()); }
 
@@ -105,65 +164,76 @@ public final class DealCards {
 
     static Card boardCard(DealSnapshot snapshot, Notice notice) { return boardCard(snapshot, notice, Optional.empty()); }
 
+    /** Always builds: {@link #boardDeals} left room for the notice; a notice longer than that is dropped. */
     static Card boardCard(DealSnapshot snapshot, Notice notice, Optional<String> role) {
+        var shown = boardDeals(snapshot);
+        var card = boardPage(snapshot, notice, role, shown);
+        return (card.fits() ? card : boardPage(snapshot, Notice.NONE, role, shown)).build();
+    }
+
+    private static Card.Builder boardPage(DealSnapshot snapshot, Notice notice, Optional<String> role, Map<DealStore, List<Deal>> shown) {
         var card = Card.builder();
         String names = newNames(notice.newDeals());
-        if (notice.pingRole().isPresent() && !names.isEmpty())
-            card.above("<@&" + notice.pingRole().get() + "> New deals: " + names).mentionRoles(notice.pingRole().get());
+        if (!notice.pingRoles().isEmpty() && !names.isEmpty())
+            card.above(notice.mentions() + " New deals: " + names).mentionRoles(notice.pingRoles());
         int all = snapshot.deals().size();
-        card.text("### " + (all == 0 ? "Good deals right now" : count(all) + " good deals right now") + "\n" + SUBTITLE
-                + (notice.pingRole().isEmpty() && !names.isEmpty() ? "\n**New:** " + names : "")).divider();
-        var shown = boardDeals(snapshot);
-        if (shown.isEmpty()) card.text("No deals pass the bar right now. This board updates every few hours.");
-        String footer = links(REGIONAL + "\n-# Updated <t:" + snapshot.fetchedAt().getEpochSecond() + ":R> · " + CREDIT
-                + " · The buttons open every deal, only for you");
+        card.text("### " + (all == 0 ? "Deals right now" : count(all) + " deals right now") + "\n" + SUBTITLE
+                + (notice.pingRoles().isEmpty() && !names.isEmpty() ? "\n**New:** " + names : "")).divider();
+        if (shown.isEmpty()) card.text("No deals right now. This board updates every few hours.");
         List<Button> launchers = new ArrayList<>();
         if (!shown.isEmpty()) launchers.add(Button.primary(PREFIX + ":store:" + ALL, "See All " + all + " Deals"));
         for (var entry : shown.entrySet()) {
-            int total = snapshot.forStore(Optional.of(entry.getKey())).size();
-            var block = new StringBuilder(entry.getKey().emoji.map(e -> e + " ").orElse("") + "**" + entry.getKey().label + "**"
-                    + (total > entry.getValue().size() ? " · top " + entry.getValue().size() + " of " + total : ""));
-            int listed = 0;
-            for (Deal deal : entry.getValue()) {
-                String line = "\n" + compactLine(deal, snapshot.lowest(deal));
-                // Keep room for the "more" line and the footer: the board must always fit Discord's 4000 characters.
-                if (card.remainingText() - block.length() - line.length() - footer.length() < 120) break;
-                block.append(line);
-                listed++;
-            }
+            DealStore store = entry.getKey();
+            int total = snapshot.forStore(Optional.of(store)).size(), listed = entry.getValue().size();
+            var block = new StringBuilder(store.emoji.map(e -> e + " ").orElse("") + "**" + store.label + "**"
+                    + (total > listed ? listed == 0 ? " · " + count(total) + " deals" : " · top " + listed + " of " + count(total) : ""));
+            for (Deal deal : entry.getValue()) block.append("\n").append(compactLine(deal, snapshot.lowest(deal)));
             if (total > listed)
-                block.append("\n-# + ").append(total - listed).append(" more on ").append(entry.getKey().label)
-                        .append(" · tap **").append(entry.getKey().label).append(" (").append(total).append(")** below");
+                block.append("\n-# + ").append(count(total - listed)).append(" more on ").append(store.label)
+                        .append(" · tap **").append(store.label).append(" (").append(total).append(")** below");
             card.text(block.toString());
-            var button = Button.secondary(PREFIX + ":store:" + entry.getKey().choice, entry.getKey().label + " (" + total + ")");
-            launchers.add(entry.getKey().emoji.map(e -> button.withEmoji(Emoji.fromFormatted(e))).orElse(button));
+            var button = Button.secondary(PREFIX + ":store:" + store.choice, store.label + " (" + total + ")");
+            launchers.add(store.emoji.map(e -> button.withEmoji(Emoji.fromFormatted(e))).orElse(button));
         }
         if (!shown.isEmpty()) role.ifPresent(r -> launchers.add(Button.secondary(
                 org.bunnys.bunnynexus.freebies.FreebieSubscriptions.ROLE_BUTTON + ":" + r,
                 org.bunnys.bunnynexus.freebies.FreebieSubscriptions.DEALS_ROLE_BUTTON_LABEL)));
-        card.divider().text(footer);
+        card.divider().text(links(REGIONAL + "\n-# Updated <t:" + snapshot.fetchedAt().getEpochSecond() + ":R> · " + CREDIT
+                + " · The buttons open every deal, only for you"));
         for (int i = 0; i < launchers.size(); i += 5) card.buttons(launchers.subList(i, Math.min(launchers.size(), i + 5)));
-        return card.build();
+        return card;
     }
 
     /**
      * A post of the posts style: these deals as sections with their own store button, then the button that opens every
-     * deal privately and the role button. {@code first}: the opening post ("Good deals right now"); later ones say how
+     * deal privately and the role button. {@code first}: the opening post ("Deals right now"); later ones say how
      * many deals are new. {@code ping}: the role mentioned above the card, only when this post may ping.
      */
     public static MessageCreateData post(DealSnapshot snapshot, List<Deal> deals, boolean first, Optional<String> ping, Optional<String> role) {
         return postCard(snapshot, deals, first, ping, role).message();
     }
 
+    /** {@code pings}: the roles to mention (each launcher's own), none for a quiet post. */
+    public static MessageCreateData post(DealSnapshot snapshot, List<Deal> deals, boolean first, List<String> pings, Optional<String> role) {
+        return postCard(snapshot, deals, first, pings, role).message();
+    }
+
     /** Most deals one post lists; Discord allows 40 components and each deal is a section (3). */
     static final int PER_POST = 8;
 
     static Card postCard(DealSnapshot snapshot, List<Deal> deals, boolean first, Optional<String> ping, Optional<String> role) {
+        return postCard(snapshot, deals, first, ping.stream().toList(), role);
+    }
+
+    static Card postCard(DealSnapshot snapshot, List<Deal> deals, boolean first, List<String> pings, Optional<String> role) {
         var card = Card.builder();
         var listed = deals.subList(0, Math.min(PER_POST, deals.size()));
-        ping.ifPresent(r -> card.above("<@&" + r + "> " + (listed.size() == 1 ? "A new deal" : listed.size() + " new deals")).mentionRoles(r));
-        card.text("### " + (first ? "Good deals right now" : listed.size() == 1 ? "New deal" : listed.size() + " new deals") + "\n" + SUBTITLE).divider();
+        if (!pings.isEmpty()) card.above(String.join(" ", pings.stream().map(r -> "<@&" + r + ">").toList()) + " "
+                + (listed.size() == 1 ? "A new deal" : listed.size() + " new deals")).mentionRoles(pings);
+        card.text("### " + (first ? "Deals right now" : listed.size() == 1 ? "New deal" : listed.size() + " new deals") + "\n" + SUBTITLE).divider();
         for (Deal deal : listed) section(card, deal, snapshot.lowest(deal));
+        // Never a silent cut: the rest are named as a count and are one tap away.
+        if (deals.size() > listed.size()) card.text("-# + " + count(deals.size() - listed.size()) + (first ? " more deals" : " more new deals") + " · tap **See All** below");
         int all = snapshot.deals().size();
         card.divider().text(links(REGIONAL + "\n-# Prices checked <t:" + snapshot.fetchedAt().getEpochSecond() + ":R> · " + CREDIT
                 + (first ? " · New deals get a post of their own here" : "")));
@@ -198,9 +268,13 @@ public final class DealCards {
      * rating and how many people it comes from. Without the emojis (just after a start) the text alone.
      */
     static String rating(Deal deal) {
+        if (deal.reviews() <= 0) return NOT_RATED;
         String stars = org.bunnys.bunnynexus.ratings.Stars.of(stars(deal));
         return (stars.isEmpty() ? "" : stars + " ") + deal.ratingText() + " (" + count(deal.reviews()) + (deal.critics() ? " critic" : "") + " reviews)";
     }
+
+    /** A deal nobody has rated yet (or whose store page was not read yet): ranked after the rated ones. */
+    static final String NOT_RATED = "not rated yet";
 
     /** Steam's percent positive or GOG's stars, out of 5. */
     static double stars(Deal deal) {
@@ -212,7 +286,7 @@ public final class DealCards {
 
     /** "A, B, C and 2 more". */
     static String newNames(List<Deal> deals) {
-        var names = deals.stream().limit(3).map(d -> "**" + text(d.title(), 60) + "**").toList();
+        var names = deals.stream().limit(3).map(d -> "**" + text(org.bunnys.bunnynexus.details.GameTitles.plain(d.title()), 60) + "**").toList();
         return String.join(", ", names) + (deals.size() > 3 ? " and " + (deals.size() - 3) + " more" : "");
     }
 
@@ -239,7 +313,7 @@ public final class DealCards {
 
     /** Square brackets in a title would end the markdown link early. */
     private static String title(Deal deal, int max) {
-        return text(deal.title().replace('[', '(').replace(']', ')'), max);
+        return text(org.bunnys.bunnynexus.details.GameTitles.plain(deal.title()).replace('[', '(').replace(']', ')'), max);
     }
 
     static String money(long cents) { return String.format(Locale.ROOT, "$%d.%02d", cents / 100, cents % 100); }

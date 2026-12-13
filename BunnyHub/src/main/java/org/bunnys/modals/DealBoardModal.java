@@ -10,6 +10,8 @@ import org.bunnys.bunnynexus.deals.DealRepository;
 import org.bunnys.bunnynexus.deals.DealStore;
 import org.bunnys.bunnynexus.deals.DealSystem;
 import org.bunnys.bunnynexus.freebies.FreebieSystem;
+import org.bunnys.bunnynexus.settings.DealBoardSettings;
+import org.bunnys.bunnynexus.settings.SettingResult;
 import org.bunnys.handler.BunnyHub;
 import org.bunnys.handler.router.modals.BunnyModal;
 
@@ -29,7 +31,7 @@ public class DealBoardModal extends BunnyModal {
         var guild = event.getGuild();
         var freebies = FreebieSystem.current().orElse(null);
         var deals = DealSystem.current().orElse(null);
-        if (freebies == null || deals == null || args.length != 2 || !FreebieDashboard.canManage(guild, event.getMember(), args[1])) {
+        if (freebies == null || deals == null || args.length != 2 || !org.bunnys.bunnynexus.settings.GuildFreebieSettings.canManage(guild, event.getMember(), args[1])) {
             event.getHook().sendMessage("You need **Manage Server** in this server to do that.").setEphemeral(true)
                     .setAllowedMentions(List.of()).queue();
             return;
@@ -39,26 +41,21 @@ public class DealBoardModal extends BunnyModal {
         var role = values(event, DealBoardSetup.ROLE_FIELD).stream().map(guild::getRoleById).filter(Objects::nonNull).findFirst();
         Set<DealStore> stores = EnumSet.noneOf(DealStore.class);
         values(event, DealBoardSetup.LAUNCHERS_FIELD).forEach(choice -> DealStore.byChoice(choice).ifPresent(stores::add));
-        if (stores.size() == DealStore.values().length) stores.clear(); // every launcher
         int hours = values(event, DealBoardSetup.EVERY_FIELD).stream().findFirst().filter(v -> v.matches("[0-9]{1,2}"))
                 .map(Integer::parseInt).orElse(DealRepository.Ping.DEFAULT_HOURS);
         var style = values(event, DealBoardSetup.STYLE_FIELD).stream().findFirst().map(DealRepository.Style::byId).orElse(DealRepository.Style.BOARD);
 
         String notice;
-        if (channel == null) {
-            var before = deals.repository().turnOff(guild.getId(), event.getUser().getId(), deals.now());
-            before.filter(b -> b.messageId().isPresent() && b.style() == DealRepository.Style.BOARD) // posts stay
-                    .ifPresent(b -> deals.removeBoardMessage(guild.getId(), b.channelId(), b.messageId().get()));
-            DealBoardSetup.refreshRolePanel(guild);
-            notice = "Deals Board turned off.";
-        } else {
+        // Only an emptied channel field turns the board off. A form that came back without the field (an old or
+        // partial form) changes nothing, rather than deleting a board the admin never meant to remove.
+        if (event.getValue(DealBoardSetup.CHANNEL_FIELD) == null) notice = "⚠️ Nothing was saved: the form came back without its channel. Open Deals Board again.";
+        else if (channel == null && !values(event, DealBoardSetup.CHANNEL_FIELD).isEmpty())
+            notice = "⚠️ Nothing was saved: I can't see that channel. Pick a text or announcement channel.";
+        else if (channel == null) notice = DealBoardSettings.turnOff(guild, event.getUser().getId(), deals).text();
+        else {
             // Same checks as free-game channels: the bot can post there, and the role is a real, pingable one.
-            var problem = FreebieSettingsCommands.validate(guild, channel, role);
-            if (problem.isPresent()) notice = "⚠️ " + problem.get();
-            else {
-                DealBoardSetup.save(guild, channel, role.map(r -> r.getId()), stores, hours, style, event.getUser().getId(), deals);
-                notice = "Deals Board on in " + channel.getAsMention() + ". It appears there in a moment.";
-            }
+            var result = DealBoardSettings.save(guild, channel, role, stores, hours, style, event.getMember(), deals);
+            notice = result instanceof SettingResult.Refused ? result.notice() : result.text();
         }
         event.getHook().editOriginal(FreebieDashboard.asEdit(FreebieDashboard.dashboard(guild,
                 freebies.subscriptions().forGuild(guild.getId()), notice))).queue();

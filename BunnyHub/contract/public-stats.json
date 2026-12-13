@@ -1,0 +1,8 @@
+{
+  "servers" : 1234,
+  "members" : 98765,
+  "month" : {
+    "games" : 18,
+    "worth" : "$312"
+  }
+}

@@ -45,6 +45,11 @@ final class FreebieLifecycleWorker {
     /** The per-channel ping budget for reminders that ping; without one they always do. */
     FreebieLifecycleWorker withPings(FreebiePings value) { budget = value; return this; }
 
+    private FreebieDmGate gate = new FreebieDmGate();
+    /** What may still change in people's DMs; edits of DMs hold a ticket of it. */
+    FreebieLifecycleWorker withGate(FreebieDmGate value, java.util.function.BooleanSupplier dmsOn) { gate = value; dms = dmsOn; return this; }
+    private java.util.function.BooleanSupplier dms = () -> true;
+
     FreebieLifecycleWorker(FreebieRepository repository, FreebieSubscriptions subscriptions, Executor executor, Clock clock) {
         this.repository = repository; this.subscriptions = subscriptions;
         this.executor = executor; this.clock = clock;
@@ -113,7 +118,7 @@ final class FreebieLifecycleWorker {
             String reference = FreebieMessages.reference(job.deliveryId());
             try {
                 work = channel.retrieveMessageById(job.messageId()).timeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).submit()
-                        .thenComposeAsync(message -> edit(job, message, selfId, reference), executor);
+                        .thenComposeAsync(message -> edit(job, message, selfId, reference, null), executor);
             } catch (RuntimeException failure) { work = CompletableFuture.failedFuture(failure); }
         } else {
             if (!self.hasPermission(channel, Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_EMBED_LINKS)) {
@@ -142,6 +147,14 @@ final class FreebieLifecycleWorker {
             jobs().skipped(job, Skip.NOT_OURS, clock.instant());
             return false;
         }
+        // Nothing of ours changes in the DMs of someone who turned them off. Ticket first, then the subscription.
+        var ticket = gate.edit(job.recipientId());
+        Runnable over = () -> { ticket.close(); release.run(); };
+        if (!dms.getAsBoolean() || repository.dmSubscribers().sections(job.recipientId()).isEmpty()) {
+            ticket.close();
+            jobs().skipped(job, Skip.UNSUBSCRIBED, clock.instant());
+            return false;
+        }
         CompletableFuture<String> work;
         try {
             String selfId = client.getSelfUser().getId();
@@ -151,10 +164,13 @@ final class FreebieLifecycleWorker {
                         if (!channel.getId().equals(job.channelId()))
                             return CompletableFuture.failedFuture(new Skipped(Skip.UNKNOWN_CHANNEL));
                         return channel.retrieveMessageById(job.messageId()).timeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).submit()
-                                .thenComposeAsync(message -> edit(job, message, selfId, reference), executor);
-                    }, executor);
+                                .thenComposeAsync(message -> edit(job, message, selfId, reference,
+                                        () -> ticket.pass(() -> !closed && dms.getAsBoolean() && !repository.sendingPausedCached())), executor);
+                    }, executor)
+                    .exceptionallyCompose(error -> CompletableFuture.failedFuture(
+                            ticket.ended() && cause(error) instanceof CancellationException ? new Skipped(Skip.UNSUBSCRIBED) : error));
         } catch (RuntimeException failure) { work = CompletableFuture.failedFuture(failure); }
-        complete(work, job, release);
+        complete(work, job, over);
         return true;
     }
 
@@ -166,7 +182,8 @@ final class FreebieLifecycleWorker {
         }, release));
     }
 
-    private CompletableFuture<String> edit(Job job, Message message, String selfId, String reference) {
+    /** @param check asked before every HTTP attempt; null for a channel's card */
+    private CompletableFuture<String> edit(Job job, Message message, String selfId, String reference, java.util.function.BooleanSupplier check) {
         if (!message.getAuthor().getId().equals(selfId) || !FreebieMessages.carriesReference(message, reference))
             return CompletableFuture.failedFuture(new Skipped(Skip.NOT_OURS));
         if (FreebieLifecycleMessages.isEnded(message, reference)) return CompletableFuture.completedFuture(message.getId());
@@ -174,10 +191,11 @@ final class FreebieLifecycleWorker {
         // A card (personal DMs) is rebuilt from the offer in its ended state; an embed alert is edited in place.
         var offer = message.isUsingComponentsV2() ? repository.offer(job.offerId()).orElse(null) : null;
         if (message.isUsingComponentsV2() && offer == null) return CompletableFuture.failedFuture(new Skipped(Skip.NOT_OURS));
-        return message.editMessage(offer != null
+        var action = message.editMessage(offer != null
                         ? FreebieLifecycleMessages.endedCard(offer, job.deliveryId(), message.getComponents(), job.withdrawn(), clock.instant())
-                        : FreebieLifecycleMessages.ended(message.getEmbeds(), message.getComponents(), reference, job.withdrawn()))
-                .timeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).submit().thenApply(Message::getId);
+                        : FreebieLifecycleMessages.ended(message.getEmbeds(), message.getComponents(), reference, job.withdrawn()));
+        if (check != null) action = action.setCheck(check);
+        return action.timeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).submit().thenApply(Message::getId);
     }
 
     private CompletableFuture<String> remind(Job job, Guild guild, StandardGuildMessageChannel channel) {
@@ -291,9 +309,13 @@ final class FreebieLifecycleWorker {
         return Optional.empty();
     }
 
+    private static Throwable cause(Throwable error) {
+        return error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+    }
+
     private void outcome(Job job, String messageId, Throwable error) {
         Instant now = clock.instant();
-        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        Throwable cause = cause(error);
         if (cause == null) { jobs().done(job, messageId, now); return; }
         if (cause instanceof LeaseLost) return;
         if (cause instanceof Skipped skipped) { jobs().skipped(job, skipped.reason, now); return; }

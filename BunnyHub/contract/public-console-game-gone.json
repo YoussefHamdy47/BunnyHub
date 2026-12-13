@@ -1,0 +1,27 @@
+{
+  "publicId" : "gonegame23",
+  "slug" : "starfield",
+  "platform" : "xbox",
+  "productId" : "9PJ06TZX4NMH",
+  "title" : "Starfield",
+  "image" : null,
+  "storeUrl" : "https://www.xbox.com/en-US/games/store/x/9PJ06TZX4NMH",
+  "status" : "gone",
+  "goneAt" : "2026-11-30T09:00:00Z",
+  "ways" : [ {
+    "kind" : "subscription",
+    "service" : {
+      "id" : "game-pass",
+      "name" : "Game Pass"
+    },
+    "day" : "2026-11-30",
+    "until" : null,
+    "priceCents" : null,
+    "normalCents" : null,
+    "percentOff" : null
+  } ],
+  "rating" : null,
+  "esrb" : null,
+  "mature" : null,
+  "details" : null
+}

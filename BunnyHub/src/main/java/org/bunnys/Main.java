@@ -14,6 +14,7 @@ public class Main {
         // MONGO_DB_NAME overrides the database (default GBF); a test instance refuses to run on GBF.
         String database = Deployment.databaseName(TokenLoader::getEnvQuietly);
         Deployment.requireSafe(Deployment.testInstance(), database);
+        Deployment.requireTestToken(Deployment.testInstance(), TokenLoader.getEnvQuietly("TOKEN"));
         builder(database).build();
     }
 
@@ -31,7 +32,9 @@ public class Main {
                 .setAutocompletePool(2, 32)
                 .addIntents(GatewayIntent.GUILD_MESSAGES, GatewayIntent.DIRECT_MESSAGES)
                 .addDeveloperIds("333644367539470337")
-                .addTestServerIds("1187559385359200316")
+                .addTestServerIds(Deployment.testServers(TokenLoader.getEnvQuietly("TEST_SERVERS")))
+                // A test instance shares servers with other people: its commands exist only in its own test server.
+                .setCommandGuildOnly(Deployment.testInstance() ? Deployment.TEST_COMMAND_SERVER : null)
                 .setLogActions(false);
     }
 }

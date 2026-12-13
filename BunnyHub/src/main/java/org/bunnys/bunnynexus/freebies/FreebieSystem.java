@@ -95,8 +95,8 @@ public final class FreebieSystem {
             discovery.afterPoll(new FreebieClaimLinks(repository, new GamerPowerLinks(), clock));
         notifier = new FreebieNotifier(repository, jda, clock, sendingThread);
         lifecycle = new FreebieLifecyclePlanner(repository, subscriptions);
-        lifecycleWorker = new FreebieLifecycleWorker(repository, subscriptions, sendingThread, clock).withPings(pings);
-        dmWorker = new FreebieDmWorker(repository, sendingThread, clock);
+        lifecycleWorker = new FreebieLifecycleWorker(repository, subscriptions, sendingThread, clock).withPings(pings).withGate(FreebieDmGate.PROCESS, config::dmEnabled);
+        dmWorker = new FreebieDmWorker(repository, FreebieDmGate.PROCESS, config::dmEnabled, sendingThread, clock);
         approvals = new FreebieApprovals(repository, subscriptions, reviews, features, this::fanOut, clock);
         announcementWorker = new FreebieAnnouncementWorker(repository, features, sendingThread, clock);
         broadcasts = new FreebieBroadcasts(repository, subscriptions, clock, reviews::notifyOwners);
@@ -131,7 +131,22 @@ public final class FreebieSystem {
     public FreebieSubscriptions subscriptions() { return subscriptions; }
     private FreebieCleanup cleanup() { return new FreebieCleanup(subscriptions, repository.deliveries(), repository.notices()); }
     /** Personal DM alerts: subscribe, unsubscribe, consent. */
-    public FreebieDmService dms() { return new FreebieDmService(config, repository, clock, sender::wake); }
+    /**
+     * Queues a news DM ({@link FreebieDmNews}) for everyone it is for, once each, and wakes the sender. Off while DMs
+     * are off for everyone or the news has passed its time.
+     */
+    int planNews(FreebieDmNews.News news, Instant now) {
+        if (!config.dmEnabled() || !now.isBefore(news.until())) return 0;
+        repository.dmNews().create(news, now);
+        var followers = news.extra().map(e -> repository.dmSubscribers().following(e))
+                .orElseGet(() -> repository.dmSubscribers().following(news.section()));
+        int planned = repository.dmJobs().plan(news.id(), followers, now);
+        repository.dmJobs().dropUnsubscribed(news.id(), followers, repository.dmSubscribers());
+        if (planned > 0) sender.wake();
+        return planned;
+    }
+
+    public FreebieDmService dms() { return new FreebieDmService(config, repository, FreebieDmGate.PROCESS, clock, sender::wake, FreebieDmService.SETTLE); }
     public FreebieDeliveryAdmin deliveryAdmin() { return new FreebieDeliveryAdmin(config, repository, subscriptions, jda, clock, sender::wake); }
 
     /**
@@ -157,15 +172,23 @@ public final class FreebieSystem {
         FreebieSubscriptions subscriptions;
         try {
             repository = new FreebieRepository(DB.getDatabase());
-            subscriptions = new FreebieSubscriptions(DB.getDatabase());
+            subscriptions = new FreebieSubscriptions(DB.getDatabase(), DB::startSession);
             repository.installIndexes();
             subscriptions.installIndexes();
+            // Before anything sends: Console becomes PlayStation, Xbox and Switch (once; old settings keep working until then).
+            ConsoleSplit.atStartup(DB.getDatabase());
         } catch (RuntimeException failure) {
             // The rest of the bot keeps running; alerts stay off until the next restart.
             offReason = "database setup failed";
             BunnyLog.error("[Freebies] Disabled: database setup failed | " + FailureDiagnostics.describe(failure));
             return;
         }
+        // Games approved before the lasting history existed; a failure only means fewer games read as repeats for now.
+        try {
+            int added = repository.backfillHistory();
+            if (added > 0) BunnyLog.info("[Freebies] History backfill: read " + added + " approved offer(s) the history didn't have yet.");
+        }
+        catch (RuntimeException failure) { BunnyLog.warning("[Freebies] History backfill failed; trying again next start | " + FailureDiagnostics.describe(failure)); }
         var features = FreebieFeatures.fromEnvironment(BunnyLog::warning);
         var system = new FreebieSystem(config.get(), features, repository, subscriptions, client::getJDA, Clock.systemUTC(), new GamerPowerFeed());
         system.epicFeed = new EpicFeed(system.clock);
@@ -309,6 +332,7 @@ public final class FreebieSystem {
         // Interrupted notice enqueues and reconciliations are replayed; a notice queued by that is sent at once.
         if (repository.notices() != null && repository.notices().recover(now) > 0) notifier.wake();
         repository.dmSubscribers().expirePending(now);
+        if (repository.dmNews() != null) repository.dmNews().forget(now.minus(java.time.Duration.ofDays(30)));
         // Corrections and region changes saved on offers reach their posted announcement pages as silent edits.
         if (repository.announcements() != null) due += repository.announcements().propagateCorrections(now, 50);
         // Once per process: pages refreshed before refreshed() cleared their due time stop matching the refresh claim.
@@ -396,7 +420,11 @@ public final class FreebieSystem {
         var plan = repository.plan(offer, FreebieCleanup.deliverable(jda.get(), subscriptions.forStore(offer.store())), now);
         int planned = plan.planned();
         // DMs are planned before fan-out is recorded as done, so a crash in between replans them (idempotently).
-        if (config.dmEnabled()) repository.dmJobs().plan(offer.id(), repository.dmSubscribers().following(offer.store().section()), now);
+        if (config.dmEnabled()) {
+            var following = repository.dmSubscribers().following(offer.store().section());
+            repository.dmJobs().plan(offer.id(), following, now);
+            repository.dmJobs().dropUnsubscribed(offer.id(), following, repository.dmSubscribers());
+        }
         repository.setFanoutDone(offer.id(), planned);
         if (repository.offer(offer.id()).map(FreebieOffer::state).orElse(null) == FreebieOffer.State.STOPPED) {
             repository.cancelPending(offer.id(), "stopped while sending was being planned", now);
@@ -417,8 +445,13 @@ public final class FreebieSystem {
         Instant now = clock.instant();
         switch (offer.state()) {
             case PENDING -> repository.transition(offer.id(), FreebieOffer.State.PENDING, FreebieOffer.State.EXPIRED, null, now)
-                    .ifPresent(expired -> reviews.edit(expired, "Expired — " + why + ". Nothing was sent.",
-                            List.of()));
+                    .ifPresent(expired -> {
+                        // Without a review card there is nothing to edit: the log is the only trace, so it must say so.
+                        if (expired.reviewMessageId().isEmpty())
+                            FreebieSetAside.tell("Expired before its review card was posted: \"" + expired.title() + "\" (" + expired.id()
+                                    + "): " + why + ". It goes back to review if the feed lists it as active again.");
+                        reviews.edit(expired, "Expired — " + why + ". Nothing was sent.", List.of());
+                    });
             case APPROVED -> repository.transition(offer.id(), FreebieOffer.State.APPROVED, FreebieOffer.State.STOPPED, null, now)
                     .ifPresent(stopped -> {
                         repository.cancelPending(stopped.id(), why, now);
@@ -611,6 +644,9 @@ public final class FreebieSystem {
     /** Owner fixes a wrongly detected launcher before approving; the confirmation then counts the new audience. */
     public String changeStore(String actorId, String offerId, String storeId) { return decisions.changeStore(actorId, offerId, storeId); }
 
+    /** Posts an owner-only card (Switch news) where {@code store} is reviewed. Blocking; false when it couldn't be posted. */
+    public boolean postReview(FreebieStore store, net.dv8tion.jda.api.utils.messages.MessageCreateData card) { return reviews.postTip(store, card); }
+
     /** The owner form that adds the game behind a console tip. */
     public static net.dv8tion.jda.api.modals.Modal consoleTipForm(String tipId) { return ConsoleTips.form(tipId); }
     public static final String CONSOLE_TIP_BUTTON = ConsoleTips.BUTTON, CONSOLE_TIP_MODAL = ConsoleTips.MODAL,
@@ -638,6 +674,28 @@ public final class FreebieSystem {
     public List<FreebieOffer> liveNow(Optional<FreebieStore> store) {
         return repository.liveApproved(store, clock.instant(), FreebieMessages.MAX_LIVE_LISTED);
     }
+
+    /** As {@link #liveNow(Optional)} with a larger page than a Discord message holds: the website lists up to 200. */
+    public List<FreebieOffer> liveNow(Optional<FreebieStore> store, int limit) {
+        return repository.liveApproved(store, clock.instant(), limit);
+    }
+
+    /** {@link #liveNow} with the facts each game's card shows, for the Bot API's public list. */
+    public List<PublicOffer> livePublic(int limit) {
+        // Page IDs first, so every approved game read here has one (and older approved ones get theirs bit by bit).
+        try {
+            repository.assignPublicIds(PUBLIC_ID_BATCH);
+        } catch (RuntimeException failure) {
+            BunnyLog.warning("[Freebies] Public page IDs could not be given; trying again next read | "
+                    + FailureDiagnostics.describe(failure));
+        }
+        return repository.livePublic(clock.instant(), limit, features.checkout());
+    }
+
+    static final int PUBLIC_ID_BATCH = 200;
+
+    /** A free game's public page (contract v6), live or ended; empty when it is unknown or not shown. */
+    public Optional<PublicOffer> publicPage(String publicId) { return repository.publicPage(publicId, clock.instant(), features.checkout()); }
 
     /**
      * A free-game alert for these offers exactly as a channel gets it (Components V2, no pings), with {@code ad} under

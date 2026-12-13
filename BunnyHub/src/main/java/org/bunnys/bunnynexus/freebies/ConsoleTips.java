@@ -33,6 +33,8 @@ import static com.mongodb.client.model.Updates.*;
  * the Microsoft Store must show it at $0 with a normal price above $0 ({@link XboxStore}), and gives the title, picture
  * and end date; a PlayStation link needs the title typed in. The game then gets a normal review card, and posts like
  * any free game once approved. Tips are remembered in {@code ConsoleTips}, so each headline is posted once.
+ * <p>Facts only: the headlines are other sites' writing. A tip keeps only the link, the site's name, the console and
+ * the date; the headline is used to spot the story and is never stored or shown. The card is in our own words.
  */
 final class ConsoleTips implements AutoCloseable {
     static final String COLLECTION = "ConsoleTips", BUTTON = "console_tip", MODAL = "console_tip_form";
@@ -104,13 +106,15 @@ final class ConsoleTips implements AutoCloseable {
                 if (body.isEmpty()) continue;
                 for (var h : ConsoleHeadlines.parse(body.get(), source)) {
                     if (!h.published().isAfter(now.minus(MAX_AGE)) || h.published().isAfter(now.plus(Duration.ofDays(1)))) continue;
-                    tips.updateOne(eq("_id", id(h.link())), new Document("$setOnInsert", new Document("link", h.link()).append("title", h.title())
+                    tips.updateOne(eq("_id", id(h.link())), new Document("$setOnInsert", new Document("link", h.link())
                             .append("source", h.source().name()).append("store", h.source().store().id()).append("published", Date.from(h.published()))
                             .append("foundAt", Date.from(now)).append("state", "new")), new UpdateOptions().upsert(true));
                 }
             }
             // Tips older than a month are only history.
             tips.deleteMany(lt("foundAt", Date.from(now.minus(KEEP))));
+            // Tips saved before the facts-only rule kept the headline: drop it.
+            tips.updateMany(exists("title"), unset("title"));
         } catch (RuntimeException failure) {
             http.rollback();
             throw failure;
@@ -129,8 +133,9 @@ final class ConsoleTips implements AutoCloseable {
 
     static MessageCreateData card(Document tip) {
         String id = tip.getString("_id");
-        return Card.builder().text("**Possible console giveaway** · " + tip.getString("source") + "\n["
-                        + MarkdownSanitizer.escape(tip.getString("title")).replace("[", "(").replace("]", ")") + "](" + tip.getString("link") + ")"
+        String console = FreebieStore.byId(tip.getString("store")).map(s -> s == FreebieStore.XBOX ? "an Xbox" : "a PlayStation").orElse("a console");
+        return Card.builder().text("**Possible console giveaway** · " + tip.getString("source") + "\n"
+                        + tip.getString("source") + " has a story that may be about " + console + " game free to keep. [Read the story](" + tip.getString("link") + ")"
                         + "\n-# If it's a game people keep for free, add it with its store link. An Xbox link is checked against the "
                         + "Microsoft Store price. The game then gets a normal review card.")
                 .buttons(Button.primary(BUTTON + ":add:" + id, "Add as free game"), Button.secondary(BUTTON + ":dismiss:" + id, "Not a giveaway"))

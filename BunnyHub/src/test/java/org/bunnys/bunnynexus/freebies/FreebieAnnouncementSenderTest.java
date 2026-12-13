@@ -292,6 +292,8 @@ class FreebieAnnouncementSenderTest {
         when(guild.getChannelById(StandardGuildMessageChannel.class, CHANNEL)).thenReturn(channel);
         var role = mock(Role.class);
         when(role.isMentionable()).thenReturn(true);
+        when(guild.getId()).thenReturn(GUILD);
+        when(role.getGuild()).thenReturn(guild);
         when(guild.getRoleById(ROLE)).thenReturn(role);
         when(subscriptions.forGuild(GUILD)).thenReturn(subscribed
                 ? List.of(new FreebieSubscriptions.Subscription(GUILD, CHANNEL, FreebieStore.EPIC, Optional.of(ROLE), 0))

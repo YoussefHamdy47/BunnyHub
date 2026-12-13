@@ -43,9 +43,11 @@ final class BunnyServices {
 
     synchronized void stopAll() {
         closed = true;
+        for (BunnyService service : started)
+            if (service.stopsFirst()) new ShutdownAction(service.name(), service::shutdown).run();
         for (int i = started.size() - 1; i >= 0; i--) {
             BunnyService service = started.get(i);
-            new ShutdownAction(service.name(), service::shutdown).run();
+            if (!service.stopsFirst()) new ShutdownAction(service.name(), service::shutdown).run();
         }
         started.clear();
     }

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * and is updated once Xbox confirms them, so the alert links to it rather than copying a list that may change.
  */
 public record FreeWeekend(String id, String dates, URI link, Instant published, Optional<String> image) {
-    static final String HOST = "www.purexbox.com", IMAGES = "images.purexbox.com";
+    static final String HOST = "www.purexbox.com";
     static final String FEED = "https://" + HOST + "/feeds/latest";
     private static final Pattern TITLE = Pattern.compile("^Free Play Days\\b.*?\\(([^()]{3,40})\\)\\s*$");
 
@@ -44,20 +44,12 @@ public record FreeWeekend(String id, String dates, URI link, Instant published, 
                 var link = URI.create(text(item, "link").strip());
                 if (!"https".equals(link.getScheme()) || !HOST.equals(link.getHost())) continue;
                 var published = ZonedDateTime.parse(text(item, "pubDate").strip(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
-                Optional<String> image = Optional.empty();
-                NodeList media = item.getElementsByTagName("media:content");
-                if (media.getLength() > 0) image = Optional.of(((Element) media.item(0)).getAttribute("url")).filter(FreeWeekend::imageHost);
-                weekends.add(new FreeWeekend("freeplay:" + link.getPath(), title.group(1).strip(), link, published, image));
+                // Facts only: the weekend's dates (from the headline's brackets), the link and when it was published.
+                // Never the headline's words, the article text or Pure Xbox's pictures.
+                weekends.add(new FreeWeekend("freeplay:" + link.getPath(), title.group(1).strip(), link, published, Optional.empty()));
             } catch (RuntimeException unreadable) { /* skip this item */ }
         }
         return weekends;
-    }
-
-    private static boolean imageHost(String url) {
-        try {
-            var uri = URI.create(url);
-            return "https".equals(uri.getScheme()) && IMAGES.equals(uri.getHost());
-        } catch (RuntimeException bad) { return false; }
     }
 
     private static String text(Element item, String tag) {
@@ -74,8 +66,8 @@ public record FreeWeekend(String id, String dates, URI link, Instant published, 
         try {
             var link = URI.create(d.getString("link"));
             if (!HOST.equals(link.getHost())) return Optional.empty();
-            return Optional.of(new FreeWeekend(d.getString("id"), d.getString("dates"), link, d.getDate("published").toInstant(),
-                    Optional.ofNullable(d.getString("image")).filter(FreeWeekend::imageHost)));
+            // A picture saved by an older version is not used.
+            return Optional.of(new FreeWeekend(d.getString("id"), d.getString("dates"), link, d.getDate("published").toInstant(), Optional.empty()));
         } catch (RuntimeException unreadable) { return Optional.empty(); }
     }
 }

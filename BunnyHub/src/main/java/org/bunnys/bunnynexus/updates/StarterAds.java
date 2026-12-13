@@ -54,7 +54,7 @@ final class StarterAds {
         // 1. A real deal, for servers without a Deals Board.
         ads.put(ad("deal-spotlight", "{deal.emoji}", "{deal.name} Is {deal.off} Off",
                 "**{deal.price}** ~~{deal.was}~~ on {deal.store}, ends {deal.ends}.\n"
-                        + "The Deals Board posts sales like this here by itself: 75% off or more on games players love, from Steam, GOG, "
+                        + "The Deals Board posts sales like this here by itself: every sale, best-rated first, from Steam, GOG, "
                         + "PlayStation, Xbox and Switch.\n-# Admins: {/free-games setup} → **Create Deals Board** · Everyone: {/deals}",
                 List.of(link("{deal.emoji}", "Open on {deal.store}", "{deal.url}"), link(Emojis.VERIFY, "Add BunnyNexus", "{invite}")),
                 Ad.Audience.NO_DEALS_BOARD, Ad.When.ANY, 30, now), 1);
@@ -83,7 +83,7 @@ final class StarterAds {
                 List.of(link(Emojis.VERIFY, "Add to Your Server", invite), link(null, "See Reviews", TOPGG_BOT)),
                 Ad.Audience.ALL, Ad.When.ANY, 2, now.plusSeconds(4)), 2);
         ads.put(ad("deals-board", Emojis.STEAM, "Big Game Deals, Posted for You",
-                "75% off or more on well-rated games from **Steam, GOG, PlayStation, Xbox and Nintendo Switch**, posted when new "
+                "Every sale on **Steam, GOG, PlayStation, Xbox and Nintendo Switch**, best-rated first, posted when new "
                         + "deals arrive.\n-# Admins: {/free-games setup} → **Create Deals Board** · Everyone: {/deals}",
                 List.of(link(Emojis.VERIFY, "Add BunnyNexus", invite)),
                 Ad.Audience.NO_DEALS_BOARD, Ad.When.ANY, 1, now.plusSeconds(5)), 2);

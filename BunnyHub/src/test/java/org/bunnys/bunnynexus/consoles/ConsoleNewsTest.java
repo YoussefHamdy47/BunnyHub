@@ -39,6 +39,34 @@ class ConsoleNewsTest {
         assertEquals(post, PsPlusPost.read(post.toDocument()).orElseThrow(), "saved and read back");
     }
 
+    @Test void aGameCatalogPostGivesItsWholeLineupWithPremiumGamesMarked() {
+        // The shape of the blog's catalog posts: tier headings, then each game as a bold first line in a paragraph.
+        String img = "<figure><img src=\"https://blog.playstation.com/tachyon/2026/11/%s.jpg\" alt=\"\"></figure>"
+                + "<div class=\"ps-image-modal\"><h2 class=\"screen-reader-text\" id=\"m\">View and download image</h2></div>";
+        String html = "<p>Intro naming PlayStation Plus Premium.</p>"
+                + "<h2 class=\"wp-block-heading\"><strong>PlayStation Plus Extra and Premium | Game Catalog&nbsp;</strong></h2>"
+                + img.formatted("a") + "<p><strong>Death Stranding 2: On the Beach | PS5</strong></p><p>Embark on a mission. More.</p>"
+                + img.formatted("b") + "<p class=\"wp-block-paragraph\"><strong>Cricket 26 | PS5, PS4</strong><br><br>&#8220;Bat&#8221; first. Bowl.</p>"
+                + "<h2 class=\"wp-block-heading\"><strong>PlayStation Plus Premium</strong></h2>"
+                + img.formatted("c") + "<p><strong>Soul Reaver 2 | PS5, PS4</strong><br><br>Reassume the role of Raziel. Then more.</p>"
+                + "<h2 class=\"wp-block-heading\"><strong>An update to the PlayStation Plus app on PC</strong></h2>"
+                + "<p><strong>Not a game | PS5</strong></p>";
+        var found = PsPlusPost.details(html, List.of("Death Stranding 2: On the Beach"), true);
+        assertEquals(List.of("Death Stranding 2: On the Beach", "Cricket 26", "Soul Reaver 2"), found.stream().map(PsPlusPost.Game::name).toList(),
+                "the title's games first, then the rest of the lineup; nothing after the catalog headings");
+        assertEquals(List.of(false, false, true), found.stream().map(PsPlusPost.Game::premium).toList());
+        assertEquals(List.of("PS5", "PS4"), found.get(1).platforms());
+        assertEquals(Optional.of("“Bat” first."), found.get(1).blurb(), "entities decoded");
+        assertTrue(found.get(2).image().orElseThrow().endsWith("/c.jpg"), "the picture above the game");
+        assertEquals(Optional.of("Reassume the role of Raziel."), found.get(2).blurb());
+        assertTrue(ConsolePage.premium(found.get(2)));
+        assertFalse(ConsolePage.premium(found.get(1)));
+        assertEquals(found.get(2), PsPlusPost.Game.read(found.get(2).toDocument(Instant.EPOCH)), "premium is saved");
+
+        assertEquals(List.of("Death Stranding 2: On the Beach"), PsPlusPost.details(html, List.of("Death Stranding 2: On the Beach")).stream()
+                .map(PsPlusPost.Game::name).toList(), "monthly posts keep to the title's games");
+    }
+
     @Test void eachPsPlusGameGetsItsPlatformsPictureAndBlurb() throws IOException {
         var post = PsPlusPost.parse(fixture("playstation-blog.xml")).getFirst();
         assertEquals(3, post.details().size());
@@ -151,7 +179,7 @@ class ConsoleNewsTest {
     }
 
     PsPlusPost ps(String id, Instant published) {
-        return new PsPlusPost(id, PsPlusPost.Kind.MONTHLY, "December", List.of("A", "B"), false, URI.create("https://blog.playstation.com/x"),
+        return new PsPlusPost(id, PsPlusPost.Kind.MONTHLY, "December", List.of("A", "B"), false, URI.create("https://blog.playstation.com/" + id + "/"),
                 published, Optional.of(LocalDate.of(2026, 12, 1)), Optional.of(LocalDate.of(2027, 1, 4)), Optional.empty());
     }
 
@@ -162,6 +190,39 @@ class ConsoleNewsTest {
     }
 
     static String id(int n) { return String.format("9N%010d", n); }
+
+    @Test void bothBlogFeedsGiveAPostTheSameIdAndLink() throws IOException {
+        var main = PsPlusPost.parse(fixture("playstation-blog.xml")).getFirst();
+        var december = PsPlusPost.parse(fixture("playstation-blog-ps-plus.xml")).stream()
+                .filter(p -> p.kind() == PsPlusPost.Kind.MONTHLY && p.month().equals("December")).findFirst().orElseThrow();
+        assertEquals(main.id(), december.id(), "the blog gives the post one guid in every feed");
+        assertEquals(ConsoleNews.linkKey(main), ConsoleNews.linkKey(december));
+    }
+
+    @Test void switchingToThePsPlusFeedNeverPostsAPsPlusPostAgain() throws IOException {
+        subs.add(new Subscription("g", "c1", FreebieStore.PS_PLUS, Optional.empty()));
+        feed = PsPlusPost.parse(fixture("playstation-blog.xml"));
+        news().run(now);
+        assertEquals(1, sent.size(), "December's monthly games, read from the main feed");
+
+        feed = PsPlusPost.parse(fixture("playstation-blog-ps-plus.xml"));
+        assertEquals(3, feed.size());
+        news().run(now.plus(Duration.ofHours(3)));
+        assertEquals(1, sent.size(), "the same post in the PS Plus feed is not sent again, and its older posts are past a week");
+
+        // Even if a feed changed the post's guid, its blog link still marks it as sent.
+        var first = feed.stream().filter(p -> p.kind() == PsPlusPost.Kind.MONTHLY).findFirst().orElseThrow();
+        var renamed = new PsPlusPost("psplus:monthly:another-guid", first.kind(), first.month(), first.games(), first.more(),
+                URI.create(first.link() + "?utm_source=rss"), first.published(), first.from(), first.until(), first.image());
+        feed = List.of(renamed);
+        news().run(now.plus(Duration.ofHours(6)));
+        assertEquals(1, sent.size(), "never twice, whatever the ID");
+
+        // A restart reads the saved state: still sent once.
+        feed = PsPlusPost.parse(fixture("playstation-blog.xml"));
+        news().run(now.plus(Duration.ofHours(9)));
+        assertEquals(1, sent.size());
+    }
 
     @Test void psPlusPostsGoOutOnceAndOldOnesNever() {
         subs.add(new Subscription("g", "c1", FreebieStore.PS_PLUS, Optional.of("role")));
@@ -246,7 +307,7 @@ class ConsoleNewsTest {
         var w = weekends.getFirst();
         assertEquals("November 26-29", w.dates());
         assertEquals("www.purexbox.com", w.link().getHost());
-        assertEquals(Optional.of("https://images.purexbox.com/ef37e04b22d94/large.jpg"), w.image());
+        assertEquals(Optional.empty(), w.image(), "facts only: Pure Xbox pictures are never kept");
         assertEquals(Instant.parse("2026-11-26T13:00:00Z"), w.published());
         assertEquals(Optional.of(w), FreeWeekend.read(w.toDocument()));
     }
@@ -276,7 +337,7 @@ class ConsoleNewsTest {
     }
 
     @Test void inGameItemsStartSilentlySkipEndedOnesAndPostDaily() {
-        subs.add(new Subscription("g", "items", FreebieStore.CONSOLE_ITEMS, Optional.empty()));
+        subs.add(new Subscription("g", "items", FreebieStore.XBOX_ITEMS, Optional.empty()));
         var old = item(1, Optional.empty());
         items = List.of(old);
         news().run(now);

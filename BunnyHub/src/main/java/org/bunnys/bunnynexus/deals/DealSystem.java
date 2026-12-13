@@ -92,12 +92,23 @@ public final class DealSystem {
             // Each refresh records its prices; deals at the lowest price tracked for at least two weeks get a badge.
             var marked = published.withLowest(lowest(() -> DealPrices.update(prices, published.deals(), clock.instant())));
             snapshot = marked;
-            boards.updateAll(marked);
+            // The refresh itself worked: a board problem must not fail it (and bring the next one 30 min early).
+            try { boards.updateAll(marked); }
+            catch (RuntimeException failure) { BunnyLog.warning("[Deals] Boards not updated | " + FailureDiagnostics.describe(failure)); }
         });
+        refresh.withHealth(new org.bunnys.bunnynexus.health.SourceHealth(DealRefresh.sources(),
+                new org.bunnys.bunnynexus.health.SourceHealth.Mongo(org.bunnys.handler.database.DB.getDatabase()),
+                org.bunnys.bunnynexus.health.SourceHealth.discord(jda, org.bunnys.Deployment.testInstance())));
         repeat(refresh::run, DealRefresh.firstDelay(saved, clock.instant()));
     }
 
     public static Optional<DealSystem> current() { return Optional.ofNullable(instance); }
+
+    /** The PlayStation and Xbox deal stores' health sources, for the Console page's status line. */
+    public static List<org.bunnys.bunnynexus.health.SourceHealth.Source> consoleSources() {
+        var ids = Set.of(DealRefresh.sourceId(DealStore.PLAYSTATION), DealRefresh.sourceId(DealStore.XBOX));
+        return DealRefresh.sources().stream().filter(s -> ids.contains(s.id())).toList();
+    }
 
     private final DealPrices.Store prices;
 
@@ -144,12 +155,15 @@ public final class DealSystem {
     public DealConfig config() { return config; }
     public Instant now() { return clock.instant(); }
 
-    /** After setup turned a board on or moved it: post it now (on the deals thread). */
+    /**
+     * After setup turned a board on or changed it: post or edit it now (on the deals thread). A board message it
+     * replaces is deleted only once the new one is out.
+     */
     public void boardChanged(String guildId) {
-        background(() -> boards.updateOne(guildId, snapshot));
+        background(() -> boards.changed(guildId, snapshot));
     }
 
-    /** After setup turned a board off or moved it: remove the old message (best effort). */
+    /** After setup turned a board off: remove its messages (best effort). */
     public void removeBoardMessage(String guildId, String channelId, String messageId) {
         background(() -> discord.delete(guildId, channelId, messageId));
     }

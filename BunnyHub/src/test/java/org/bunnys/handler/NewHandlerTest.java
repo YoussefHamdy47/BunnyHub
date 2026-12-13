@@ -131,10 +131,14 @@ class NewHandlerTest {
 
     @Test void timerWaitsForAcknowledgementBeforeSchedulingAndKeepsGpaPrivate() {
         var hub = mock(BunnyHub.class);
-        var registry = new CommandRegistry(hub, List.of(), List.of());
+        var registry = new CommandRegistry(hub, List.of("123"), List.of("456"));
         registry.registerCommand(new Timer(null));
         when(hub.getCommandRegistry()).thenReturn(registry);
         var event = mock(SlashCommandInteractionEvent.class);
+        var guild = mock(net.dv8tion.jda.api.entities.Guild.class);
+        when(guild.getId()).thenReturn("456");
+        when(event.getGuild()).thenReturn(guild);
+        when(event.getMember()).thenReturn(mock(net.dv8tion.jda.api.entities.Member.class));
         var user = mock(User.class);
         when(event.getUser()).thenReturn(user);
         when(user.getId()).thenReturn("123");

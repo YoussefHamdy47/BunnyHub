@@ -30,60 +30,7 @@ public final class FreebieServerSetup {
     public static final String ROLE_PREFIX = org.bunnys.bunnynexus.freebies.FreebieSubscriptions.ROLE_BUTTON;
     static final String CATEGORY_NAME = "Free Games", SHARED_CHANNEL = "free-games";
 
-    /** Outcome of the section form: a line for the dashboard, and where catch-up could post live games. */
-    public record SectionSaved(String notice, Optional<String> channelId, Set<FreebieStore> stores) {}
-
-    public static SectionSaved saveSection(Guild guild, FreebieSection section, StandardGuildMessageChannel channel,
-                                           Optional<Role> role, Set<FreebieStore> stores, String actorId,
-                                           FreebieSubscriptions subscriptions) {
-        return saveSection(guild, section, channel, role, stores, null, actorId, subscriptions);
-    }
-
-    /** As above; a non-null {@code reminderHours} (0, 6 or 24) also sets the section's ending-soon reminder. */
-    public static SectionSaved saveSection(Guild guild, FreebieSection section, StandardGuildMessageChannel channel,
-                                           Optional<Role> role, Set<FreebieStore> stores, Integer reminderHours, String actorId,
-                                           FreebieSubscriptions subscriptions) {
-        return saveSection(guild, section, channel, role, stores, false, reminderHours, actorId, subscriptions);
-    }
-
-    /** As above; {@code keepLauncherPings} leaves each launcher's own ping alone (see the dashboard's Launcher pings). */
-    public static SectionSaved saveSection(Guild guild, FreebieSection section, StandardGuildMessageChannel channel,
-                                           Optional<Role> role, Set<FreebieStore> stores, boolean keepLauncherPings,
-                                           Integer reminderHours, String actorId, FreebieSubscriptions subscriptions) {
-        return saveSection(guild, section, channel, role, stores, keepLauncherPings, reminderHours, null, actorId, subscriptions);
-    }
-
-    /** As above; a non-null {@code reminderPing} also sets whether the reminder pings the section's role. */
-    public static SectionSaved saveSection(Guild guild, FreebieSection section, StandardGuildMessageChannel channel,
-                                           Optional<Role> role, Set<FreebieStore> stores, boolean keepLauncherPings,
-                                           Integer reminderHours, Boolean reminderPing, String actorId,
-                                           FreebieSubscriptions subscriptions) {
-        Set<FreebieStore> picked = EnumSet.noneOf(FreebieStore.class);
-        stores.stream().filter(s -> s.section() == section).forEach(picked::add);
-        if (picked.isEmpty()) {
-            long removed = subscriptions.clearSection(guild.getId(), section);
-            return failed(removed == 0 ? "ℹ️ **" + section.label() + "** was already off."
-                    : "✅ **" + section.label() + "** is now off. Anything already being sent may still arrive.");
-        }
-        if (channel == null) return failed("⚠️ Pick a channel for **" + section.label() + "**, or untick every launcher to turn it off.");
-        var problem = FreebieSettingsCommands.validate(guild, channel, role);
-        if (problem.isPresent()) return failed("⚠️ " + problem.get());
-        var result = subscriptions.setSection(guild.getId(), section, channel.getId(), picked, role.map(Role::getId),
-                keepLauncherPings, reminderHours, reminderPing, actorId, Instant.now());
-        if (result == SaveResult.LIMIT_REACHED)
-            return failed("⚠️ This server already uses " + FreebieSubscriptions.MAX_CHANNELS_PER_GUILD
-                    + " alert channels. Put this section in one of those, or turn another section off first.");
-        return new SectionSaved("✅ **" + section.label() + "** now posts " + labels(picked) + " in " + channel.getAsMention()
-                + (keepLauncherPings ? ", each launcher keeping its own ping"
-                        : role.map(r -> ", pinging " + r.getAsMention()).orElse(" without a ping")) + "."
-                + (reminderHours != null && reminderHours > 0 ? " Reminder " + reminderHours + " hours before a game ends"
-                        + (Boolean.TRUE.equals(reminderPing) ? ", with a ping." : ", without a ping.") : "")
-                + (guild.getSelfMember().hasPermission(channel, Permission.MESSAGE_HISTORY) ? ""
-                : "\n⚠️ Please also give me **Read Message History** there, so retries can never double-post."),
-                Optional.of(channel.getId()), picked);
-    }
-
-    private static SectionSaved failed(String notice) { return new SectionSaved(notice, Optional.empty(), Set.of()); }
+    // Saving a section moved to org.bunnys.bunnynexus.settings.GuildFreebieSettings.saveSection (shared with the Bot API).
 
     // ------------------------------------------------------------------ role picker
 
@@ -179,8 +126,8 @@ public final class FreebieServerSetup {
         List<Choice> choices = new ArrayList<>();
         for (var entry : roles.entrySet()) {
             var stores = entry.getValue();
-            // A section counts as whole without its opt-in extras (Console in-game items are off by default), so a
-            // Console role is labelled "Console", not with every launcher's name.
+            // A section counts as whole without its opt-in extras (console in-game items and news are off by default), so a
+            // PlayStation role is labelled "PlayStation", not with every launcher's name.
             var sections = Arrays.stream(FreebieSection.values())
                     .filter(sec -> stores.containsAll(sec.stores().stream().filter(FreebieStore::defaultOn).toList())).toList();
             boolean whole = !sections.isEmpty() && stores.stream().allMatch(s -> sections.contains(s.section()));
@@ -192,7 +139,7 @@ public final class FreebieServerSetup {
         }
         deals.filter(role -> !roles.containsKey(role)).ifPresent(role -> choices.add(new Choice(role.getId(), "Game deals",
                 String.join(" ", Arrays.stream(org.bunnys.bunnynexus.deals.DealStore.values()).map(s -> s.emoji.orElse(s.label)).toList())
-                        + " 75% off or more on well-reviewed games", org.bunnys.utils.AppDesign.Emojis.STEAM)));
+                        + " every sale, best-rated first", org.bunnys.utils.AppDesign.Emojis.STEAM)));
 
         var card = org.bunnys.handler.cards.Card.builder()
                 .title(deals.isPresent() ? "Free Game and Deal Pings" : "Free Game Pings")

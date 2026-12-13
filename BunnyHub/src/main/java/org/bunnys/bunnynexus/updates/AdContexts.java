@@ -17,26 +17,25 @@ import java.util.function.Function;
 
 /**
  * Builds the {@link AdContext} for one server's alert, only once the server is due an ad. The live free games and the
- * monthly total are cached (5 minutes and an hour), so an ad costs one subscriptions read on top of what it did before.
+ * monthly total are cached (5 minutes, and an hour in {@link MonthTotals}, shared with the website), so an ad costs one subscriptions read on top of what it did before.
  * Blocking; on the sending worker.
  */
 final class AdContexts {
-    static final Duration LIVE_KEPT = Duration.ofMinutes(5), MONTH_KEPT = Duration.ofHours(1);
+    static final Duration LIVE_KEPT = Duration.ofMinutes(5);
     /** Deals a server may be shown: the top few, so servers do not all see the same one on the same day. */
     static final int DEAL_CHOICES = 5;
 
     private record Cached<T>(T value, Instant at) {}
     private volatile Cached<List<FreebieOffer>> live;
-    private volatile Cached<long[]> month;
 
     AdContext build(String guildId, List<FreebieOffer> page, Instant now) {
         var freebies = FreebieSystem.current();
         Set<FreebieStore> posted = freebies.map(s -> s.subscriptions().forGuild(guildId)).orElse(List.of()).stream()
                 .map(FreebieSubscriptions.Subscription::store).collect(java.util.stream.Collectors.toCollection(() -> EnumSet.noneOf(FreebieStore.class)));
         List<FreebieOffer> liveNow = freebies.isEmpty() ? List.of() : cached(live, LIVE_KEPT, now, at -> freebies.get().liveNow(Optional.empty()), c -> live = c);
-        long[] monthTotal = freebies.isEmpty() ? new long[]{0, 0} : cached(month, MONTH_KEPT, now, at -> total(freebies.get().givenAwaySince(at.minus(Duration.ofDays(30)), 300)), c -> month = c);
+        MonthTotals.Total monthTotal = MonthTotals.get(now);
         var deal = DealSystem.current().map(DealSystem::snapshot).filter(s -> !s.stale(now)).flatMap(s -> pickDeal(s.deals(), guildId, now));
-        return new AdContext(deal, otherFree(liveNow, page, posted), game(page), (int) monthTotal[0], monthTotal[1],
+        return new AdContext(deal, otherFree(liveNow, page, posted), game(page), monthTotal.games(), monthTotal.cents(),
                 FreebieInvite.url(), FreebieInvite.serverUrl(), FreebieInvite.VOTE);
     }
 

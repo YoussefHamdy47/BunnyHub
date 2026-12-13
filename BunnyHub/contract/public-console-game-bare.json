@@ -1,0 +1,58 @@
+{
+  "publicId" : "dbxenovrs2",
+  "slug" : "dragon-ball-xenoverse-2",
+  "platform" : "playstation",
+  "productId" : "EP0700-CUSA05350_00-DBXENOVERSE20000",
+  "title" : "Dragon Ball Xenoverse 2",
+  "image" : null,
+  "storeUrl" : "https://store.playstation.com/en-us/product/EP0700-CUSA05350_00-DBXENOVERSE20000",
+  "status" : "listed",
+  "goneAt" : null,
+  "ways" : [ {
+    "kind" : "free",
+    "service" : {
+      "id" : "ps-plus-essential",
+      "name" : "PS Plus Essential"
+    },
+    "day" : "2027-01-05",
+    "until" : null,
+    "priceCents" : null,
+    "normalCents" : null,
+    "percentOff" : null
+  } ],
+  "rating" : null,
+  "esrb" : "T",
+  "mature" : null,
+  "details" : {
+    "id" : "playstation:EP0700-CUSA05350_00-DBXENOVERSE20000",
+    "title" : "Dragon Ball Xenoverse 2",
+    "source" : "playstation",
+    "updatedAt" : "2026-11-30T12:00:00Z",
+    "shortDescription" : null,
+    "about" : [ "Build your own warrior and travel through time." ],
+    "genres" : [ "Fighting" ],
+    "tags" : [ ],
+    "developers" : [ ],
+    "publishers" : [ "Bandai Namco" ],
+    "releaseDate" : "2016-10-25",
+    "releaseText" : null,
+    "platforms" : [ "ps4" ],
+    "screenshots" : [ ],
+    "trailer" : null,
+    "reviews" : null,
+    "mature" : {
+      "violence" : false,
+      "sexual" : false,
+      "horror" : false,
+      "level" : "none"
+    },
+    "languages" : {
+      "shown" : [ ],
+      "more" : 0
+    },
+    "controller" : null,
+    "links" : {
+      "store" : "https://store.playstation.com/en-us/product/EP0700-CUSA05350_00-DBXENOVERSE20000"
+    }
+  }
+}

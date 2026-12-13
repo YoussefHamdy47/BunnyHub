@@ -37,6 +37,7 @@ public final class FreebieAdmin extends BunnyCommand {
         addSubcommand(org.bunnys.bunnynexus.commands.freebies.AdCommands.remove());
         addSubcommand(new org.bunnys.bunnynexus.commands.freebies.FreebieHistoryCommands(false));
         addSubcommand(new org.bunnys.bunnynexus.commands.freebies.FreebieHistoryCommands(true));
+        addSubcommand(new org.bunnys.bunnynexus.commands.freebies.SwitchAutoCommand());
     }
 
     @Override public boolean defaultEphemeral(CommandContext context) { return true; }

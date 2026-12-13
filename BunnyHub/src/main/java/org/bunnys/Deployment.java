@@ -34,5 +34,55 @@ public final class Deployment {
                     + ". Set a separate test database name in the test env file.");
     }
 
+    /** The bot's own test server, used while {@code TEST_SERVERS} isn't set. */
+    static final String TEST_SERVER = "1187559385359200316";
+
+    /** The test servers ({@code TEST_SERVERS}, ids separated by commas). A value with no valid id means none at all. */
+    public static String[] testServers(String raw) {
+        if (raw == null) return new String[]{TEST_SERVER};
+        return java.util.Arrays.stream(raw.split("[,\\s]+")).filter(id -> id.matches("[0-9]{17,20}")).distinct().toArray(String[]::new);
+    }
+
+    /** The only server a test instance registers slash commands in (BunnyTimers). Production stays global. */
+    public static final String TEST_COMMAND_SERVER = "1043515676960247828";
+
     public static boolean testInstance() { return Boolean.getBoolean(TEST_INSTANCE); }
+
+    /** The production BunnyNexus application's id (public: it is in the invite link), which is also its bot user id. */
+    public static final String PRODUCTION_APPLICATION_ID = "795361755223556116";
+
+    /** The one test application (BunnyNexus test bot) a test instance may run as. Any other bot is refused. */
+    public static final String TEST_APPLICATION_ID = "818157530336591882";
+
+    /**
+     * The bot user id a Discord token belongs to: its first segment is that id in base64. Empty when the token doesn't
+     * have that shape. Only the id is decoded; the rest of the token is never looked at.
+     */
+    public static java.util.Optional<String> tokenBotId(String token) {
+        if (token == null) return java.util.Optional.empty();
+        String first = token.strip().split("\\.", 2)[0];
+        try {
+            String id = new String(java.util.Base64.getUrlDecoder().decode(first.replace('+', '-').replace('/', '_').replace("=", "")),
+                    java.nio.charset.StandardCharsets.US_ASCII);
+            return id.matches("[0-9]{17,20}") ? java.util.Optional.of(id) : java.util.Optional.empty();
+        } catch (IllegalArgumentException notBase64) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    /**
+     * A test instance must run as a separate test application. Checked from the test token alone, so no production
+     * secret is needed on the machine: a token whose bot is the production application, or that can't be read, is refused.
+     */
+    public static void requireTestToken(boolean testInstance, String token) {
+        if (!testInstance) return;
+        var id = tokenBotId(token);
+        if (id.isEmpty())
+            throw new IllegalStateException("Test instance refused: TOKEN in the test env file isn't a Discord bot token.");
+        if (id.get().equals(PRODUCTION_APPLICATION_ID))
+            throw new IllegalStateException("Test instance refused: TOKEN belongs to the production BunnyNexus application. Use the separate test application's token.");
+        if (!id.get().equals(TEST_APPLICATION_ID))
+            throw new IllegalStateException("Test instance refused: TOKEN belongs to bot " + id.get() + ", not the test bot " + TEST_APPLICATION_ID
+                    + ". Only the test bot may run as a test instance.");
+    }
 }

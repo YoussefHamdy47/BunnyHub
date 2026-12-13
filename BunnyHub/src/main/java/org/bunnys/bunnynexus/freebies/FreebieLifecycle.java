@@ -30,6 +30,7 @@ final class FreebieLifecycle {
         MISSING_ACCESS("The bot lacks access or permissions in the alert channel."),
         BOT_REMOVED("The bot is no longer in this server."),
         NOT_OURS("The saved message is not the bot's alert card, so it was left alone."),
+        UNSUBSCRIBED("The person turned their DMs off, so the DM was left as it is."),
         HISTORY_UNAVAILABLE("An earlier attempt may have arrived and history cannot be checked, so nothing was posted again.");
         final String text;
         Skip(String text) { this.text = text; }

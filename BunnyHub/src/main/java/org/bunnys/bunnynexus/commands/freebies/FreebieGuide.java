@@ -26,7 +26,7 @@ public final class FreebieGuide {
                                 + "2. Click **Set Up Everything**. That's it: a channel, ping roles, a role picker and the games free right now.\n"
                                 + "Rather use a channel you already have? Click **Use My Own Channel** and pick it.", false)
                 .addField("Make it yours",
-                        "**Sections** (Major PC, Indie, Console, Mobile): click one to change its channel, launchers, "
+                        "**Sections** (Major PC, Indie, PlayStation, Xbox, Switch, Mobile): click one to change its channel, launchers, "
                                 + "ping or ending-soon reminder. Untick every launcher to turn it off.\n"
                                 + "**Launcher Pings**: a different role per launcher, like @Epic for Epic only and @Steam for Steam only.\n"
                                 + "**Post Role Picker**: posts buttons so members can opt in to the ping roles themselves.", false)

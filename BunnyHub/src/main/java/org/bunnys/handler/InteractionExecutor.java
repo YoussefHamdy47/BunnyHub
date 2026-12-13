@@ -15,6 +15,7 @@ public final class InteractionExecutor extends AbstractExecutorService implement
         final Object key;
         final ArrayDeque<Job> jobs = new ArrayDeque<>();
         boolean running;
+        boolean last;
         Lane(Object key) { this.key = key; }
     }
     public record Snapshot(int capacity, int active, int queued, int keys, long accepted,
@@ -73,6 +74,17 @@ public final class InteractionExecutor extends AbstractExecutorService implement
         enqueue(Objects.requireNonNull(userId, "userId"), action);
     }
 
+    /**
+     * Runs after what this user already has waiting, and refuses everything that arrives until it is done: nothing of the
+     * user's runs behind it that was asked for before it ended.
+     */
+    public void submitLast(String userId, Runnable action) {
+        synchronized (monitor) {
+            enqueue(Objects.requireNonNull(userId, "userId"), action);
+            lanes.get(userId).last = true;
+        }
+    }
+
     /** Independent work remains bounded too; this accessor cannot bypass admission limits. */
     @Override public void execute(Runnable action) { enqueue(new Object(), action); }
 
@@ -84,6 +96,10 @@ public final class InteractionExecutor extends AbstractExecutorService implement
                 throw new RejectedExecutionException(shutdown ? "Executor is shut down." : "Interaction capacity reached.");
             }
             Lane lane = lanes.get(key);
+            if (lane != null && lane.last) {
+                rejected++;
+                throw new RejectedExecutionException("This user's data is being deleted.");
+            }
             if (key instanceof String && lane != null && lane.jobs.size() + (lane.running ? 1 : 0) >= perUserCapacity) {
                 rejected++;
                 throw new RejectedExecutionException("Per-user interaction capacity reached.");

@@ -1,0 +1,88 @@
+{
+  "version" : 9,
+  "frozen" : "2026-12-05",
+  "rule" : "Every fixture below is part of contract v9. Any change to a fixture, or a new or removed one, needs \"version\" bumped, a note in \"changes\", the fixtures re-pinned (ContractVersionTest, -Dbunny.contract.write=true) and docs/WEBSITE_DESIGN.md updated. The website reads this file to check it was built against the same version.",
+  "changes" : [ {
+    "version" : 1,
+    "date" : "2026-12-01",
+    "note" : "First frozen version: the public reads, login and sessions, the server page and writes, your own things, page counts and every error shape, after the 2026-12-01 audit fixes."
+  }, {
+    "version" : 2,
+    "date" : "2026-12-02",
+    "note" : "Additive. Free games: popularity, postTitle, description, regions, checkoutUrl, postedAt, bonus, keyGiveaway, poweredBy, rating, mobile, art; titles cleaned of store and giveaway suffixes, one entry per game and store, sorted by popularity in store groups. Deals: image, popularity. Stats: members. New GET /public/console. media-hosts.json: blog.playstation.com."
+  }, {
+    "version" : 3,
+    "date" : "2026-12-02",
+    "note" : "Additive. GET /guilds: permission (owner, administrator or manage_server), for display only; access checks are unchanged. Sessions from before this show manage_server until the next login."
+  }, {
+    "version" : 4,
+    "date" : "2026-12-02",
+    "note" : "GET /me/export: everything stored about the logged-in person, theirs only. DELETE /me/data: dmMessages and renamed added, 503 unavailable when not everything could be deleted. GET /me/data: new kept text. In a server's history a deleted person has the id and name Deleted user."
+  }, {
+    "version" : 5,
+    "date" : "2026-12-03",
+    "note" : "Your own DM alerts. GET /me/alerts: subscribed is replaced by state (off, pending or on), and v, full, perDay, sentToday and pendingUntil are added. PUT /me/alerts needs v and at least one section (an empty list is a 400 and never unsubscribes); a stale v is a 409 with the alerts now. New DELETE /me/alerts: off, repeatable, works while writes are off, with its own allowance; stillSending counts messages that had already left. A refusal of PUT and of the test has reason: full, disabled, pending, dm_closed, no_shared_server or dm_unknown. GET /me/data: dmAlerts as GET /me/alerts (null while alerts start) and logins. DELETE /me/data: stillSending."
+  }, {
+    "version" : 6,
+    "date" : "2026-12-04",
+    "note" : "Free-game pages. Free games: publicId (ten characters of a-z and 2-7, given once and never changed; null until given), access (kind free, subscription, trial or unknown, an open set where any other kind reads as unknown; service and until), mature (null, or level mature or adult) and claimSponsored (the claim link is an affiliate link). New GET /public/free/{publicId}: game, status live or ended, endedAt (null when not known exactly), kind (game, key or bonus), slug, details and others (the same game free now in other stores). An ended game has no claimUrl or checkoutUrl. Unknown, unapproved, pending, stopped or removed games and malformed IDs are a plain 404. GET /public/games: mature.level; an adult game's shortDescription and about are empty."
+  }, {
+    "version" : 7,
+    "date" : "2026-12-04",
+    "note" : "Additive. Free games: repeat (null when the game is not known to have been free before; else the latest earlier giveaway of the same game in any store, other editions apart: store {id, name} and endedAt, null when it had no end date). No count: the history reaches back only to offers still stored when it began. Saved when the game is approved (by the owner or an auto-send launcher), from a lasting history of approved games that outlives retention."
+  }, {
+    "version" : 8,
+    "date" : "2026-12-05",
+    "note" : "Additive. GET /public/console, the Console page: sources (each source's last success: id, updatedAt); playstation {psPlus: one entry per tier (essential: the monthly games; extra and premium: the Game Catalog) with tier, month, from, until, url and games; items; deals}; xbox {gamePass {leaving with leavingOn, coming with comingOn (both from Xbox Wire, matched by exact normalized title, null when there is no match), added with addedAt (when the bot first saw it; null when it was listed before recording began)}, freePlayDays (null when no week is running: from, until, url, backupUrl, games with endsAt and endsAtExact, false when only a day is known), items, deals}; switch {items: owner-reviewed only, empty for now}. Every game and item carries access with the existing kinds: PS Plus subscription with service ps-plus-essential, ps-plus-extra or ps-plus-premium; Game Pass subscription game-pass; Free Play Days trial with service game-pass-essential when a plan is needed, no service when anyone can play; items unknown. Console deals are the /public/deals deal and carry access only when the price needs a membership (subscription; none yet; never unknown). Nintendo deals are not on the Console page. Deprecated: the top-level psPlus and gamePass (v2), kept for older sites until a breaking version removes them."
+  }, {
+    "version" : 9,
+    "date" : "2026-12-05",
+    "note" : "Consoles split. Free-game section ids: console is replaced by playstation, xbox and switch (servers and DMs that had console get all three; a server that had only some consoles keeps exactly those). GET /me/alerts: extras (psplus-monthly, gamepass-leaving), outside the daily cap; perDay is the bot's cap (5). PUT /me/alerts: optional extras; sections may be empty when extras are set. Server page dealsBoard: consoleRoles {playstation, xbox, nintendo}, each a role id or null (a board saved before this has every console set to roleId); PUT deals takes the same. GET /public/console: switchNews, owner-approved Switch news with our own title and label, type (nso, trial, f2p, demo or sale), until (the start of the day after it ends, null when open) and url (the Nintendo Life article); never Nintendo Life's headline or text. Source nintendo_life (Switch news) appears only when it is on. Console game pages (additive): every Console page card (psPlus games, gamePass leaving, coming and added, freePlayDays games, PlayStation and Xbox deals) and every /public/deals deal has publicId, its console game page, null when it has none (a PS Plus game gets one only when a PlayStation deal shown has exactly its name; a Free Play Days game only when its post links the store product). New GET /public/console/games/{publicId}: publicId, slug, platform (xbox or playstation), productId, title, image, storeUrl, status (listed or gone), goneAt (when the Console page stopped listing it; a gone page is kept 30 days), ways (kind free, subscription, coming, trial or deal, an open set; service {id, name}; day: claim until for free, leaving on for subscription when known, the day it arrives for coming; until: the end of a trial or a deal; priceCents, normalCents and percentOff for a deal only), rating (the store players' stars out of 5 and their count, null when none), esrb (E, E10, T, M, AO or RP, null when not known), mature (null, or level mature for M and adult for AO) and details (as GET /public/games, from the store's own page, null until read; an adult game's shortDescription and about are empty). media-hosts.json: cdn-dynmedia-1.microsoft.com (Xbox trailers, HLS) and vulcan.dl.playstation.net (PlayStation trailers, MP4)."
+  } ],
+  "fixtures" : {
+    "auth-exchange.json" : "1d6b8eb3d1525956f28c74180054e511ebdf6b0ac34279e5ea3d4fe012eb4a69",
+    "error-alerts-conflict.json" : "08e481a1d1dcf27e404b774f8835527f75eacfa025cbeaa233beaaa27ff22d6f",
+    "error-alerts-refused.json" : "12bea659b76cf708611cde1665ed074c351d91e3f2e61e42edf63b92a6320f5e",
+    "error-bad-details-id.json" : "cca26aaa9984b3f70dfd3ae3aeb68ca1d7bf59f1644a63f53fdfc3f36c64b8f4",
+    "error-bad-request.json" : "43dd8a0537584c0e4d8e6d7cb214f19f49c7d3f0a2c0f0eee6a1f0e3f5615d51",
+    "error-conflict.json" : "5afe72649ba3c4921a959e2c6bb15c810988626284b5a1dbcb4de6408cdcc9e4",
+    "error-discord-partial.json" : "2769aad5b06a6f0a9e62d58b7d76a38a28cba95719cd9a142f7a03445ec8b591",
+    "error-forbidden.json" : "0052f702cee354b7adf3fb8034f05818da3dfbc1391f7fbeb41629689cbf816a",
+    "error-no-session.json" : "3fb1f0193e0fd8dcb96983500eab039b572c9f1d7024fd91d0c673e5d92c8fbb",
+    "error-not-found.json" : "7cab62c2313db79fe63b90fcf6b63e58861190f417b48af0e0b2a5734a04adce",
+    "error-rate-limited.json" : "6c7ec005969cf89e9d66fa449b5ee01e01c461dafdceb817e35c39e2b2297c34",
+    "error-reauth.json" : "eac43209c0bbab4a51b288a19b16f1098b1b67b2c70e5b9eda579209029fda64",
+    "error-refused.json" : "37ff2013c882892ff65a205e121a5b1df82a545b8e2caac32aa448021ed63ebf",
+    "error-still-saving.json" : "9cd35a5373fb0a9d2f8629bcb1ea3973388aec3fa0e5f256f1584aa83e3aafd4",
+    "error-unavailable.json" : "d587cfc28963b715e658e17746c22b6028f33a79df18eb299324a1b3a95147ac",
+    "error-writes-off.json" : "bd92eea8ac6198241e66120e12257f943bfd6262aacd09be96a2dcb9863fdd8a",
+    "guild.json" : "66de2581bf0cb80042e102a5abe7622d44a97ef8da8779ef9c46c032cf327305",
+    "guilds.json" : "770fc89dffed5b397cd13b4519c41e90f23833049e39a5f1b75d9c5366c14469",
+    "health.json" : "774851009ebbb2bf0d33005226cd26f8f37d8313eee40dfeff9568a353acf77c",
+    "me-alerts-off.json" : "11efe3b4ec5d7b76be150e89125410c9b136ad75ffb8ac9dcb1828a67961e881",
+    "me-alerts-pending.json" : "1b394cb6b85c442d341d0decd3fd5c1c25c13a631f148271ff76285207d9f9c6",
+    "me-alerts-test.json" : "d97c96455a2ebdccbca46cd199813ed445fbab1909060f409b4bfe0582ca4701",
+    "me-alerts-turned-off.json" : "5eb48d5329a69bb0021bc27174b5fd4bf6402fce622b144e37b46e0c4ee71938",
+    "me-alerts-write.json" : "ae502875876676653c3706be0194c83d26c8ad31597982a81f2f1f75b6e6f053",
+    "me-alerts.json" : "f7880c3ea52e0d087dafff565e79b2bc6c23ed47003ec61708b17190e798a87f",
+    "me-data-deleted.json" : "f6ec76e34f6b5b7be867f6447eed46329dec67d670b9616a8618d9a5fec5e5fb",
+    "me-data.json" : "25cd66318a8f2f1a1fd964a2bb6b69de5e194a884de3fce465539ca511300755",
+    "me-export.json" : "8dde0d0bce1bf6519d6c2adc9dc9e2275e727727bbe6690a12a952df980b21b1",
+    "media-hosts.json" : "982400ae6aed8dd56c7dc7d8a2e84d31f0402c82e3fcea1f7c6faa8865d5e73e",
+    "public-commands.json" : "7ac29264dccf2e1e6bae4a3c2b7eaa32ddc8d924296479ea99006d45acea08a3",
+    "public-console-game-bare.json" : "e5ead2dc9b807aca014af873cd7c46fd41340682319c6b8503f8ad827bfbae62",
+    "public-console-game-gone.json" : "c37dc883f5f36191588f0612e0f6508fd369d082705669663665b39f1788914c",
+    "public-console-game.json" : "2795356a4502bfd1d7175e7ea26a4919426001e82f3a28d4a5b6205ada83b28f",
+    "public-console.json" : "2a7988470aaad4a1ac2a99f104873ef1394658874c47719e415e8e28277d0670",
+    "public-deals.json" : "6c9aaa9144e902b8dbc76112e17556026d1c3603c103749172ac56e26950994f",
+    "public-free-epic.json" : "35128f92e79f1c0c2451fa53cb5d43102f6d6db30f2d9ec507fc1bf7c6ee1d66",
+    "public-free-page-ended.json" : "4da68ea3661dc237820022d5c18d7718539f65927c928c9602b4c1c089bff425",
+    "public-free-page.json" : "0e9678fb130ebe4b346bf06d6d3800dcf9672e770dde22e1963b5850da44c5ee",
+    "public-free.json" : "3d85a1f90ecd121d24ca0c9cc110b91ea5929e002addbfcd552a4e6cbcc5fed3",
+    "public-game.json" : "67d5b466cec82d108ed74172826c31a42a9051d311d3bf68b42f999c0b81f9a2",
+    "public-stats.json" : "bd2c545d744d4844b6c6ab0af7476a000a5e04ffa1e3352f12bec71f8db8d0d3",
+    "session.json" : "47e4d5f4c558c8a6179983adb584a3d7f713802362b92feffb723d7ed1349969",
+    "signing-vector.json" : "0da6108bee38b902e29f056c8434b447e90a04281a55a38486e52930b819a02a",
+    "write-result.json" : "4a84174d65aa6e817db858341c59d9e35817c5b39d7be00a97257abc2c372c0b"
+  }
+}

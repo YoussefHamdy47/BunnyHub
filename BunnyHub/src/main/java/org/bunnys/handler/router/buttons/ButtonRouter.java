@@ -2,6 +2,7 @@ package org.bunnys.handler.router.buttons;
 
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import org.bunnys.handler.BunnyHub;
+import org.bunnys.handler.commands.CommandGate;
 import org.bunnys.handler.ClassScanner;
 import org.bunnys.handler.router.ComponentCooldowns;
 import org.bunnys.utils.BunnyLog;
@@ -63,6 +64,12 @@ public final class ButtonRouter {
             return;
         }
 
+        if (handler.developersInTestServersOnly() && !CommandGate.developerInTestServer(client.getCommandRegistry(), event.getUser().getId(),
+                event.getGuild() == null ? null : event.getGuild().getId())) {
+            event.reply(org.bunnys.handler.cards.Card.fromEmbed(CommandGate.notPublic()).message()).setEphemeral(true).queue(null, e -> {});
+            return;
+        }
+
         var reservation = ComponentCooldowns.reserve("button:" + parts[0], event.getUser().getId(), handler.cooldownMillis());
         long remaining = reservation.remainingMillis();
         if (remaining > 0) {
@@ -77,17 +84,16 @@ public final class ButtonRouter {
     }
 
     private static void dispatch(BunnyHub client, ButtonInteractionEvent event, BunnyButton handler, String[] parts, CooldownStore.Reservation reservation) {
-        String componentId = event.getComponentId();
         try {
             client.executeForUser(event.getUser().getId(), () -> {
                 try {
                     handler.execute(client, event, parts);
                 } catch (Throwable err) {
-                    ErrorReporter.reportAndReply("button " + componentId, err, event);
+                    ErrorReporter.reportAndReply("button " + parts[0], err, event);
                 }
             });
         } catch (RejectedExecutionException rex) {
-            BunnyLog.warning("[ButtonRouter] " + componentId + " rejected under load");
+            BunnyLog.warning("[ButtonRouter] " + parts[0] + " rejected under load");
             // The click never ran, so it must not hold a cooldown against the user.
             reservation.release();
             if (!event.isAcknowledged())

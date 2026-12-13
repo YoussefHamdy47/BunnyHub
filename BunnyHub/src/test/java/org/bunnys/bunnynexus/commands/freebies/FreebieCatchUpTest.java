@@ -36,11 +36,12 @@ class FreebieCatchUpTest {
 
     @Test void olderAutoSetupControlsKeepTheirMeaning() {
         // The choice lives only in button and select ids, never in MongoDB; ids already posted parse as before.
-        var sections = EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.CONSOLE);
+        var sections = EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.PLAYSTATION);
         assertEquals(FreebieCatchUp.AUTO, FreebieCatchUp.choiceOf("mc"), "old default: only channels new to the section");
         assertEquals(FreebieCatchUp.ON, FreebieCatchUp.choiceOf("mc!y"), "old yes: every placed channel");
         assertEquals(FreebieCatchUp.OFF, FreebieCatchUp.choiceOf("mc!n"), "old no");
-        assertEquals(sections, FreebieCatchUp.sectionsOf("mc!y"));
+        assertEquals(EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.PLAYSTATION, FreebieSection.XBOX, FreebieSection.SWITCH),
+                FreebieCatchUp.sectionsOf("mc!y"), "an id from before the console split: Console is all three consoles");
         // And each still does what it did: the default fills only channels new to the section.
         assertEquals(List.of(true, false), List.of(FreebieCatchUp.AUTO.resolve(true), FreebieCatchUp.AUTO.resolve(false)));
         assertEquals(List.of(true, true), List.of(FreebieCatchUp.ON.resolve(true), FreebieCatchUp.ON.resolve(false)));
@@ -48,14 +49,14 @@ class FreebieCatchUpTest {
     }
 
     @Test void theChoiceRidesWithTheSectionsWithoutBreakingOlderIds() {
-        var sections = EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.CONSOLE);
-        assertEquals("mc", FreebieCatchUp.token(sections, FreebieCatchUp.AUTO), "the default leaves ids as they were");
+        var sections = EnumSet.of(FreebieSection.MAJOR_PC, FreebieSection.PLAYSTATION);
+        assertEquals("ms", FreebieCatchUp.token(sections, FreebieCatchUp.AUTO), "the default leaves ids as they were");
         String off = FreebieCatchUp.token(sections, FreebieCatchUp.OFF);
-        assertEquals("mc!n", off);
+        assertEquals("ms!n", off);
         assertEquals(sections, FreebieCatchUp.sectionsOf(off));
         assertEquals(FreebieCatchUp.OFF, FreebieCatchUp.choiceOf(off));
-        assertEquals(FreebieCatchUp.AUTO, FreebieCatchUp.choiceOf("mc"));
-        assertEquals(sections, FreebieCatchUp.sectionsOf("mc"));
+        assertEquals(FreebieCatchUp.AUTO, FreebieCatchUp.choiceOf("ms"));
+        assertEquals(sections, FreebieCatchUp.sectionsOf("ms"));
     }
 
     @Test void theSectionFormOffersTheChoiceDefaultingToNewChannelsOnly() {

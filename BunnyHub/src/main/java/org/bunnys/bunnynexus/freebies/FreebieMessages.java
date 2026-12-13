@@ -67,7 +67,8 @@ public final class FreebieMessages {
     }
 
     static boolean isAlertFooter(String footer, String reference) {
-        if ((FOOTER_PREFIX + reference).equals(footer) || (LEGACY_FOOTER_PREFIX + reference).equals(footer)) return true;
+        if ((FOOTER_PREFIX + reference).equals(footer) || (LEGACY_FOOTER_PREFIX + reference).equals(footer)
+                || (FreebieDm.NEWS_FOOTER + reference).equals(footer)) return true;
         for (var provider : FreebieFeed.Provider.values())
             if (("Powered by " + provider.label + " • ref " + reference).equals(footer)) return true;
         return false;
@@ -401,6 +402,9 @@ public final class FreebieMessages {
         Embeds.footer(embed, "Sent once for this change.");
         return new MessageCreateBuilder().setEmbeds(embed.build()).setAllowedMentions(List.of()).build();
     }
+
+    /** A title as shown in Discord: {@link #title} without ™ and ® (matching and stored titles keep them). */
+    static String shownTitle(String raw) { return org.bunnys.bunnynexus.details.GameTitles.plain(title(raw)); }
 
     /** GamerPower titles end in "(Store) Giveaway"; the store is already shown separately. */
     static String title(String raw) {

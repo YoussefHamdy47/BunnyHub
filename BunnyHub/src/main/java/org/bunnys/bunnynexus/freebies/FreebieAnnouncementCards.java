@@ -14,7 +14,7 @@ import java.time.Instant;
 import java.util.*;
 import static org.bunnys.bunnynexus.freebies.FreebieMessages.label;
 import static org.bunnys.bunnynexus.freebies.FreebieMessages.text;
-import static org.bunnys.bunnynexus.freebies.FreebieMessages.title;
+import static org.bunnys.bunnynexus.freebies.FreebieMessages.shownTitle;
 
 /**
  * Announcement messages. Pure builders. A page with one game is the familiar full card; with several games, Epic games
@@ -152,10 +152,10 @@ final class FreebieAnnouncementCards {
         if (live == 0) card.setColor(FreebieLifecycleMessages.ENDED_COLOUR);
         int titleRoom = Math.clamp(budget / 3, 60, 200);
         for (Member m : unit) {
-            String name = text(title(m.offer().title()), titleRoom);
+            String name = text(shownTitle(m.offer().title()), titleRoom);
             if (m.status() != Status.LIVE) {
                 boolean withdrawn = m.status() == Status.WITHDRAWN;
-                card.addField(FreebieLifecycleMessages.ENDED_PREFIX + text(title(m.offer().title()), titleRoom - 20),
+                card.addField(FreebieLifecycleMessages.ENDED_PREFIX + text(shownTitle(m.offer().title()), titleRoom - 20),
                         "**" + (withdrawn ? FreebieLifecycleMessages.WITHDRAWN_TEXT : FreebieLifecycleMessages.ENDED_TEXT) + "**", false);
                 continue;
             }
@@ -223,11 +223,11 @@ final class FreebieAnnouncementCards {
         var offer = m.offer();
         String mark = FreebieCards.emoji(offer.store());
         int titleRoom = Math.clamp(budget / 3, 60, 200); // Only a ten-game page with very long titles needs less than 200.
-        var card = Embeds.of(mark, text(title(offer.title()), titleRoom));
+        var card = Embeds.of(mark, text(shownTitle(offer.title()), titleRoom));
         card.setFooter(m.footer()).setTimestamp(null);
         if (m.status() != Status.LIVE) {
             boolean withdrawn = m.status() == Status.WITHDRAWN;
-            card.setTitle(FreebieLifecycleMessages.ENDED_PREFIX + text(title(offer.title()), titleRoom - 20), null)
+            card.setTitle(FreebieLifecycleMessages.ENDED_PREFIX + text(shownTitle(offer.title()), titleRoom - 20), null)
                     .setColor(FreebieLifecycleMessages.ENDED_COLOUR)
                     .setDescription("**" + (withdrawn ? FreebieLifecycleMessages.WITHDRAWN_TEXT : FreebieLifecycleMessages.ENDED_TEXT) + "**");
             return card.build();
@@ -267,7 +267,7 @@ final class FreebieAnnouncementCards {
                         .withEmoji(net.dv8tion.jda.api.entities.emoji.Emoji.fromFormatted(FreebieCards.emoji(
                                 v.platform() == EgDataIntake.Platform.ANDROID ? FreebieStore.ANDROID : FreebieStore.IOS))));
             }
-        } else for (Member m : live) buttons.add(Button.link(m.offer().claimUrl().toString(), label("Claim " + title(m.offer().title()))));
+        } else for (Member m : live) buttons.add(Button.link(m.offer().claimUrl().toString(), label("Claim " + shownTitle(m.offer().title()))));
         List<ActionRow> rows = new ArrayList<>();
         for (int i = 0; i < buttons.size() && rows.size() < 5; i += 5) rows.add(ActionRow.of(buttons.subList(i, Math.min(i + 5, buttons.size()))));
         return rows;
@@ -285,7 +285,7 @@ final class FreebieAnnouncementCards {
         var url = EpicLinks.checkout(eligible.stream().map(m -> m.facts().epicOffer().get()).toList());
         if (url.isEmpty()) return Optional.empty();
         if (eligible.size() == 1) return Optional.of(Button.link(url.get().toString(), members.size() == 1 ? "Instant Checkout"
-                : label("Instant Checkout: " + title(eligible.getFirst().offer().title()))));
+                : label("Instant Checkout: " + shownTitle(eligible.getFirst().offer().title()))));
         boolean all = eligible.size() == members.size();
         return Optional.of(Button.link(url.get().toString(), (all ? "Claim All PC Games (" : "Claim Eligible PC Games (") + eligible.size() + ")"));
     }

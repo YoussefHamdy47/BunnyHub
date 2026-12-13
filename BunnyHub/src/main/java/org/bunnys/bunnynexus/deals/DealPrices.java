@@ -20,7 +20,7 @@ import static com.mongodb.client.model.Updates.*;
  * The lowest sale price seen for each game on the deals list ({@code DealPrices}: one small document per game ever
  * listed, {@code _id} = deal ID). A deal is "the lowest price we've seen" when it is at (or below) its lowest tracked
  * price and the game has been tracked for at least {@link #HISTORY}, so a game first seen today never gets the badge.
- * Read and written once per refresh (at most 60 games), on the deals thread.
+ * Read and written once per refresh (every deal, a few hundred, in one bulk write), on the deals thread.
  */
 final class DealPrices {
     static final String COLLECTION = "DealPrices";

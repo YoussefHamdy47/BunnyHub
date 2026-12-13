@@ -172,7 +172,7 @@ class FreebieSenderWakeIT {
         idleSystem(PER_GAME);
         String waiting = queuedRow();
         assertEquals(FreebieDmService.Subscribed.SUBSCRIBED,
-                system.dms().subscribe("400000000000000001", EnumSet.of(FreebieSection.MAJOR_PC), consent -> true));
+                DmTests.subscribe(system.dms(), "400000000000000001", EnumSet.of(FreebieSection.MAJOR_PC), consent -> true));
         assertSentWithinOneTick(waiting);
     }
 
@@ -286,7 +286,7 @@ class FreebieSenderWakeIT {
         assertEquals(1, repository.lifecycle().planEdits(offer.id(), false, at).queued());
         var edit = repository.lifecycle().claim(at, lease).orElseThrow();
         // Personal DM.
-        assertEquals(1, repository.dmJobs().plan(offer.id(), List.of("400000000000000001"), at));
+        assertEquals(1, repository.dmJobs().plan(offer.id(), DmTests.followers("400000000000000001"), at));
         var dm = repository.dmJobs().claim(at, lease).orElseThrow();
         // Owner announcement.
         var draft = repository.broadcasts().draft("T", "B", OWNER, FreebieReleases.token(), at, null, false);

@@ -43,9 +43,9 @@ final class ConsoleNewsCards {
         boolean pictures = false;
         for (String name : post.games()) {
             var game = details.get(name);
-            if (game == null || detailed == PS_DETAILED) { plain.append("\n- ").append(text(name, 100)); continue; }
+            if (game == null || detailed == PS_DETAILED) { plain.append("\n- ").append(text(org.bunnys.bunnynexus.details.GameTitles.plain(name), 100)); continue; }
             detailed++;
-            var lines = new StringBuilder("**[" + text(name.replace('[', '(').replace(']', ')'), 100) + "](" + game.storeSearch() + ")**");
+            var lines = new StringBuilder("**[" + text(org.bunnys.bunnynexus.details.GameTitles.plain(name).replace('[', '(').replace(']', ')'), 100) + "](" + game.storeSearch() + ")**");
             if (!game.platforms().isEmpty()) lines.append(" · ").append(String.join(", ", game.platforms()));
             game.rating().ifPresent(r -> lines.append("\n").append(r.line()));
             game.blurb().ifPresent(b -> lines.append("\n-# ").append(text(b, PsPlusPost.MAX_BLURB + 5)));
@@ -105,7 +105,7 @@ final class ConsoleNewsCards {
 
     /** "- [Title](link) · Shooter · ★★★★½ 4.6 (4.7K) · PC too · Series X|S optimized", plus the date for upcoming games. */
     static String gamePassLine(GamePass.Game game, GamePass.Shelf shelf) {
-        List<String> parts = new ArrayList<>(List.of("- [" + text(game.title().replace('[', '(').replace(']', ')'), 70) + "](" + game.link() + ")"));
+        List<String> parts = new ArrayList<>(List.of("- [" + text(org.bunnys.bunnynexus.details.GameTitles.plain(game.title()).replace('[', '(').replace(']', ')'), 70) + "](" + game.link() + ")"));
         game.genre().ifPresent(g -> parts.add(text(g, 30)));
         if (game.ratings() > 0) {
             String stars = org.bunnys.bunnynexus.ratings.Stars.of(game.stars());
@@ -125,7 +125,6 @@ final class ConsoleNewsCards {
         card.text("### " + FreebieStore.GAME_PASS.badge() + " Xbox Free Play Days: " + text(weekend.dates(), 40)
                 + "\nA few Xbox games you can play for free this weekend. It's a trial: you don't keep them, and most need a"
                 + " Game Pass plan.\n-# The lineup is confirmed by Xbox during the week; the list linked below is kept up to date.");
-        weekend.image().ifPresent(card::image);
         List<Button> buttons = new ArrayList<>(List.of(Button.link(weekend.link().toString(), "See This Weekend's Games")));
         role.ifPresent(r -> buttons.add(roleButton(r)));
         card.divider().text(links("-# From Pure Xbox")).buttons(buttons);
@@ -134,12 +133,17 @@ final class ConsoleNewsCards {
 
     static MessageCreateData items(List<ConsoleItem> items, Optional<String> role) { return itemsCard(items, role).message(); }
 
-    static Card itemsCard(List<ConsoleItem> items, Optional<String> role) {
+    static Card itemsCard(List<ConsoleItem> items, Optional<String> role) { return itemsCard(items, role, Optional.empty()); }
+
+    /** {@code console}: the console these items are for ("PlayStation"); empty for the old all-consoles post. */
+    static Card itemsCard(List<ConsoleItem> items, Optional<String> role, Optional<FreebieStore> console) {
         var card = Card.builder();
         role.ifPresent(r -> card.above("<@&" + r + ">").mentionRoles(r));
-        var block = new StringBuilder("### Free in-game items for console games");
+        var block = new StringBuilder(console.map(c -> "### " + c.badge() + " Free in-game items for "
+                + (c == FreebieStore.SWITCH_ITEMS ? "Switch" : c == FreebieStore.XBOX_ITEMS ? "Xbox" : "PlayStation") + " games")
+                .orElse("### Free in-game items for console games"));
         for (ConsoleItem item : items.subList(0, Math.min(PER_SHELF, items.size()))) {
-            block.append("\n- [").append(text(item.title().replace('[', '(').replace(']', ')'), 80)).append("](").append(item.link())
+            block.append("\n- [").append(text(org.bunnys.bunnynexus.details.GameTitles.plain(item.title()).replace('[', '(').replace(']', ')'), 80)).append("](").append(item.link())
                     .append(") · ").append(String.join(", ", item.platforms()));
             item.ends().ifPresent(end -> block.append(" · ends <t:").append(end.getEpochSecond()).append(":R>"));
         }
@@ -152,6 +156,40 @@ final class ConsoleNewsCards {
         card.divider().text(links("-# From GamerPower")).buttons(buttons);
         return card.build();
     }
+
+    /**
+     * One wave of games leaving Game Pass: grouped by the day Xbox gave (soonest first), then the games whose day isn't
+     * known. Facts only: titles, links and dates.
+     */
+    static Card leavingCard(List<GamePass.Game> games, Map<String, LocalDate> leavingOn, Optional<String> role) {
+        var card = Card.builder();
+        role.ifPresent(r -> card.above("<@&" + r + ">").mentionRoles(r));
+        card.text("### " + FreebieStore.GAME_PASS_LEAVING.badge() + " Leaving Game Pass soon\n-# " + games.size()
+                + (games.size() == 1 ? " game" : " games") + " · play them or buy them before they go");
+        Map<Optional<LocalDate>, List<GamePass.Game>> byDay = new TreeMap<>(Comparator.comparing((Optional<LocalDate> d) -> d.orElse(LocalDate.MAX)));
+        for (GamePass.Game g : games) byDay.computeIfAbsent(Optional.ofNullable(leavingOn.get(g.id())), d -> new ArrayList<>()).add(g);
+        int listed = 0;
+        for (var entry : byDay.entrySet()) {
+            var block = new StringBuilder(entry.getKey().map(d -> "**Leaving " + day(d) + "**").orElse("**Leaving soon** (Xbox hasn't given the day)"));
+            for (GamePass.Game g : entry.getValue()) {
+                if (listed == LEAVING_MAX) break;
+                block.append("\n- [").append(text(org.bunnys.bunnynexus.details.GameTitles.plain(g.title()).replace('[', '(').replace(']', ')'), 70))
+                        .append("](").append(g.link()).append(")");
+                listed++;
+            }
+            card.text(block.toString());
+        }
+        if (games.size() > listed) card.text("-# + " + (games.size() - listed) + " more");
+        List<String> covers = games.stream().flatMap(g -> g.image().stream()).limit(IMAGES).toList();
+        if (!covers.isEmpty()) card.gallery(covers);
+        List<Button> buttons = new ArrayList<>(List.of(Button.link(GAME_PASS_PAGE, "Browse Game Pass")));
+        role.ifPresent(r -> buttons.add(roleButton(r)));
+        card.divider().text(links("-# Which games you have depends on your Game Pass plan. Dates from Xbox Wire. From Microsoft's Game Pass catalog."))
+                .buttons(buttons);
+        return card.build();
+    }
+
+    static final int LEAVING_MAX = 20;
 
     /** The footer with "Add BunnyNexus · Join our server" under it, once the bot is ready. */
     static String links(String footer) {

@@ -27,12 +27,17 @@ public record PsPlusPost(String id, Kind kind, String month, List<String> games,
                          Optional<LocalDate> from, Optional<LocalDate> until, Optional<String> image, List<Game> details) {
     /**
      * One game as the post describes it: its own heading ("Dragon Ball Xenoverse 2 | PS5, PS4"), the picture above it
-     * and the first sentence below it; {@code rating}: its Steam players' rating, when exactly one Steam game has that title.
+     * and the first sentence below it; {@code rating}: its Steam players' rating, when exactly one Steam game has that title;
+     * {@code premium}: listed under the post's "PlayStation Plus Premium" heading.
      */
-    public record Game(String name, List<String> platforms, Optional<String> image, Optional<String> blurb, Optional<GameRating> rating) {
+    public record Game(String name, List<String> platforms, Optional<String> image, Optional<String> blurb, Optional<GameRating> rating, boolean premium) {
         public Game { platforms = List.copyOf(platforms); }
 
-        Game withRating(Optional<GameRating> found) { return new Game(name, platforms, image, blurb, found); }
+        public Game(String name, List<String> platforms, Optional<String> image, Optional<String> blurb, Optional<GameRating> rating) {
+            this(name, platforms, image, blurb, rating, false);
+        }
+
+        Game withRating(Optional<GameRating> found) { return new Game(name, platforms, image, blurb, found, premium); }
 
         /** The PlayStation Store search for this game (the blog links no store pages). */
         public String storeSearch() {
@@ -41,13 +46,13 @@ public record PsPlusPost(String id, Kind kind, String month, List<String> games,
 
         Document toDocument(Instant at) {
             return new Document("name", name).append("platforms", platforms).append("image", image.orElse(null))
-                    .append("blurb", blurb.orElse(null)).append("rating", rating.map(r -> r.toDocument(at)).orElse(null));
+                    .append("blurb", blurb.orElse(null)).append("rating", rating.map(r -> r.toDocument(at)).orElse(null)).append("premium", premium);
         }
 
         static Game read(Document d) {
             return new Game(d.getString("name"), d.getList("platforms", String.class, List.of()),
                     Optional.ofNullable(d.getString("image")).filter(PsPlusPost::ownImage), Optional.ofNullable(d.getString("blurb")),
-                    Optional.ofNullable(d.get("rating", Document.class)).flatMap(GameRating::read));
+                    Optional.ofNullable(d.get("rating", Document.class)).flatMap(GameRating::read), d.getBoolean("premium", false));
         }
     }
 
@@ -128,46 +133,76 @@ public record PsPlusPost(String id, Kind kind, String month, List<String> games,
         String content = text(item, "content:encoded");
         var image = IMAGE.matcher(content);
         return Optional.of(new PsPlusPost(id, kind, title.group(2), games, more, link, published, from, until,
-                image.find() ? Optional.of(image.group(1).replace("&amp;", "&")) : Optional.empty(), details(content, games)));
+                image.find() ? Optional.of(image.group(1).replace("&amp;", "&")) : Optional.empty(), details(content, games, kind == Kind.CATALOG)));
     }
 
-    private static final Pattern HEADING = Pattern.compile("(?is)<h[2-4][^>]*>(.*?)</h[2-4]>");
+    /** A heading (group 1: its attributes, group 2: its text), or a paragraph that opens with a bold "Name | PS5, PS4" (group 3). */
+    private static final Pattern HEADING = Pattern.compile("(?is)<h[2-4]([^>]*)>(.*?)</h[2-4]>|<p[^>]*>\\s*<strong>([^<]*\\|[^<]*)</strong>");
     private static final Pattern PLATFORM = Pattern.compile("\\b(PS5|PS4|PS VR2)\\b");
     private static final String IMAGE_BOX = "View and download image Download the image close Close Download this image";
     static final int MAX_BLURB = 180;
 
+    static List<Game> details(String html, List<String> games) { return details(html, games, false); }
+
     /**
-     * Each listed game's section of the post: a heading "Name | PS5, PS4", the last picture before it and the first
-     * sentence after it. Games without such a heading are left out; the order is the title's.
+     * Each listed game's section of the post: a heading or a bold first line "Name | PS5, PS4", the last picture before
+     * it and the first sentence after it. Games without one are left out; the order is the title's. A game under the
+     * "PlayStation Plus Premium" heading is marked {@code premium}. {@code wholeLineup} (Game Catalog posts): the games
+     * the post lists under its catalog headings but its title leaves out follow, in the post's order.
      */
-    static List<Game> details(String html, List<String> games) {
-        record Section(String name, List<String> platforms, Optional<String> image, Optional<String> blurb) {}
-        List<int[]> spans = new ArrayList<>();
-        List<String> headings = new ArrayList<>();
+    static List<Game> details(String html, List<String> games, boolean wholeLineup) {
+        record Section(String name, List<String> platforms, Optional<String> image, Optional<String> blurb, Boolean premium) {}
+        record Span(int start, int end, String text, boolean hidden) {}
+        List<Span> spans = new ArrayList<>();
         Matcher h = HEADING.matcher(html);
-        while (h.find()) { spans.add(new int[]{h.start(), h.end()}); headings.add(plain(h.group(1))); }
+        while (h.find()) {
+            boolean bold = h.group(3) != null;
+            spans.add(new Span(h.start(), h.end(), plain(bold ? h.group(3) : h.group(2)), !bold && h.group(1).contains("screen-reader-text")));
+        }
         List<Section> sections = new ArrayList<>();
+        // Which catalog heading the post is under: null outside one, FALSE under Extra's, TRUE under Premium's.
+        Boolean tier = null;
         int previousEnd = 0;
         for (int i = 0; i < spans.size(); i++) {
-            String heading = headings.get(i);
+            Span span = spans.get(i);
+            String heading = span.text();
             int bar = heading.lastIndexOf('|');
-            int start = spans.get(i)[0], end = spans.get(i)[1], next = i + 1 < spans.size() ? spans.get(i + 1)[0] : html.length();
-            if (bar > 0) {
+            int next = i + 1 < spans.size() ? spans.get(i + 1).start() : html.length();
+            String lower = heading.toLowerCase(Locale.ROOT);
+            if (span.hidden()) {
+                // The picture box's own heading: no section.
+            } else if (bar > 0 && !lower.contains("game catalog")) {
                 List<String> platforms = new ArrayList<>();
                 Matcher p = PLATFORM.matcher(heading.substring(bar));
                 while (p.find()) if (!platforms.contains(p.group(1))) platforms.add(p.group(1));
                 Optional<String> picture = Optional.empty();
-                Matcher img = IMAGE.matcher(html.substring(previousEnd, start));
+                Matcher img = IMAGE.matcher(html.substring(previousEnd, span.start()));
                 while (img.find()) picture = Optional.of(img.group(1).replace("&amp;", "&"));
-                sections.add(new Section(heading.substring(0, bar).strip(), platforms, picture, sentence(plain(html.substring(end, next)))));
+                sections.add(new Section(heading.substring(0, bar).strip(), platforms, picture, sentence(plain(html.substring(span.end(), next))), tier));
+            } else if (lower.contains("premium") && !lower.contains("extra")) {
+                tier = true;
+            } else {
+                tier = lower.contains("game catalog") || lower.contains("extra") ? Boolean.FALSE : null;
             }
-            previousEnd = end;
+            if (!span.hidden()) previousEnd = span.end();
         }
         List<Game> found = new ArrayList<>();
+        Set<Section> used = new HashSet<>();
         for (String game : games) {
             String wanted = key(game);
             sections.stream().filter(sec -> !wanted.isEmpty() && (key(sec.name()).startsWith(wanted) || wanted.startsWith(key(sec.name()))))
-                    .findFirst().ifPresent(sec -> found.add(new Game(game, sec.platforms(), sec.image(), sec.blurb(), Optional.empty())));
+                    .findFirst().ifPresent(sec -> {
+                        used.add(sec);
+                        found.add(new Game(game, sec.platforms(), sec.image(), sec.blurb(), Optional.empty(), Boolean.TRUE.equals(sec.premium())));
+                    });
+        }
+        if (wholeLineup) {
+            for (Section sec : sections) {
+                if (found.size() >= MAX_GAMES) break;
+                if (sec.premium() == null || used.contains(sec) || key(sec.name()).isEmpty()) continue;
+                if (found.stream().anyMatch(g -> key(g.name()).equals(key(sec.name())))) continue;
+                found.add(new Game(sec.name(), sec.platforms(), sec.image(), sec.blurb(), Optional.empty(), sec.premium()));
+            }
         }
         return found;
     }
@@ -228,10 +263,15 @@ public record PsPlusPost(String id, Kind kind, String month, List<String> games,
 
     static String spaces(String text) { return text.replaceAll("[\\p{Z}\\s]+", " ").strip(); }
 
+    private static final Pattern NUMERIC = Pattern.compile("&#(\\d{1,7});");
+
     /** HTML to plain text, enough for one sentence of the description. */
     static String plain(String html) {
-        String text = html.replaceAll("<[^>]*>", " ").replace("&nbsp;", " ").replace("&#8217;", "’").replace("&#8211;", "–")
-                .replace("&#8230;", "…").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        String text = NUMERIC.matcher(html.replaceAll("<[^>]*>", " ").replace("&nbsp;", " ")).replaceAll(m -> {
+                    int code = Integer.parseInt(m.group(1));
+                    return Character.isValidCodePoint(code) && code >= 32 ? Matcher.quoteReplacement(Character.toString(code)) : " ";
+                })
+                .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
         return spaces(text);
     }
 

@@ -63,12 +63,25 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
     /**
      * One server's board. {@code shownGames}: the top games when the board was last (re)posted, so a game that
      * entered the top since counts as new. {@code contentKey}: what the message shows now, to skip edits that change
-     * nothing.
+     * nothing. {@code replaces}: the board message from before a move or a switch to posts, still up until the new
+     * board or first post is out (then it is deleted), so a settings change never leaves the channel empty.
      */
     public record Board(String guildId, String channelId, boolean on, Optional<String> messageId, List<String> shownGames,
                         Optional<String> contentKey, Optional<Instant> postedAt, int failures, Optional<String> offReason,
-                        Ping ping, Optional<Instant> lastPingAt, Style style) {
-        public Board { Objects.requireNonNull(style); }
+                        Ping ping, Optional<Instant> lastPingAt, Style style, Optional<OldMessage> replaces) {
+        public Board { Objects.requireNonNull(style); Objects.requireNonNull(replaces); }
+        public Board(String guildId, String channelId, boolean on, Optional<String> messageId, List<String> shownGames,
+                     Optional<String> contentKey, Optional<Instant> postedAt, int failures, Optional<String> offReason,
+                     Ping ping, Optional<Instant> lastPingAt, Style style) {
+            this(guildId, channelId, on, messageId, shownGames, contentKey, postedAt, failures, offReason, ping, lastPingAt, style, Optional.empty());
+        }
+        /** Every board message of this server still up: the current one (board style) and one it replaces. */
+        public List<OldMessage> boardMessages() {
+            List<OldMessage> out = new ArrayList<>();
+            if (style == Style.BOARD) messageId.ifPresent(id -> out.add(new OldMessage(channelId, id)));
+            replaces.filter(r -> !out.contains(r)).ifPresent(out::add);
+            return out;
+        }
         /** A board in the original style: one message kept up to date. */
         public Board(String guildId, String channelId, boolean on, Optional<String> messageId, List<String> shownGames,
                      Optional<String> contentKey, Optional<Instant> postedAt, int failures, Optional<String> offReason,
@@ -76,6 +89,9 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
             this(guildId, channelId, on, messageId, shownGames, contentKey, postedAt, failures, offReason, ping, lastPingAt, Style.BOARD);
         }
     }
+
+    /** A board message by its channel. */
+    public record OldMessage(String channelId, String messageId) {}
 
     /**
      * How deals appear in the channel. {@code BOARD} (the original, and the default): one message with the best deals,
@@ -96,13 +112,41 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
      * Who the board pings when new deals arrive: an optional role, only for new deals on {@code stores} (all when
      * empty), at most once every {@code everyHours}.
      */
-    public record Ping(Optional<String> roleId, Set<DealStore> stores, int everyHours) {
+    public record Ping(Optional<String> roleId, Set<DealStore> stores, int everyHours, Map<DealStore, String> consoleRoles) {
         public static final List<Integer> CHOICES = List.of(6, 12, 24);
         public static final int DEFAULT_HOURS = 24;
         public static final Ping NONE = new Ping(Optional.empty(), Set.of(), DEFAULT_HOURS);
         public Ping {
             stores = stores.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(stores));
             if (!CHOICES.contains(everyHours)) everyHours = DEFAULT_HOURS;
+            Map<DealStore, String> consoles = new EnumMap<>(DealStore.class);
+            consoleRoles.forEach((store, role) -> { if (store.console() && role != null) consoles.put(store, role); });
+            consoleRoles = Collections.unmodifiableMap(consoles);
+        }
+        /** One role for every launcher, consoles included (as before each console had its own). */
+        public Ping(Optional<String> roleId, Set<DealStore> stores, int everyHours) { this(roleId, stores, everyHours, sameForConsoles(roleId)); }
+
+        public static Map<DealStore, String> sameForConsoles(Optional<String> role) {
+            Map<DealStore, String> out = new EnumMap<>(DealStore.class);
+            role.ifPresent(r -> { for (DealStore s : DealStore.values()) if (s.console()) out.put(s, r); });
+            return out;
+        }
+
+        /** {@code roleId} is the PC launchers' role; each console has its own (none when not set). */
+        public Optional<String> role(DealStore store) { return store.console() ? Optional.ofNullable(consoleRoles.get(store)) : roleId; }
+
+        /** The roles to ping for {@code fresh}: each covered deal's launcher role, once each, in launcher order. */
+        public List<String> roles(Collection<Deal> fresh) {
+            Set<String> out = new LinkedHashSet<>();
+            for (DealStore s : DealStore.values())
+                if (covers(s) && fresh.stream().anyMatch(d -> d.store() == s)) role(s).ifPresent(out::add);
+            return List.copyOf(out);
+        }
+
+        /** The role a "Ping Me for Deals" button gives: the PC role, else the first console's. */
+        public Optional<String> buttonRole() {
+            if (roleId.isPresent()) return roleId;
+            return consoleRoles.values().stream().findFirst();
         }
         /** True when a new deal on {@code store} may ping. */
         public boolean covers(DealStore store) { return stores.isEmpty() || stores.contains(store); }
@@ -140,11 +184,20 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
                 Updates.set("setBy", userId), Updates.set("setAt", Date.from(now)), Updates.set("failures", 0),
                 Updates.set("offReason", null), Updates.set("pingRole", ping.roleId().orElse(null)),
                 Updates.set("pingStores", ping.stores().stream().map(store -> store.choice).toList()),
-                Updates.set("pingEveryHours", ping.everyHours()), Updates.set("style", style.id)));
+                Updates.set("pingEveryHours", ping.everyHours()), Updates.set("style", style.id),
+                Updates.set("consoleRoles", consoleRoles(ping.consoleRoles()))));
         // A new channel starts over. A new style in the same channel keeps the games already shown there, so switching
         // to posts does not announce them again as new.
         boolean sameChannelOnly = before.map(b -> b.channelId().equals(channelId)).orElse(false);
-        if (!sameChannel) updates.addAll(List.of(Updates.set("messageId", null), Updates.set("contentKey", null), Updates.set("postedAt", null)));
+        if (!sameChannel) {
+            updates.addAll(List.of(Updates.set("messageId", null), Updates.set("contentKey", null), Updates.set("postedAt", null)));
+            // The old board message stays up until the new board (or first post) is out; DealBoard deletes it then. A
+            // board moved again before that keeps pointing at the message that is actually up.
+            var old = before.filter(Board::on).filter(b -> b.style() == Style.BOARD).flatMap(b -> b.messageId().map(id -> new OldMessage(b.channelId(), id)))
+                    .or(() -> before.flatMap(Board::replaces));
+            updates.add(Updates.set("replacesChannelId", old.map(OldMessage::channelId).orElse(null)));
+            updates.add(Updates.set("replacesMessageId", old.map(OldMessage::messageId).orElse(null)));
+        }
         if (!sameChannelOnly) updates.add(Updates.set("shownGames", List.of()));
         boards.updateOne(eq("_id", guildId), Updates.combine(updates), new UpdateOptions().upsert(true));
         return before;
@@ -155,7 +208,8 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
         var before = board(guildId);
         boards.updateOne(eq("_id", guildId), Updates.combine(Updates.set("on", false), Updates.set("offReason", "turned off"),
                 Updates.set("setBy", userId), Updates.set("setAt", Date.from(now)), Updates.set("messageId", null),
-                Updates.set("shownGames", List.of()), Updates.set("contentKey", null)));
+                Updates.set("shownGames", List.of()), Updates.set("contentKey", null),
+                Updates.set("replacesChannelId", null), Updates.set("replacesMessageId", null)));
         return before;
     }
 
@@ -166,6 +220,12 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
                 Updates.set("contentKey", contentKey), Updates.set("postedAt", Date.from(now)), Updates.set("failures", 0)));
         if (pinged) updates.add(Updates.set("lastPingAt", Date.from(now)));
         boards.updateOne(Filters.and(eq("_id", guildId), eq("channelId", channelId), eq("on", true)), Updates.combine(updates));
+    }
+
+    /** The board message a move replaced was deleted (only that one, in case the board moved again since). */
+    @Override public void replaced(String guildId, String messageId) {
+        boards.updateOne(Filters.and(eq("_id", guildId), eq("replacesMessageId", messageId)),
+                Updates.combine(Updates.set("replacesChannelId", null), Updates.set("replacesMessageId", null)));
     }
 
     /** The message was edited to show {@code contentKey}. */
@@ -186,6 +246,19 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
         return board(guildId).map(Board::failures).orElse(0);
     }
 
+    /** Each console's ping role by its {@code /deals} choice ({@code playstation}, {@code xbox}, {@code nintendo}); null for none. */
+    static Document consoleRoles(Map<DealStore, String> roles) {
+        var doc = new Document();
+        for (DealStore s : DealStore.values()) if (s.console()) doc.append(s.choice, roles.get(s));
+        return doc;
+    }
+
+    static Map<DealStore, String> consoleRoles(Document doc) {
+        Map<DealStore, String> out = new EnumMap<>(DealStore.class);
+        for (DealStore s : DealStore.values()) if (s.console() && doc.getString(s.choice) != null) out.put(s, doc.getString(s.choice));
+        return out;
+    }
+
     /** The bot left the server. */
     public void forget(String guildId) { boards.deleteOne(eq("_id", guildId)); }
 
@@ -193,12 +266,17 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
         Date posted = doc.getDate("postedAt"), pinged = doc.getDate("lastPingAt");
         Set<DealStore> stores = EnumSet.noneOf(DealStore.class);
         for (String choice : doc.getList("pingStores", String.class, List.of())) DealStore.byChoice(choice).ifPresent(stores::add);
-        var ping = new Ping(Optional.ofNullable(doc.getString("pingRole")), stores, doc.getInteger("pingEveryHours", Ping.DEFAULT_HOURS));
+        var pingRole = Optional.ofNullable(doc.getString("pingRole"));
+        var consoles = doc.get("consoleRoles", Document.class);
+        var ping = new Ping(pingRole, stores, doc.getInteger("pingEveryHours", Ping.DEFAULT_HOURS),
+                consoles == null ? Ping.sameForConsoles(pingRole) : consoleRoles(consoles));
         return new Board(doc.getString("_id"), doc.getString("channelId"), Boolean.TRUE.equals(doc.getBoolean("on")),
                 Optional.ofNullable(doc.getString("messageId")), List.copyOf(doc.getList("shownGames", String.class, List.of())),
                 Optional.ofNullable(doc.getString("contentKey")), Optional.ofNullable(posted).map(Date::toInstant),
                 doc.getInteger("failures", 0), Optional.ofNullable(doc.getString("offReason")), ping, Optional.ofNullable(pinged).map(Date::toInstant),
-                Style.byId(Objects.requireNonNullElse(doc.getString("style"), Style.BOARD.id)));
+                Style.byId(Objects.requireNonNullElse(doc.getString("style"), Style.BOARD.id)),
+                Optional.ofNullable(doc.getString("replacesMessageId")).filter(id -> doc.getString("replacesChannelId") != null)
+                        .map(id -> new OldMessage(doc.getString("replacesChannelId"), id)));
     }
 
     // ---- Entries ------------------------------------------------------------------------------------------------
@@ -210,6 +288,7 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
                     .append("sale", d.saleCents()).append("normal", d.normalCents()).append("off", d.percentOff())
                     .append("rating", d.rating()).append("reviews", d.reviews()).append("endsAt", d.endsAt().map(Date::from).orElse(null)));
             if (d.critics()) entries.getLast().append("critics", true);
+            d.image().ifPresent(image -> entries.getLast().append("image", image));
         }
         return entries;
     }
@@ -224,7 +303,8 @@ public final class DealRepository implements DealRefresh.Store, DealBoard.Store 
                 if (store.isEmpty() || !STORE_HOSTS.contains(link.getHost()) || !"https".equals(link.getScheme())) continue;
                 deals.add(new Deal(e.getString("id"), store.get(), e.getString("title"), link, ((Number) e.get("sale")).longValue(),
                         ((Number) e.get("normal")).longValue(), e.getInteger("off"), e.getInteger("rating"), e.getInteger("reviews"),
-                        Optional.ofNullable(e.getDate("endsAt")).map(Date::toInstant), e.getBoolean("critics", false)));
+                        Optional.ofNullable(e.getDate("endsAt")).map(Date::toInstant), e.getBoolean("critics", false))
+                        .withImage(e.getString("image")));
             } catch (RuntimeException unreadable) { /* skip this entry */ }
         }
         return List.copyOf(deals);

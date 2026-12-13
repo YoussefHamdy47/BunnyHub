@@ -30,6 +30,7 @@ class DealBoardTest {
             boards.put(guild, new DealRepository.Board(guild, b.channelId(), b.on(), b.messageId(), b.shownGames(), Optional.of(key), b.postedAt(),
                     0, b.offReason(), b.ping(), b.lastPingAt(), b.style()));
         }
+        @Override public void replaced(String guild, String message) { }
         @Override public int markFailed(String guild, String day, String reason) {
             var b = boards.get(guild);
             int failures = b.failures() + 1;
@@ -107,7 +108,7 @@ class DealBoardTest {
         postsOnly(new DealRepository.Ping(Optional.of(ROLE), Set.of(), 24));
         board().updateAll(snapshot);
         assertEquals(List.of("post 1"), discord.calls);
-        assertTrue(discord.posts.getFirst().contains("Good deals right now"));
+        assertTrue(discord.posts.getFirst().contains("Deals right now"));
         assertTrue(discord.posts.getFirst().contains("mentions []"), "the first post never pings");
         discord.calls.clear();
         board().updateAll(pricesChanged());
@@ -172,7 +173,7 @@ class DealBoardTest {
         discord.posts.clear();
         now = now.plus(Duration.ofHours(3));
         board().updateAll(newGame("900001", DealStore.STEAM));
-        assertEquals(List.of("delete 1 m1", "post 1", "delete 2 m2", "post 2"), discord.calls, "a new game reposts every board");
+        assertEquals(List.of("post 1", "delete 1 m1", "post 2", "delete 2 m2"), discord.calls, "a new game reposts every board, the new message first");
         assertTrue(discord.posts.get(0).contains("<@&" + ROLE + "> New deals: **New Game 900001**"));
         assertTrue(discord.posts.get(0).contains("mentions [" + ROLE + "]"));
         assertTrue(discord.posts.get(1).contains("mentions []"), "a board without a role never pings");

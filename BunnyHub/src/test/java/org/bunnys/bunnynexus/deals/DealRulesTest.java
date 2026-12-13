@@ -14,24 +14,29 @@ class DealRulesTest {
                 sale, normal, off, rating, reviews, Optional.empty());
     }
 
-    @Test void eachThresholdAtItsEdge() {
+    @Test void everyGameOnSaleIsADealWhateverItsDiscountOrRating() {
         assertTrue(DealRules.qualifies(with(DealStore.STEAM, 75, 85, 1000, 100, 400)));
-        assertFalse(DealRules.qualifies(with(DealStore.STEAM, 74, 85, 1000, 100, 400)));
-        assertFalse(DealRules.qualifies(with(DealStore.STEAM, 75, 84, 1000, 100, 400)));
-        assertFalse(DealRules.qualifies(with(DealStore.STEAM, 75, 85, 999, 100, 400)));
+        assertTrue(DealRules.qualifies(with(DealStore.STEAM, 10, 85, 1000, 360, 400)), "a small discount");
+        assertTrue(DealRules.qualifies(with(DealStore.STEAM, 75, 40, 3, 100, 400)), "a low rating from few players");
+        assertTrue(DealRules.qualifies(with(DealStore.GOG, 75, 0, 0, 100, 400)), "unrated");
         assertFalse(DealRules.qualifies(with(DealStore.STEAM, 100, 85, 1000, 0, 400)), "free games belong to /free-games");
-        assertFalse(DealRules.qualifies(with(DealStore.STEAM, 75, 85, 1000, 400, 400)));
-        assertTrue(DealRules.qualifies(with(DealStore.GOG, 75, 43, 100, 100, 400)));
-        assertFalse(DealRules.qualifies(with(DealStore.GOG, 75, 42, 100, 100, 400)), "below 4.3 stars");
-        assertFalse(DealRules.qualifies(with(DealStore.GOG, 75, 43, 99, 100, 400)));
+        assertFalse(DealRules.qualifies(with(DealStore.STEAM, 0, 85, 1000, 400, 400)), "not on sale");
+    }
+
+    @Test void highestRatedFirstThenBiggestDiscount() {
+        var loved = with(DealStore.STEAM, 20, 97, 200_000, 3200, 4000);
+        var lovedCheaper = with(DealStore.STEAM, 90, 97, 200_000, 400, 4000);
+        var meh = with(DealStore.STEAM, 95, 60, 200_000, 200, 4000);
+        var ranked = DealRules.byRelevance(List.of(meh, loved, lovedCheaper));
+        assertEquals(List.of(lovedCheaper, loved, meh), ranked);
     }
 
     @Test void theCapturedResponsesRankAsDocumented() throws Exception {
         var rows = DealFixtures.rows();
         assertEquals(296, rows.size(), "196 Steam games on sale and 100 GOG products");
         var kept = DealRules.rank(rows);
-        assertEquals(25, kept.stream().filter(d -> d.store() == DealStore.STEAM).count());
-        assertEquals(33, kept.stream().filter(d -> d.store() == DealStore.GOG).count());
+        assertEquals(187, kept.stream().filter(d -> d.store() == DealStore.STEAM).count(), "every Steam game on sale, once");
+        assertEquals(100, kept.stream().filter(d -> d.store() == DealStore.GOG).count());
         var steam = kept.stream().filter(d -> d.store() == DealStore.STEAM).toList();
         var titles = steam.stream().map(Deal::title).toList();
         assertTrue(titles.indexOf("Peggle Deluxe") > 0, "lowest price no longer leads the list");
@@ -99,14 +104,14 @@ class DealRulesTest {
         assertEquals(better, DealRules.byRelevance(List.of(cheap90, better)).getFirst());
     }
 
-    @Test void theBestCandidateIsKeptEvenWhenItArrivesAfterTheLimit() {
+    @Test void everyCandidateIsKeptAndTheBestLeadsWhereverItArrives() {
         var rows = new java.util.ArrayList<Deal>();
         for (int i = 0; i < 65; i++)
             rows.add(candidate("ordinary:" + i, DealStore.STEAM, 85, 1000, 75, 99));
         var best = candidate("best", DealStore.STEAM, 98, 100000, 90, 999);
         rows.add(best);
         var ranked = DealRules.rank(rows);
-        assertEquals(60, ranked.size());
+        assertEquals(66, ranked.size(), "no cap: nothing is dropped");
         assertEquals(best, ranked.getFirst());
         java.util.Collections.reverse(rows);
         assertEquals(ranked, DealRules.rank(rows), "source ordering must not choose the winners");

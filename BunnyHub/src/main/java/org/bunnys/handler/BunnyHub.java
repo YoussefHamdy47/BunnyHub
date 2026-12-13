@@ -48,7 +48,7 @@ public class BunnyHub implements AutoCloseable {
         this.interactionExecutor = new InteractionExecutor("BunnyCommand", config.getCommandPoolSize(), config.getCommandQueueCapacity(), config.getCommandUserCapacity());
         this.autocompleteExecutor = new InteractionExecutor("BunnyAutocomplete", config.getAutocompletePoolSize(), config.getAutocompleteQueueCapacity(), config.getAutocompleteUserCapacity());
         this.startTime = System.currentTimeMillis();
-        this.commandRegistry = new CommandRegistry(this, config.getDeveloperIds(), config.getTestServerIds());
+        this.commandRegistry = new CommandRegistry(this, config.getDeveloperIds(), config.getTestServerIds(), config.getCommandGuildId());
         org.bunnys.handler.commands.CommandLinks.use(this.commandRegistry::getCommandIds);
 
         BunnyLog.setLogActions(config.isLogActions());
@@ -197,6 +197,11 @@ public class BunnyHub implements AutoCloseable {
 
     public void executeForUser(String userId, Runnable action) {
         interactionExecutor.submit(userId, action);
+    }
+
+    /** After the user's waiting actions; new ones are refused until it is done ({@link InteractionExecutor#submitLast}). */
+    public void executeLastForUser(String userId, Runnable action) {
+        interactionExecutor.submitLast(userId, action);
     }
 
     public void executeAutocomplete(String userId, Runnable action) { autocompleteExecutor.submit(userId, action); }

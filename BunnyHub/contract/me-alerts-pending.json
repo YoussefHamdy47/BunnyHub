@@ -1,0 +1,11 @@
+{
+  "v" : "cccccccccccccccccccccccccccccccc",
+  "enabled" : true,
+  "state" : "pending",
+  "sections" : [ "playstation" ],
+  "full" : false,
+  "perDay" : 5,
+  "sentToday" : null,
+  "pendingUntil" : "2026-12-01T12:10:00Z",
+  "extras" : [ ]
+}

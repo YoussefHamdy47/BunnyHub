@@ -49,6 +49,9 @@ public record FreebieOffer(String id, String sourceId, FreebieStore store, Strin
     public static final String BONUS_STEPS = "The game is already free to play. Log in on its Epic Games Store page and claim the limited-time bonus bundle before it ends.";
     public boolean bonus() { return BONUS_STEPS.equals(instructions); }
 
+    /** A horror game, whose art the cards blur (the same rule as {@code FreebieComponentCards}). */
+    public boolean horror() { return FreebieComponentCards.horror(this); }
+
     public String sourceLabel() {
         if (id.startsWith("console:")) return store == FreebieStore.XBOX ? "Microsoft Store" : "PlayStation Store";
         return id.startsWith("epic:") ? "Epic Games" : id.startsWith("steam:") ? "Steam" : id.startsWith("fanatical:") ? "Fanatical"

@@ -1,0 +1,20 @@
+{
+  "exportedAt" : "2026-12-01T12:00:00Z",
+  "user" : {
+    "id" : "300000000000000001"
+  },
+  "dmAlerts" : {
+    "state" : "ACTIVE"
+  },
+  "dmMessages" : [ ],
+  "dmMessageEdits" : [ ],
+  "studyAccount" : null,
+  "studyTimer" : null,
+  "pastSemesters" : [ {
+    "archivedAt" : "2026-06-01T12:00:00Z"
+  } ],
+  "promoPreferences" : null,
+  "sessions" : [ ],
+  "serverChanges" : [ ],
+  "otherRecords" : [ ]
+}

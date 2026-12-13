@@ -88,6 +88,16 @@ public final class FreebieDashboardForms {
         return choice != null && choice.endsWith("p") && reminderHours(choice) > 0;
     }
 
+    /** What console news a section can also post, for its line in the picker. */
+    public static String newsNote(FreebieSection section) {
+        return switch (section) {
+            case PLAYSTATION -> " · PS Plus news";
+            case XBOX -> " · Game Pass news";
+            case SWITCH -> FreebieStore.SWITCH_NEWS.offered() ? " · Switch Online news" : "";
+            default -> "";
+        };
+    }
+
     /** One channel, the sections to post there and an optional ping: everything a first setup needs. */
     public static Modal quickForm(String guildId) {
         var channel = EntitySelectMenu.create(FreebieDashboard.CHANNEL_FIELD, SelectTarget.CHANNEL).setChannelTypes(ChannelType.TEXT, ChannelType.NEWS)
@@ -96,7 +106,7 @@ public final class FreebieDashboardForms {
         for (FreebieSection section : FreebieSection.values())
             sections.addOption(section.label(), String.valueOf(section.code()),
                     String.join(", ", section.stores().stream().filter(s -> !s.news()).map(FreebieStore::label).toList())
-                            + (section.stores().stream().anyMatch(FreebieStore::news) ? " · PS Plus & Game Pass news" : ""));
+                            + newsNote(section));
         sections.setDefaultValues(String.valueOf(FreebieSection.MAJOR_PC.code()), String.valueOf(FreebieSection.OTHER_PC.code()));
         var role = EntitySelectMenu.create(FreebieDashboard.ROLE_FIELD, SelectTarget.ROLE).setRequiredRange(0, 1).setRequired(false)
                 .setPlaceholder("No ping");

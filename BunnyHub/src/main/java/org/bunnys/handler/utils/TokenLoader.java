@@ -25,23 +25,34 @@ public class TokenLoader {
         return name;
     }
 
+    /** An old place for settings that is no longer read: a file left there only gets a warning. */
+    static final Path OLD_RESOURCES_FILE = Path.of("src", "main", "resources", ".env");
+
     private static synchronized void init() {
         if (dotenv == null) {
-            String requested = requestedFile(System.getProperty(ENV_FILE_PROPERTY), name -> Files.exists(Path.of(name)));
-            if (requested != null) {
-                dotenv = Dotenv.configure().directory(".").filename(requested).load();
-                BunnyLog.info("Settings loaded from " + requested + " (not .env).");
-                return;
-            }
-            try {
-                var directory = Files.exists(Path.of(".env"))
-                        || !Files.exists(Path.of("src/main/resources/.env"))
-                        ? "." : "src/main/resources";
-                dotenv = Dotenv.configure().directory(directory).ignoreIfMissing().load();
-            } catch (DotenvException e) {
-                BunnyLog.warning("No .env file found. Searching system environment variables...");
-                dotenv = Dotenv.configure().ignoreIfMissing().load();
-            }
+            dotenv = load(Path.of("."), System.getProperty(ENV_FILE_PROPERTY));
+            if (Files.exists(OLD_RESOURCES_FILE))
+                BunnyLog.warning("src/main/resources/.env is no longer read. Settings come only from .env in the working directory"
+                        + " or from environment variables; delete that file.");
+        }
+    }
+
+    /**
+     * Settings from {@code directory}: the requested {@code .env*} file, else {@code .env}, plus the environment. Only
+     * that directory is read; nothing under {@code src/main/resources} ever is.
+     */
+    static Dotenv load(Path directory, String requestedProperty) {
+        String requested = requestedFile(requestedProperty, name -> Files.exists(directory.resolve(name)));
+        if (requested != null) {
+            var loaded = Dotenv.configure().directory(directory.toString()).filename(requested).load();
+            BunnyLog.info("Settings loaded from " + requested + " (not .env).");
+            return loaded;
+        }
+        try {
+            return Dotenv.configure().directory(directory.toString()).ignoreIfMissing().load();
+        } catch (DotenvException e) {
+            BunnyLog.warning("No .env file found. Searching system environment variables...");
+            return Dotenv.configure().ignoreIfMissing().load();
         }
     }
 

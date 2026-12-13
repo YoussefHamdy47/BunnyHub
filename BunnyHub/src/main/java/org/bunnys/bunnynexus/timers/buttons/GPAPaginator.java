@@ -87,6 +87,15 @@ public final class GPAPaginator {
         }
     }
 
+    /** Drops this person's open menus without redrawing them. */
+    public static synchronized void forget(String userId) {
+        SESSIONS.values().removeIf(s -> {
+            if (!s.userId.equals(userId)) return false;
+            s.close();
+            return true;
+        });
+    }
+
     /** Release retained pages promptly when sending the menu fails. */
     public static synchronized void discardSession(String sessionId) {
         SessionState removed = SESSIONS.remove(sessionId);

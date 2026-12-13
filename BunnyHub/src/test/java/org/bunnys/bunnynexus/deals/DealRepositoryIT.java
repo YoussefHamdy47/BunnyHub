@@ -60,6 +60,24 @@ class DealRepositoryIT {
         assertEquals(java.util.Set.of(guild), repository.guildsWithBoardOn());
     }
 
+    @Test void eachConsoleKeepsItsOwnPingRole() {
+        var ping = new DealRepository.Ping(Optional.of("500000000000000001"), Set.of(), 24,
+                Map.of(DealStore.PLAYSTATION, "500000000000000002", DealStore.XBOX, "500000000000000003"));
+        repository.setBoard(guild, channel, ping, admin, now);
+        var b = repository.board(guild).orElseThrow();
+        assertEquals(ping, b.ping());
+        assertEquals(Optional.of("500000000000000002"), b.ping().role(DealStore.PLAYSTATION));
+        assertEquals(Optional.empty(), b.ping().role(DealStore.NINTENDO), "a console with no role pings nobody");
+        assertEquals(Optional.of("500000000000000001"), b.ping().role(DealStore.STEAM));
+    }
+
+    @Test void aBoardSavedBeforeTheSplitPingsEveryConsoleWithItsOneRole() {
+        db.getCollection("DealBoards").insertOne(new Document("_id", guild).append("channelId", channel).append("on", true)
+                .append("pingRole", "500000000000000001").append("pingStores", List.of()).append("pingEveryHours", 24));
+        var ping = repository.board(guild).orElseThrow().ping();
+        for (DealStore s : DealStore.values()) assertEquals(Optional.of("500000000000000001"), ping.role(s), s.name());
+    }
+
     @Test void pingSettingsAndTheLastPingAreKept() {
         var ping = new DealRepository.Ping(Optional.of("500000000000000001"), Set.of(DealStore.GOG), 6);
         repository.setBoard(guild, channel, ping, admin, now);
