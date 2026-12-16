@@ -198,6 +198,21 @@ class FreebieExistingSetupTest {
                 .findAll(net.dv8tion.jda.api.components.buttons.Button.class).size(), "a deals role that is already offered is not repeated");
     }
 
+    @Test void consoleNewsAndItemsDoNotRepeatPlatformBadges() {
+        var role = mock(Role.class); when(role.getId()).thenReturn("9");
+        Set<FreebieStore> consoles = EnumSet.noneOf(FreebieStore.class);
+        for (var section : FreebieSection.CONSOLES) consoles.addAll(section.stores());
+        var card = FreebieServerSetup.rolePanelCard(Map.of(role, consoles), Optional.empty());
+        String expected = "**PlayStation + Xbox + Switch**\n"
+                + org.bunnys.utils.AppDesign.Emojis.PLAYSTATION + " "
+                + org.bunnys.utils.AppDesign.Emojis.XBOX + " " + org.bunnys.utils.AppDesign.Emojis.SWITCH;
+        assertTrue(card.plainText().contains(expected), card.plainText());
+        for (String badge : List.of(org.bunnys.utils.AppDesign.Emojis.PLAYSTATION,
+                org.bunnys.utils.AppDesign.Emojis.XBOX, org.bunnys.utils.AppDesign.Emojis.SWITCH))
+            assertEquals(1, card.plainText().split(java.util.regex.Pattern.quote(badge), -1).length - 1);
+        assertTrue(card.message().getMentionedRoles().isEmpty());
+    }
+
     @Test void autoSetupUsesThePickedChannelsAndRolesWithoutCreatingAnything() {
         var self = mock(net.dv8tion.jda.api.entities.SelfMember.class);
         var actor = mock(net.dv8tion.jda.api.entities.Member.class);

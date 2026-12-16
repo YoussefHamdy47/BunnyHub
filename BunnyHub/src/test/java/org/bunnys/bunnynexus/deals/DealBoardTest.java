@@ -174,7 +174,7 @@ class DealBoardTest {
         now = now.plus(Duration.ofHours(3));
         board().updateAll(newGame("900001", DealStore.STEAM));
         assertEquals(List.of("post 1", "delete 1 m1", "post 2", "delete 2 m2"), discord.calls, "a new game reposts every board, the new message first");
-        assertTrue(discord.posts.get(0).contains("<@&" + ROLE + "> New deals: **New Game 900001**"));
+        assertTrue(discord.posts.get(0).contains("<@&" + ROLE + "> New deals: " + DealStore.STEAM.emoji.orElseThrow() + " **New Game 900001**"));
         assertTrue(discord.posts.get(0).contains("mentions [" + ROLE + "]"));
         assertTrue(discord.posts.get(1).contains("mentions []"), "a board without a role never pings");
 

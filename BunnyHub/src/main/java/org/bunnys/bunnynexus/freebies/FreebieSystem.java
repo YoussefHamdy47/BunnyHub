@@ -217,6 +217,9 @@ public final class FreebieSystem {
         offReason = null;
         instance = system;
         system.discoveryThread.scheduleWithFixedDelay(guarded("housekeeping", system::housekeepingTick), 20, 30, TimeUnit.SECONDS);
+        var rolePanels = new FreebieRolePanelRefresh(system.jda,
+                guild -> org.bunnys.bunnynexus.commands.freebies.FreebieServerSetup.refreshRolePanel(guild, subscriptions));
+        system.discoveryThread.scheduleWithFixedDelay(guarded("role picker refresh", rolePanels), 60, 60, TimeUnit.SECONDS);
         // A new game is reviewed, approved and planned at once (on the discovery thread, like every housekeeping run)
         // instead of on the next 30-second tick.
         Runnable runSoon = () -> {

@@ -229,7 +229,7 @@ public final class DealCards {
         var card = Card.builder();
         var listed = deals.subList(0, Math.min(PER_POST, deals.size()));
         if (!pings.isEmpty()) card.above(String.join(" ", pings.stream().map(r -> "<@&" + r + ">").toList()) + " "
-                + (listed.size() == 1 ? "A new deal" : listed.size() + " new deals")).mentionRoles(pings);
+                + (listed.size() == 1 ? "A new deal" : listed.size() + " new deals") + ": " + newNames(listed)).mentionRoles(pings);
         card.text("### " + (first ? "Deals right now" : listed.size() == 1 ? "New deal" : listed.size() + " new deals") + "\n" + SUBTITLE).divider();
         for (Deal deal : listed) section(card, deal, snapshot.lowest(deal));
         // Never a silent cut: the rest are named as a count and are one tap away.
@@ -284,9 +284,10 @@ public final class DealCards {
     /** 950, 1.2K, 12K, 120K, 1.3M: short enough for a deal line. */
     static String count(long n) { return org.bunnys.bunnynexus.ratings.Stars.count(n); }
 
-    /** "A, B, C and 2 more". */
+    /** Each title keeps its platform badge, including when the same game is on several stores. */
     static String newNames(List<Deal> deals) {
-        var names = deals.stream().limit(3).map(d -> "**" + text(org.bunnys.bunnynexus.details.GameTitles.plain(d.title()), 60) + "**").toList();
+        var names = deals.stream().limit(3).map(d -> d.store().emoji.map(e -> e + " ").orElse(d.store().label + " ")
+                + "**" + text(org.bunnys.bunnynexus.details.GameTitles.plain(d.title()), 60) + "**").toList();
         return String.join(", ", names) + (deals.size() > 3 ? " and " + (deals.size() - 3) + " more" : "");
     }
 

@@ -133,7 +133,8 @@ public final class FreebieServerSetup {
             boolean whole = !sections.isEmpty() && stores.stream().allMatch(s -> sections.contains(s.section()));
             String name = !whole ? labels(stores) : sections.size() == FreebieSection.values().length ? "All free games"
                     : String.join(" + ", sections.stream().map(FreebieSection::label).toList());
-            var badges = stores.stream().filter(s -> s != FreebieStore.OTHER).sorted().map(FreebieStore::badge).toList();
+            // News and in-game items share their console's badge; show each platform once.
+            var badges = stores.stream().filter(s -> s != FreebieStore.OTHER).sorted().map(FreebieStore::badge).distinct().toList();
             String detail = whole && sections.size() == FreebieSection.values().length ? "Every launcher and platform" : String.join(" ", badges);
             choices.add(new Choice(entry.getKey().getId(), name, detail, badges.isEmpty() ? "🎁" : badges.getFirst()));
         }

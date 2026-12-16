@@ -101,13 +101,30 @@ class DealCardsTest {
         assertTrue(text.contains("\\*Bold\\*"));
     }
 
+    @Test void noticesKeepThePlatformOfEachGameEvenWhenTitlesMatch() {
+        var deals = java.util.Arrays.stream(DealStore.values()).map(store -> new Deal(store.choice + ":1", store,
+                "Minecraft", URI.create("https://example.com/" + store.choice), 199, 1999, 90, 90, 1000, Optional.empty())).toList();
+        for (var deal : deals) {
+            String name = deal.store().emoji.orElseThrow() + " **Minecraft**";
+            assertEquals(name, DealCards.newNames(List.of(deal)));
+            var snapshot = new DealSnapshot(List.of(deal), DealFixtures.FETCHED, 1);
+            var notice = new DealCards.Notice(Optional.of("500000000000000001"), List.of(deal));
+            assertTrue(DealCards.boardCard(snapshot, notice).plainText().contains("New deals: " + name));
+            var post = DealCards.postCard(snapshot, List.of(deal), false, Optional.of("500000000000000001"), Optional.empty());
+            assertTrue(post.plainText().contains("A new deal: " + name));
+            assertEquals(Set.of("500000000000000001"), post.message().getMentionedRoles());
+        }
+        assertTrue(DealCards.newNames(deals).contains("and 2 more"));
+        assertTrue(DealCards.newNames(deals).contains(DealStore.PLAYSTATION.emoji.orElseThrow() + " **Minecraft**"));
+    }
+
     @Test void titlesShowWithoutTrademarkMarks() {
         var deal = new Deal("steam:2", DealStore.STEAM, "Battlefield™ 6 ®", URI.create("https://store.steampowered.com/app/2/"),
                 199, 1999, 90, 90, 5000, Optional.empty());
         String text = DealCards.listCard(new DealSnapshot(List.of(deal), DealFixtures.FETCHED, 1), Optional.empty(), 0).plainText();
         assertTrue(text.contains("Battlefield 6"), text);
         assertFalse(text.contains("™") || text.contains("®"));
-        assertEquals("**Battlefield 6**", DealCards.newNames(List.of(deal)));
+        assertEquals(DealStore.STEAM.emoji.orElseThrow() + " **Battlefield 6**", DealCards.newNames(List.of(deal)));
     }
 
     @Test void aBoardWithAPingRoleOffersAGetPingedButton() throws Exception {
@@ -166,7 +183,8 @@ class DealCardsTest {
         var fresh = snapshot.deals().subList(0, 5);
         var pinged = DealCards.board(snapshot, new DealCards.Notice(Optional.of("500000000000000001"), fresh));
         String json = pinged.toData().toString();
-        assertTrue(json.contains("<@&500000000000000001> New deals: **" + fresh.getFirst().title() + "**"), json);
+        assertTrue(json.contains("<@&500000000000000001> New deals: " + fresh.getFirst().store().emoji.orElseThrow()
+                + " **" + fresh.getFirst().title() + "**"), json);
         assertTrue(json.contains(" and 2 more"));
         assertEquals(Set.of("500000000000000001"), pinged.getMentionedRoles());
         var quiet = DealCards.board(snapshot, new DealCards.Notice(Optional.empty(), fresh));
