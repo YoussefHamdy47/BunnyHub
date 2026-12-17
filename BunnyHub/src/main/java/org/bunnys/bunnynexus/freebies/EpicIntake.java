@@ -51,9 +51,12 @@ final class EpicIntake {
 
     private Optional<FreebieFeed.Candidate> candidate(Document row, Instant now, String identity) {
         String type = text(row, "offerType", 64);
-        if (!type.equals("BASE_GAME")) return Optional.empty(); // Bundles, DLC, editions and add-ons are intentionally excluded.
+        // Epic reveals holiday games through a vault placeholder. Only the product slug points to the real game.
+        boolean vault = type.equals("OTHERS") && row.containsKey("categories")
+                && list(row, "categories").stream().anyMatch(c -> "freegames/vaulted".equals(c.get("path")));
+        if (!type.equals("BASE_GAME") && !vault) return Optional.empty();
         if (!(row.get("isCodeRedemptionOnly") instanceof Boolean)) throw new IllegalArgumentException();
-        if (!text(row, "status", 32).equals("ACTIVE") || Boolean.TRUE.equals(row.get("isCodeRedemptionOnly"))) return Optional.empty();
+        if (!text(row, "status", 32).equals("ACTIVE") || (!vault && row.getBoolean("isCodeRedemptionOnly"))) return Optional.empty();
         for (String field : List.of("countriesBlacklist", "countriesWhitelist")) {
             if (!row.containsKey(field)) continue;
             List<String> countries = row.getList(field, String.class);
@@ -86,20 +89,29 @@ final class EpicIntake {
         // A game that is already free to play is listed only for a timed giveaway of its own (Epic's 0% promotion), which is
         // an in-game bonus bundle claimed through Epic. Ordinary free-to-play listings carry no active promotion and never
         // get here; a promotion longer than a giveaway runs is not treated as one.
-        boolean bonus = original == 0;
-        if (bonus && Duration.between(start, end).compareTo(BONUS_MAX) > 0) return Optional.empty();
+        boolean bonus = !vault && original == 0;
+        if ((bonus || vault) && Duration.between(start, end).compareTo(BONUS_MAX) > 0) return Optional.empty();
         if (!text(price, "currencyCode", 3).equals("USD")) throw new IllegalArgumentException();
-        List<Document> mappings = list(row, "offerMappings");
-        List<String> slugs = mappings.stream().filter(m -> "productHome".equals(m.getString("pageType")))
-                .map(m -> text(m, "pageSlug", 200)).distinct().toList();
-        if (slugs.size() != 1 || !slugs.getFirst().matches("[a-z0-9]+(?:-[a-z0-9]+)*")) throw new IllegalArgumentException();
-        URI page = URI.create("https://store.epicgames.com/en-US/p/" + slugs.getFirst());
+        URI page;
+        if (vault) {
+            String slug = row.getString("productSlug");
+            if (slug == null || slug.equals("[]") || slug.equals("free-games")
+                    || text(row, "title", 256).strip().toLowerCase(Locale.ROOT).startsWith("mystery game"))
+                return Optional.empty();
+            page = EpicLinks.productPage(text(row, "productSlug", 200));
+            identity = "vault/" + identity;
+        } else {
+            List<String> slugs = list(row, "offerMappings").stream().filter(m -> "productHome".equals(m.getString("pageType")))
+                    .map(m -> text(m, "pageSlug", 200)).distinct().toList();
+            if (slugs.size() != 1) throw new IllegalArgumentException();
+            page = EpicLinks.productPage(slugs.getFirst());
+        }
         Optional<URI> image = list(row, "keyImages").stream().filter(i -> "OfferImageWide".equals(i.getString("type")))
                 .map(i -> safeImage(i.getString("url"))).flatMap(Optional::stream).findFirst();
         return Optional.of(new FreebieFeed.Candidate(FreebieFeed.Provider.EPIC, identity + ":" + start + ":" + end, FreebieStore.EPIC,
                 "PC, Epic Games Store", text(row, "title", 256), text(row, "description", 8000), bonus ? FreebieOffer.BONUS_STEPS : "",
-                bonus ? Optional.empty() : Optional.of(usd(original)), image, page, page, Optional.of(start), Optional.of(end),
-                "US (en-US); availability elsewhere may differ", Optional.empty(), seller(row)));
+                bonus || vault ? Optional.empty() : Optional.of(usd(original)), image, page, page, Optional.of(start), Optional.of(end),
+                "US (en-US); availability elsewhere may differ", Optional.empty(), vault ? Optional.empty() : seller(row)));
     }
     /**
      * The games Epic lists as free in a promotion that has not started yet, soonest first. Read leniently: a row that

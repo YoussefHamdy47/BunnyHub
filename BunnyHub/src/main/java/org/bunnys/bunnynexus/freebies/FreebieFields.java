@@ -46,7 +46,8 @@ final class FreebieFields {
             if (comparable != null) comparable.remove("observedAt");
             boolean identityKnown = existing.get("epicOffer") != null;
             // A later end held back before Epic's end became authoritative (officialLaterEnd) is applied once.
-            if (official.equals(comparable) && identityKnown && !existing.getBoolean("officialLaterEnd", false)) return changes;
+            if (official.equals(comparable) && (identityKnown || c.epicOffer().isEmpty())
+                    && !existing.getBoolean("officialLaterEnd", false)) return changes;
             changes.add(set("official", new Document(official).append("observedAt", Date.from(now))));
             c.epicOffer().filter(o -> !identityKnown).ifPresent(o -> changes.add(set("epicOffer",
                     new Document("namespace", o.namespace()).append("offerId", o.offerId()))));

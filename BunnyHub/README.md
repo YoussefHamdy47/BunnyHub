@@ -59,7 +59,9 @@ jumps straight to one command.
 
 **Where games come from:**
 
-- Epic Games Store is read from Epic's own promotions feed, and everything else from GamerPower.
+- BunnyHub checks Epic's own promotions feed daily at 18:00 Egypt time (`Africa/Cairo`) and every
+  30 seconds through 18:15, alongside normal polling. Revealed mystery games link directly to the
+  Epic product page. Hidden titles are skipped. GamerPower remains a secondary source.
 - GamerPower claim links are resolved to the store page where possible, so the claim button opens Steam, GOG
   and so on directly. If a link can't be resolved, the GamerPower link is kept and the button still works.
 - Launchers on the auto-send list (Epic, Steam and GOG by default) are posted as soon as they are found.

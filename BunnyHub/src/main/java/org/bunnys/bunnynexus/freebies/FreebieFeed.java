@@ -54,7 +54,8 @@ interface FreebieFeed extends AutoCloseable {
         }
         /** The exact catalog offer of an Epic promotions row ({@code namespace:offerId:start:end}). */
         Optional<EpicLinks.Offer> epicOffer() {
-            if (provider != Provider.EPIC) return Optional.empty();
+            // A vault promotion identifies a teaser, never a purchasable catalog offer.
+            if (provider != Provider.EPIC || sourceId.startsWith("vault/")) return Optional.empty();
             String[] parts = sourceId.split(":", 3);
             try { return parts.length == 3 ? Optional.of(new EpicLinks.Offer(parts[0], parts[1])) : Optional.empty(); }
             catch (IllegalArgumentException invalid) { return Optional.empty(); }

@@ -26,7 +26,44 @@ class EpicIntakeTest {
         assertEquals(Instant.parse("2026-10-15T15:00:00Z"), result.candidates().getFirst().endsAt().orElseThrow());
         assertTrue(result.candidates().getFirst().region().startsWith("US"));
     }
-    // Every mutation below is synthetic edge-case data, not an additional captured provider response.
+    private static byte[] holiday() throws Exception {
+        try (var input = EpicIntakeTest.class.getResourceAsStream("/epic/captured-2026-12-17-US.json")) {
+            return input.readAllBytes();
+        }
+    }
+
+    @Test void revealedVaultGameOpensAtSixInCairoWithoutUsingTeaserCheckout() throws Exception {
+        var start = LocalDate.of(2026, 12, 17).atTime(18, 0).atZone(ZoneId.of("Africa/Cairo")).toInstant();
+        var intake = new EpicIntake();
+        assertTrue(intake.decode(holiday(), start.minusSeconds(1)).candidates().isEmpty());
+        var result = intake.decode(holiday(), start);
+        assertTrue(result.complete());
+        assertEquals(1, result.candidates().size());
+        var game = result.candidates().getFirst();
+        assertEquals("My Time at Sandrock", game.title());
+        assertEquals("https://store.epicgames.com/en-US/p/my-time-at-sandrock", game.claimPage().toString());
+        assertEquals(Optional.of(start.plus(Duration.ofDays(1))), game.endsAt());
+        assertEquals("", game.instructions());
+        assertTrue(game.worth().isEmpty());
+        assertTrue(game.seller().isEmpty());
+        assertTrue(game.epicOffer().isEmpty());
+        var saved = FreebieSourceStore.fresh(game, start);
+        assertEquals("epic", saved.getString("source"));
+        assertTrue(saved.containsKey("groupKey"));
+        assertTrue(FreebieFields.changes(saved, game, start.plusSeconds(30)).isEmpty());
+        assertTrue(EpicIntake.upcoming(holiday(), start).isEmpty());
+        assertTrue(intake.decode(holiday(), game.endsAt().orElseThrow()).candidates().isEmpty());
+    }
+
+    @Test void activeVaultStillNeedsARevealedGameAndSafeProductPage() throws Exception {
+        var now = Instant.parse("2026-12-17T16:00:30Z");
+        for (var mutation : List.of(new Document("categories", List.of()), new Document("productSlug", "[]"),
+                new Document("productSlug", "../checkout"), new Document("title", "Mystery Game 2"))) {
+            var root = Document.parse(new String(holiday(), StandardCharsets.UTF_8));
+            search(root).getList("elements", Document.class).getFirst().putAll(mutation);
+            assertTrue(new EpicIntake().decode(root.toJson().getBytes(StandardCharsets.UTF_8), now).candidates().isEmpty());
+        }
+    }
     @Test void upcomingAndExpiredWindowsNeverBecomeCandidates() throws Exception {
         var root = root(); promotion(active(root)).put("startDate", "2026-10-14T15:00:00Z");
         assertEquals(1, decode(root).candidates().size());
