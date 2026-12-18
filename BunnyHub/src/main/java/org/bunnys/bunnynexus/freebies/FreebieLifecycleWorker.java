@@ -233,7 +233,7 @@ final class FreebieLifecycleWorker {
     private Set<String> pings(Job job, Guild guild, List<FreebieLifecycleMessages.Due> due) {
         Set<String> roles = new TreeSet<>();
         for (var d : due) {
-            if (repository.quiet(d.offer().id())) continue;
+            if (d.offer().dlc() || repository.quiet(d.offer().id())) continue;
             subscriptions.find(job.guildId(), job.channelId(), d.offer().store()).filter(FreebieSubscriptions.Subscription::reminderPing)
                     .flatMap(FreebieSubscriptions.Subscription::roleId).filter(id -> guild.getRoleById(id) != null).ifPresent(roles::add);
         }
@@ -258,6 +258,8 @@ final class FreebieLifecycleWorker {
     private List<FreebieLifecycleMessages.Due> channelDue(Job job, Instant now) {
         List<FreebieLifecycleMessages.Due> due = new ArrayList<>();
         for (var offer : jobs().endingBetween(job.bucket(), job.bucket().plus(FreebieLifecycleStore.BUCKET), now, MAX_GAMES)) {
+            // Never attach silent DLC to a full-game reminder that may mention a role.
+            if (offer.dlc() != job.id().endsWith(FreebieLifecycleStore.DLC_SUFFIX)) continue;
             var setting = subscriptions.find(job.guildId(), job.channelId(), offer.store());
             if (setting.isEmpty() || setting.get().reminderHours() != job.hours()) continue;
             for (var delivery : jobs().sentIn(offer.id(), List.of(job.channelId()))) {

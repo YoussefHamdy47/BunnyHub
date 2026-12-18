@@ -54,6 +54,38 @@ class StoreSourcesTest {
 
     // ------------------------------------------------------------------ Fanatical
 
+    @Test void communityTipsOnlyNameGamesAndFanaticalMustConfirmTheGiveaway() {
+        var rss = """
+                <rss version="2.0"><channel><item><description>
+                &gt;https://www.fanatical.com/en/game/breathedge&lt;/a&gt;
+                https://www.fanatical.com/game/breathedge?ref=gfg
+                https://www.fanatical.com/en/game/bad/path https://other.example/game/fake
+                </description></item></channel></rss>
+                """.getBytes();
+        assertEquals(Set.of("breathedge"), FanaticalIntake.tips(rss));
+        var product = FanaticalIntake.product("breathedge");
+        var http = new Fake().put(FanaticalIntake.PROMOTIONS, "{\"freeProducts\":[]}".getBytes())
+                .put(FanaticalIntake.SITE, "{\"images\":[]}".getBytes())
+                .put(FanaticalIntake.TIPS, rss).put(product, "fanatical/breathedge.json");
+        var clock = Clock.fixed(SteamIntakeTest.DECEMBER, ZoneOffset.UTC);
+        var feed = new FanaticalFeed(clock, http, new FreebieHttp.Calls());
+        var result = feed.poll();
+        assertTrue(result.complete());
+        assertEquals(1, result.candidates().size());
+        var game = result.candidates().getFirst();
+        assertEquals("Breathedge", game.title());
+        assertEquals("https://www.fanatical.com/en/game/breathedge", game.claimPage().toString());
+        assertEquals(Instant.parse("2026-12-19T14:00:00Z"), game.endsAt().orElseThrow());
+        assertTrue(game.instructions().contains("Link your Steam account"));
+        assertEquals(result.candidates(), feed.poll().candidates());
+        assertEquals(1, http.gets(product));
+        for (String flag : List.of("soldOut", "sold_out", "archive")) {
+            var page = FanaticalIntake.parse(resource("fanatical/breathedge.json")).append(flag, true);
+            http.put(product, page.toJson().getBytes());
+            assertTrue(new FanaticalFeed(clock, http, new FreebieHttp.Calls()).poll().candidates().isEmpty());
+        }
+    }
+
     @Test void bothListingsNameTheGiveawayGameAndNothingThatNeedsAPurchase() {
         var promoted = FanaticalIntake.promoted(resource("fanatical/all-promotions.json")).orElseThrow();
         assertEquals(Set.of("vertical-drop-heroes-hd"), promoted, "spend-to-get bonuses, coupons and mystery games are left out");

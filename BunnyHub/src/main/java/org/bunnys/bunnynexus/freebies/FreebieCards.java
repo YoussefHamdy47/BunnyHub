@@ -81,7 +81,7 @@ final class FreebieCards {
     static MessageEmbed embed(FreebieOffer offer, String footer, boolean steps) {
         String mark = emoji(offer.store());
         var card = Embeds.of(mark, text(shownTitle(offer.title()), 250 - mark.length()))
-                .setAuthor("BunnyNexus • " + (offer.bonus() ? "FREE BONUS" : "FREE GAME") + " • " + offer.store().label(), null, icon(offer.store()))
+                .setAuthor("BunnyNexus • " + (offer.dlc() ? "FREE DLC • Requires the base game" : offer.bonus() ? "FREE BONUS" : "FREE GAME") + " • " + offer.store().label(), null, icon(offer.store()))
                 .setUrl(offer.claimUrl().toString())
                 .setDescription(text(offer.description(), 300))
                 .addField(PRICE, offer.bonus() ? "**FREE BONUS BUNDLE**" : offer.worth().map(w -> "~~" + text(w, 40) + "~~ → **FREE**").orElse("**FREE**"), true)

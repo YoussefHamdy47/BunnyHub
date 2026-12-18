@@ -50,6 +50,11 @@ final class FreebieDrops {
     static String key(String channelId, Instant start) { return PREFIX + channelId + "|" + start.toEpochMilli(); }
     static String catchUpKey(String channelId, Instant now) { return key(channelId, now) + CATCH_UP; }
 
+    /** Later approvals on the same Cairo day edit the existing DLC page, independently of game drops. */
+    static String dlcKey(String channelId, Instant now) {
+        return PREFIX + channelId + "|dlc|" + now.atZone(java.time.ZoneId.of("Africa/Cairo")).toLocalDate();
+    }
+
     /** The channel's open window, or a new one starting now. Safe to call concurrently from several planners. */
     Window open(String channelId, Duration window, Instant now) {
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {

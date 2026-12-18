@@ -173,6 +173,10 @@ final class FreebieLifecycleMessages {
             lines.append("\n");
         }
         String games = due.size() == 1 ? "" : due.size() + " games · ";
+        if (due.stream().allMatch(d -> d.offer().dlc())) {
+            games = "DLC · Requires the base game · ";
+            roleIds = Set.of();
+        }
         var card = org.bunnys.handler.cards.Card.builder().heading("Ending soon")
                 .text(lines + games + "Ends in about " + hours + (hours == 1 ? " hour" : " hours")
                         + " (<t:" + end.getEpochSecond() + ":f>).");

@@ -62,11 +62,18 @@ jumps straight to one command.
 - BunnyHub checks Epic's own promotions feed daily at 18:00 Egypt time (`Africa/Cairo`) and every
   30 seconds through 18:15, alongside normal polling. Revealed mystery games link directly to the
   Epic product page. Hidden titles are skipped. GamerPower remains a secondary source.
+- Steam gameplay DLC must have a parent game and an active 100% free-to-keep offer. BunnyHub
+  groups it by channel and Cairo calendar day, up to 10 items per message. Later additions edit
+  that day's post. DLC posts and their reminders are silent, with no individual DLC DMs.
+  The filter uses store text to exclude cosmetics, currency, trials, and ambiguous packs.
+  GamerPower's broad DLC category stays excluded.
+- For Fanatical, BunnyHub also looks for product links in the GrabFreeGames Steam Community RSS feed.
+  Only Fanatical's own product data can confirm a giveaway, price, stock status and claim window.
 - GamerPower claim links are resolved to the store page where possible, so the claim button opens Steam, GOG
   and so on directly. If a link can't be resolved, the GamerPower link is kept and the button still works.
 - Launchers on the auto-send list (Epic, Steam and GOG by default) are posted as soon as they are found.
   Everything else waits for an owner to approve it in the private review channel.
-- Every game found pings the owners in the review channel, including the auto-sent ones. **Clear finished** on any
+- DLC review cards are silent. Other games ping the owners in the review channel, including auto-sent games. **Clear finished** on any
   review message deletes the bot's messages there that no longer need anyone and keeps those with Approve,
   Reject or Stop. It only touches the bot's own messages, so it needs Read Message History and no extra intent.
 

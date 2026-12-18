@@ -33,10 +33,14 @@ final class FreebieAnnouncementCards {
 
     static final int EMBED_TOTAL = 6000;
 
+    static boolean dlcOnly(List<Member> members) {
+        return !members.isEmpty() && members.stream().allMatch(m -> m.offer().dlc());
+    }
+
     static MessageCreateData create(List<Member> members, Optional<String> pingRole, boolean checkout, Instant now) {
         var builder = new MessageCreateBuilder().setEmbeds(embeds(members, now)).setComponents(components(members, checkout, now))
                 .setAllowedMentions(List.of()).mentionRepliedUser(false);
-        pingRole.ifPresent(role -> builder.setContent("<@&" + role + ">").mentionRoles(role));
+        if (!dlcOnly(members)) pingRole.ifPresent(role -> builder.setContent("<@&" + role + ">").mentionRoles(role));
         return builder.build();
     }
 
@@ -47,7 +51,7 @@ final class FreebieAnnouncementCards {
     static MessageCreateData create(List<Member> members, List<String> pingRoles, boolean checkout, Instant now) {
         var builder = new MessageCreateBuilder().setEmbeds(embeds(members, now)).setComponents(components(members, checkout, now))
                 .setAllowedMentions(List.of()).mentionRepliedUser(false);
-        if (!pingRoles.isEmpty()) {
+        if (!pingRoles.isEmpty() && !dlcOnly(members)) {
             var mentions = new StringJoiner(" ");
             for (String role : pingRoles) mentions.add("<@&" + role + ">");
             builder.setContent(mentions.toString()).mentionRoles(pingRoles);
@@ -174,7 +178,8 @@ final class FreebieAnnouncementCards {
         String deal = (offer.bonus() ? "**FREE BONUS BUNDLE** (the game is free to play) · "
                 : offer.worth().map(w -> "~~" + text(w, 40) + "~~ → **FREE** · ").orElse("**FREE** · ")) + ends;
         if (bare) return ends;
-        var claim = new StringBuilder("[Claim on PC](" + offer.claimUrl().toASCIIString() + ")");
+        var claim = new StringBuilder(offer.dlc() ? "**DLC** · Requires the base game · " : "");
+        claim.append("[Claim on PC](").append(offer.claimUrl().toASCIIString()).append(")");
         for (var v : m.facts().publicVariants(now)) claim.append(" · [").append(v.label()).append("](").append(v.page()).append(")");
         String region = m.facts().official() ? FreebieRegions.describe(m.facts().regions(), true, now) : offer.region();
         String tail = deal + "\n" + claim + (region == null || region.isBlank() ? "" : "\n*" + text(region, Math.clamp(budget / 4, 40, 300)) + "*");

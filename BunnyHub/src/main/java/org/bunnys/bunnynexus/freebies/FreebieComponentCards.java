@@ -57,6 +57,10 @@ final class FreebieComponentCards {
      */
     static MessageCreateData create(List<Member> members, List<String> pingRoles, boolean checkout, Instant now, Optional<Container> ad,
                                     Optional<String> roleButton) {
+        if (FreebieAnnouncementCards.dlcOnly(members)) {
+            pingRoles = List.of();
+            roleButton = Optional.empty();
+        }
         Optional<String> header = Optional.empty();
         if (!pingRoles.isEmpty()) {
             var mentions = new StringJoiner(" ");
@@ -252,7 +256,8 @@ final class FreebieComponentCards {
         if (!art.isEmpty()) parts.add(MediaGallery.of(art));
         long live = members.stream().filter(m -> m.status() == Status.LIVE).count();
         var stores = members.stream().map(m -> m.offer().store()).distinct().toList();
-        String games = (live == members.size() ? live + " free games" : "Free games")
+        boolean dlc = FreebieAnnouncementCards.dlcOnly(members);
+        String games = (dlc ? "Free DLC" : live == members.size() ? live + " free games" : "Free games")
                 + (stores.size() == 1 ? " on " + stores.getFirst().label() : "");
         parts.add(TextDisplay.of("## " + (live == 0 ? FreebieLifecycleMessages.ENDED_PREFIX : "") + games));
         // Dividers between games only while they keep the message well inside Discord's 40 components.
@@ -309,6 +314,7 @@ final class FreebieComponentCards {
     }
 
     static String price(FreebieOffer offer) {
+        if (offer.dlc()) return "**Free DLC** · Requires the base game";
         if (offer.bonus()) return "**Free bonus bundle** · the game is free to play";
         return offer.worth().map(w -> "~~" + text(w, 40) + "~~ → **Free**").orElse("**Free**");
     }

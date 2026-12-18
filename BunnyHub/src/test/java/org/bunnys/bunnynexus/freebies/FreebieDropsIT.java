@@ -42,6 +42,25 @@ class FreebieDropsIT {
     }
     Document row(FreebieOffer offer, String channel) { return deliveries.find(eq("_id", offer.id() + "|" + channel)).first(); }
 
+    @Test void dlcShareADailyPageWithoutTouchingGamePings() throws Exception {
+        var at = SteamIntakeTest.DECEMBER;
+        var audience = List.of(new FreebieSubscriptions.Subscription(GUILD, CHANNEL, FreebieStore.STEAM, Optional.of(ROLE)));
+        String key = FreebieDrops.dlcKey(CHANNEL, at);
+        for (var candidate : SteamIntakeTest.decemberDlc()) {
+            assertTrue(repository.recordSeen(candidate, at));
+            String id = FreebieSourceStore.canonicalId(candidate);
+            var offer = repository.approve(id, "auto", at, false).orElseThrow();
+            assertTrue(repository.quiet(id));
+            assertEquals(1, repository.planDeliveries(offer, audience, at));
+            assertEquals(key, row(offer, CHANNEL).getString("dropKey"));
+            at = at.plusSeconds(3600);
+        }
+        repository.planDeliveries(game(1), List.of(in(CHANNEL)), at);
+        assertNotEquals(key, row(game(1), CHANNEL).getString("dropKey"));
+        assertNotEquals(key, FreebieDrops.dlcKey(CHANNEL, Instant.parse("2026-12-18T22:00:00Z")));
+        assertNotEquals(key, FreebieDrops.dlcKey(OTHER, at));
+    }
+
     @Test void approvalsPlannedAtOnceInOneChannelShareOneDropAndWaitForItsEnd() throws Exception {
         try (var pool = Executors.newFixedThreadPool(8)) {
             List<Callable<Integer>> approvals = new ArrayList<>();

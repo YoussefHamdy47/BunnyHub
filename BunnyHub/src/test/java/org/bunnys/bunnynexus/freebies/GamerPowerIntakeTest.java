@@ -8,6 +8,15 @@ import static org.bunnys.bunnynexus.freebies.GamerPowerIntake.*;
 import java.util.Optional;
 
 class GamerPowerIntakeTest {
+    @Test void existingGamerPowerDlcCannotFloodSteamAnnouncements() throws Exception {
+        var sample = org.bson.Document.parse("{\"items\":" + fixture() + "}")
+                .getList("items", org.bson.Document.class).getFirst().append("type", "DLC");
+        var rows = new java.util.StringJoiner(",", "[", "]");
+        for (int i = 0; i < 82; i++) rows.add(sample.append("id", 990000 + i).toJson());
+        var result = decode(rows.toString());
+        assertEquals(State.EMPTY, result.state());
+        assertTrue(result.candidates().isEmpty());
+    }
     @Test void capturedProviderResponseMatchesTheObservedContractWithoutInventingExpiry() throws Exception {
         try (var input = getClass().getResourceAsStream("/gamerpower/live-games-2026-09-21.json")) {
             var batch = new GamerPowerIntake().decode(200, input.readAllBytes(), Instant.parse("2026-09-21T13:55:50Z"));

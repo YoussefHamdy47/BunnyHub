@@ -509,7 +509,9 @@ public final class FreebieRepository {
         Map<String, FreebieDrops.Window> opened = new HashMap<>();
         for (var subscription : audience) {
             var row = withKey(delivery(offer, subscription, false, now), key, now);
-            if (window.isPresent()) {
+            if (offer.dlc()) {
+                inDrop(row, FreebieDrops.dlcKey(subscription.channelId(), now), now.plus(window.orElse(ASSEMBLY)));
+            } else if (window.isPresent()) {
                 String joined = earlier.get(subscription.channelId());
                 if (joined != null) {
                     // Still collecting: wait with the others. Already posted (or being posted): join it now.

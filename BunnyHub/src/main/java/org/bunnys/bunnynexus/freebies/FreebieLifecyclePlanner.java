@@ -73,7 +73,7 @@ final class FreebieLifecyclePlanner {
                 if (verdict == FreebieLifecycle.Reminder.DUE) due.add(new FreebieLifecycleStore.DueReminder(delivery, hours));
             }
             // One read and at most one write per offer; reminders planned on an earlier run are not inserted again.
-            queued += jobs().planChannelReminders(offer.id(), due, offer.realEnd().orElseThrow(), now);
+            queued += jobs().planChannelReminders(offer, due, offer.realEnd().orElseThrow(), now);
         }
         return queued;
     }

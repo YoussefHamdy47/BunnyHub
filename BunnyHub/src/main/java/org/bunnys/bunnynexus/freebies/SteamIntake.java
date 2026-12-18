@@ -13,14 +13,31 @@ import java.util.regex.Pattern;
  * because of a discount ({@code maxprice=free&specials=1}) lists app IDs, then {@code IStoreBrowseService/GetItems}
  * confirms each one. Only a game whose purchase option Steam itself marks {@code is_free_to_keep}, at $0.00 from a
  * real price with a 100% discount and a future {@code free_to_keep_ends}, becomes a candidate. Free weekends, demos,
- * DLC and free-to-play games never do.
+ * and free-to-play games never do. Gameplay DLC has its own silent channel digest.
  */
 final class SteamIntake {
     static final String SEARCH_HOST = "store.steampowered.com", API_HOST = "api.steampowered.com";
     static final URI SEARCH = URI.create("https://store.steampowered.com/search/results/?maxprice=free&specials=1&infinite=1&count=100&cc=us&l=english");
     static final int MAX_BYTES = 2 * 1024 * 1024, MAX_ITEMS = 100;
     /** Steam's store item type for a game (4 is DLC). */
-    static final int GAME = 0;
+    static final int GAME = 0, DLC = 4;
+    static final String DLC_PLATFORM = "PC, Steam DLC";
+    // Steam groups everything from expansions to consumables under type 4. Keep ambiguous packs out.
+    private static final Pattern EXTRAS = Pattern.compile(
+            "(?i)\\b(?:cosmetics?|skins?|outfits?|costumes?|avatars?|stickers?|emotes?|wallpapers?|soundtracks?|"
+            + "art ?books?|paint jobs?|liveries|livery|currency|coins?|tokens?|credits?|gems?|points?|bloodpoints|"
+            + "bonus codes?|redeem codes?|starter packs?|loot boxes?|boosters?|free trials?|playtests?|betas?|demos?)\\b");
+    private static final Pattern PACK = Pattern.compile("(?i)\\b(?:packs?|bundles?)\\b");
+    private static final Pattern CONTENT = Pattern.compile(
+            "(?i)\\b(?:scenarios?|missions?|campaigns?|chapters?|expansions?|levels?|quests?|maps?|routes?|dungeons?)\\b");
+
+    private static boolean gameplayDlc(Document item, String name, String description) {
+        Document related = item.get("related_items", Document.class);
+        if (related == null || !(related.get("parent_appid") instanceof Number parent) || parent.longValue() <= 0)
+            return false;
+        String details = name + " " + description;
+        return !EXTRAS.matcher(details).find() && (!PACK.matcher(name).find() || CONTENT.matcher(details).find());
+    }
     private static final Pattern ROW = Pattern.compile("<a\\s[^>]*?data-ds-(appid|packageid|bundleid)=\"([0-9,]{1,200})\"");
     private static final JsonFactory JSON = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(16).maxStringLength(MAX_BYTES)
@@ -92,7 +109,9 @@ final class SteamIntake {
 
     private static Optional<FreebieFeed.Candidate> candidate(Document item, long appId, Instant now) {
         if (number(item, "success") != 1) throw new IllegalArgumentException();
-        if (number(item, "type") != GAME || !Boolean.TRUE.equals(item.get("visible"))) return Optional.empty();
+        long type = number(item, "type");
+        boolean dlc = type == DLC;
+        if ((!dlc && type != GAME) || !Boolean.TRUE.equals(item.get("visible"))) return Optional.empty();
         Document option = null;
         List<Document> options = item.containsKey("purchase_options") ? list(item, "purchase_options") : List.of();
         for (Document o : options) {
@@ -112,9 +131,18 @@ final class SteamIntake {
         Document basic = item.get("basic_info", Document.class);
         String raw = basic == null ? null : basic.getString("short_description");
         String description = raw == null ? "" : raw.strip().length() > 8000 ? raw.strip().substring(0, 8000) : raw.strip();
+        if (dlc && !gameplayDlc(item, name, description)) return Optional.empty();
+        if (dlc && option.get("purchase_option_name") instanceof String packageName) {
+            // The store sometimes omits the parent title, e.g. "The Holiday Express".
+            int suffix = packageName.indexOf(" Limited Free Promotional Package");
+            if (suffix > name.length() && suffix <= 256 && packageName.substring(0, suffix).endsWith(": " + name))
+                name = packageName.substring(0, suffix);
+        }
         URI page = URI.create("https://" + SEARCH_HOST + "/app/" + appId + "/");
         return Optional.of(new FreebieFeed.Candidate(FreebieFeed.Provider.STEAM, appId + ":" + packageId, FreebieStore.STEAM,
-                "PC, Steam", name, description, "Add it to your Steam library before the end date to keep it.",
+                dlc ? DLC_PLATFORM : "PC, Steam", name, description,
+                dlc ? "Requires the base game. Add this DLC to your Steam library before the offer ends."
+                        : "Add it to your Steam library before the end date to keep it.",
                 Optional.of(EpicIntake.usd(original)), header(item, appId), page, page, Optional.empty(), Optional.of(end),
                 "US store; availability elsewhere may differ"));
     }

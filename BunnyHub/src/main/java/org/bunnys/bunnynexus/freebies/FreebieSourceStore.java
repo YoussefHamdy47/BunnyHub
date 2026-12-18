@@ -66,6 +66,8 @@ final class FreebieSourceStore {
                 .append("state", "PENDING").append("revision", 1L).append("fanoutDone", false)
                 .append("discoveredAt", Date.from(now)).append("lastSeenAt", Date.from(now)).append("missingPolls", 0)
                 .append("evidence", new Document(c.provider().id, new Document("missing", 0).append("seenAt", Date.from(now)).append("identity", c.identity())));
+        if (c.provider() == FreebieFeed.Provider.STEAM && SteamIntake.DLC_PLATFORM.equals(c.platforms()))
+            doc.append("quiet", true);
         c.productSlug().ifPresent(slug -> doc.append("productSlug", slug));
         c.seller().ifPresent(seller -> doc.append("seller", seller));
         if (c.provider() == FreebieFeed.Provider.EPIC) {

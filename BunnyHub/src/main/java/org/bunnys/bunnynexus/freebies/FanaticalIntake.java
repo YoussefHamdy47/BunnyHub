@@ -21,11 +21,25 @@ final class FanaticalIntake {
     static final String HOST = "www.fanatical.com";
     static final URI PROMOTIONS = URI.create("https://" + HOST + "/api/all-promotions/en");
     static final URI SITE = URI.create("https://" + HOST + "/api/all/en");
+    static final URI TIPS = URI.create("https://steamcommunity.com/groups/GrabFreeGames/rss/");
     static final int MAX_BYTES = 2 * 1024 * 1024, MAX_GAMES = 10;
     private static final Pattern SLUG = Pattern.compile("[a-z0-9][a-z0-9-]{0,119}");
     private static final Pattern GAME_LINK = Pattern.compile("https://www\\.fanatical\\.com/en/game/(" + SLUG.pattern() + ")/?");
     private static final Pattern COVER = Pattern.compile("[A-Za-z0-9-]{1,80}\\.(?:jpe?g|png|webp)");
     private static final Pattern GIVEAWAY = Pattern.compile("(?i)\\bgiveaway\\b");
+    private static final Pattern TIP = Pattern.compile(
+            "https://www\\.fanatical\\.com/(?:en/)?game/(" + SLUG.pattern() + ")(?=/?(?:[?&#<\"\\s]|$))");
+
+    /** Extract only literal product slugs. Never follow a third-party URL or trust its offer details. */
+    static Set<String> tips(byte[] bytes) {
+        if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("oversized tips");
+        String rss = new String(bytes, StandardCharsets.UTF_8);
+        if (!rss.contains("<rss ") || !rss.contains("</rss>")) throw new IllegalArgumentException("invalid tips");
+        var matches = TIP.matcher(rss);
+        Set<String> slugs = new LinkedHashSet<>();
+        while (matches.find() && slugs.size() < 3) slugs.add(matches.group(1));
+        return slugs;
+    }
 
     static URI product(String slug) { return URI.create("https://" + HOST + "/api/products-group/" + slug + "/en"); }
     static URI page(String slug) { return URI.create("https://" + HOST + "/en/game/" + slug); }
@@ -73,6 +87,8 @@ final class FanaticalIntake {
         Document p = parse(bytes);
         if (!slug.equals(p.getString("slug"))) throw new IllegalArgumentException("unexpected Fanatical product");
         if (!"game".equals(p.getString("type")) || !Boolean.TRUE.equals(p.get("giveaway"))) return Optional.empty();
+        if (Boolean.TRUE.equals(p.get("sold_out")) || Boolean.TRUE.equals(p.get("soldOut"))
+                || Boolean.TRUE.equals(p.get("archive")) || Boolean.TRUE.equals(p.get("draft"))) return Optional.empty();
         Document window = p.get("availability", Document.class);
         if (window == null) return Optional.empty();
         var from = instant(window.getString("valid_from")); var until = instant(window.getString("valid_until"));
@@ -88,6 +104,8 @@ final class FanaticalIntake {
         String redeem = store.get() == FreebieStore.STEAM ? "redeem the key on Steam" : "redeem the key on " + store.get().label();
         String instructions = (newsletter ? "Sign in to Fanatical and subscribe to their newsletter, then unlock the key and "
                 : "Sign in to Fanatical, unlock the key and ") + redeem + ". Keys can run out.";
+        if (Boolean.TRUE.equals(p.get("giveaway_steam_sync")))
+            instructions = "Link your Steam account to Fanatical. " + instructions;
         URI claim = page(slug);
         Optional<String> publisher = p.getList("publishers", Document.class, List.of()).stream()
                 .map(d -> d.getString("name")).filter(n -> n != null && !n.isBlank() && n.length() <= 120).findFirst();

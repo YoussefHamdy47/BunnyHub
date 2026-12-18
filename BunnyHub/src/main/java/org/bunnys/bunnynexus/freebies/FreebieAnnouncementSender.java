@@ -208,8 +208,12 @@ final class FreebieAnnouncementSender {
                         submitted = true;
                         request.whenComplete((message, sendError) -> dispatch(release, () -> {
                             try {
-                                if (sendError == null) accepted(job, page, message.getId());
-                                else rejected(job, page, verify, sendError);
+                                if (sendError == null) {
+                                    accepted(job, page, message.getId());
+                                    if (FreebieAnnouncementCards.dlcOnly(members))
+                                        BunnyLog.success("[Freebies] DLC post accepted: " + members.size() + " items, "
+                                                + data.getMentionedRoles().size() + " roles, " + data.getMentionedUsers().size() + " users mentioned.");
+                                } else rejected(job, page, verify, sendError);
                             } catch (RuntimeException storage) { log(storage); }
                             finally { release.run(); }
                         }));

@@ -192,7 +192,7 @@ final class FreebieLifecycleStore {
      * created it. It is due once the last possible game of the bucket is due, so every one of them is included.
      */
     boolean planChannelReminder(String offerId, Document delivery, int hours, Instant end, Instant now) {
-        return insertIgnoringDuplicates(List.of(channelReminder(offerId, delivery, hours, end, now))) == 1;
+        return insertIgnoringDuplicates(List.of(channelReminder(offerId, delivery, hours, end, now, false))) == 1;
     }
 
     /** A sent alert whose channel reminder is due now, with that channel's reminder setting. */
@@ -204,11 +204,11 @@ final class FreebieLifecycleStore {
      * The insert stays keyed by ID, so a concurrent planner is still settled by the duplicate key.
      * @return how many reminders this call created
      */
-    int planChannelReminders(String offerId, List<DueReminder> due, Instant end, Instant now) {
+    int planChannelReminders(FreebieOffer offer, List<DueReminder> due, Instant end, Instant now) {
         if (due.isEmpty()) return 0;
         Map<String, Document> wanted = new LinkedHashMap<>();
         for (var d : due) {
-            var job = channelReminder(offerId, d.delivery(), d.hours(), end, now);
+            var job = channelReminder(offer.id(), d.delivery(), d.hours(), end, now, offer.dlc());
             wanted.putIfAbsent(job.getString("_id"), job);
         }
         for (var existing : jobs.find(in("_id", wanted.keySet())).projection(Projections.include("_id")))
@@ -216,10 +216,13 @@ final class FreebieLifecycleStore {
         return insertIgnoringDuplicates(new ArrayList<>(wanted.values()));
     }
 
-    private static Document channelReminder(String offerId, Document delivery, int hours, Instant end, Instant now) {
+    static final String DLC_SUFFIX = "|dlc";
+
+    private static Document channelReminder(String offerId, Document delivery, int hours, Instant end, Instant now, boolean dlc) {
         Instant bucket = bucket(end);
         Instant due = bucket.plus(BUCKET).minus(Duration.ofHours(hours));
-        return job(Kind.REMIND, channelRemindId(delivery.getString("channelId"), hours, bucket), offerId, delivery, now)
+        String id = channelRemindId(delivery.getString("channelId"), hours, bucket) + (dlc ? DLC_SUFFIX : "");
+        return job(Kind.REMIND, id, offerId, delivery, now)
                 .append("hours", hours).append("bucket", Date.from(bucket)).append("dueAt", Date.from(due.isAfter(now) ? due : now));
     }
 

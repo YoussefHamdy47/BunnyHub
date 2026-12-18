@@ -28,7 +28,7 @@ class SteamIntakeTest {
     @Test void onlyTheFreeToKeepGameBecomesACandidateWithSteamsExactEnd() throws Exception {
         var result = decode(items());
         assertEquals(FreebieFeed.State.COMPLETE, result.state(), result.problem());
-        assertEquals(1, result.candidates().size(), "the two free DLCs are skipped, not rejected");
+        assertEquals(1, result.candidates().size(), "skip the paid DLC and ambiguous equipment pack");
         var c = result.candidates().getFirst();
         assertEquals(FreebieFeed.Provider.STEAM, c.provider());
         assertEquals("steam:785890:1901258", c.identity());
@@ -51,6 +51,52 @@ class SteamIntakeTest {
         var ended = intake.decode(text.getBytes(StandardCharsets.UTF_8), List.of(785890L, 5340370L, 4693960L), true,
                 Instant.parse("2026-11-01T00:00:00Z"));
         assertEquals(FreebieFeed.State.PARTIAL, ended.state()); assertTrue(ended.candidates().isEmpty());
+    }
+
+    static final Instant DECEMBER = Instant.parse("2026-12-18T12:00:00Z");
+
+    static List<FreebieFeed.Candidate> decemberDlc() throws Exception {
+        var result = new SteamIntake().decode(new SteamIntakeTest().resource("dlc-2026-12-18.json"),
+                List.of(24010L, 844890L, 4680240L, 222621L), true, DECEMBER);
+        assertTrue(result.complete(), result.problem());
+        return result.candidates();
+    }
+
+    @Test void onlyGameplayDlcFromTheCurrentSteamSaleIsQuietAndGrouped() throws Exception {
+        var candidates = decemberDlc();
+        assertEquals(List.of("Train Sim World® 7: Metrolink Holiday Train Pack", "Train Simulator: The Holiday Express"),
+                candidates.stream().map(FreebieFeed.Candidate::title).toList());
+        assertEquals("steam:222621:1998885", candidates.getLast().identity());
+        assertEquals(Instant.parse("2027-01-04T18:00:00Z"), candidates.getLast().endsAt().orElseThrow());
+        var members = candidates.stream().map(c -> {
+            var saved = FreebieSourceStore.fresh(c, DECEMBER);
+            assertTrue(FreebieRepository.quiet(saved));
+            var offer = FreebieOffer.read(saved);
+            assertTrue(offer.dlc());
+            return new FreebieAnnouncementCards.Member(offer, FreebieFacts.NONE, offer.id(), FreebieAnnouncementCards.Status.LIVE);
+        }).toList();
+        var roles = List.of("300000000000000000");
+        assertTrue(FreebieMessages.review(members.getFirst().offer(), 1, 1, java.util.Set.copyOf(roles), true)
+                .getMentionedUsers().isEmpty());
+        var data = FreebieComponentCards.create(members, roles, false, DECEMBER);
+        assertTrue(data.getMentionedRoles().isEmpty());
+        var text = String.join("\n", FreebieComponentCardsTest.texts(FreebieComponentCardsTest.card(FreebieComponentCardsTest.top(data))));
+        assertTrue(text.contains("Free DLC on Steam") && text.contains("Requires the base game"), text);
+        assertTrue(text.contains("Holiday Express") && text.contains("Metrolink") && !text.contains("<@"), text);
+        assertTrue(FreebieAnnouncementCards.create(members, roles, false, DECEMBER).getMentionedRoles().isEmpty());
+        var reminder = FreebieLifecycleMessages.reminder(members.getFirst().offer(), "200000000000000000",
+                java.util.Optional.of(roles.getFirst()), DECEMBER);
+        assertTrue(reminder.getMentionedRoles().isEmpty());
+    }
+
+    @Test void excludedExtrasDoNotBecomeDlcEvenWithAFreeToKeepPackage() throws Exception {
+        String json = new String(resource("dlc-2026-12-18.json"), StandardCharsets.UTF_8);
+        for (String title : List.of("Cosmetic Pack", "500 Credits", "Premium Skin", "Bonus Code", "Free Trial", "Starter Pack")) {
+            var result = intake.decode(json.replace("The Holiday Express", title).getBytes(StandardCharsets.UTF_8),
+                    List.of(24010L, 844890L, 4680240L, 222621L), true, DECEMBER);
+            assertTrue(result.complete());
+            assertEquals(1, result.candidates().size(), title);
+        }
     }
 
     @Test void missingOrUnrequestedItemsNeverLookComplete() throws Exception {

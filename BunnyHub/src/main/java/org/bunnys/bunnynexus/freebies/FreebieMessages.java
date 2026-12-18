@@ -92,7 +92,7 @@ public final class FreebieMessages {
         return FreebieCards.embed(offer, "Powered by " + offer.sourceLabel() + " • ref " + reference, steps);
     }
 
-    /** Every review pings the owners, whatever the section. */
+    /** DLC review cards are silent. Other reviews ping the owners. */
     public static MessageCreateData review(FreebieOffer offer, int channels, int guilds, Set<String> ownerIds) {
         return review(offer, FreebieFacts.NONE, 0, channels, guilds, ownerIds, false, java.time.Instant.now());
     }
@@ -103,17 +103,19 @@ public final class FreebieMessages {
     }
 
     /**
-     * {@code automatic}: the launcher is on the auto-send list, so it goes out on its own; the owners are still pinged.
+     * {@code automatic}: the launcher is on the auto-send list, so it goes out on its own.
      * {@code groupPending}: other games of the same Epic release still awaiting review (enables "Approve release").
      */
     static MessageCreateData review(FreebieOffer offer, FreebieFacts facts, int groupPending, int channels, int guilds,
                                     Set<String> ownerIds, boolean automatic, java.time.Instant now) {
         boolean priority = offer.store().section().priority();
+        if (offer.dlc()) ownerIds = Set.of();
         String pings = String.join(" ", ownerIds.stream().sorted().map(id -> "<@" + id + ">").toList());
         String headline = automatic ? "**Found · " + offer.store().label() + " is sent automatically**"
                 : priority ? "**Ready for review · Major PC**"
                 : "**Ready for review · " + offer.store().section().label().toLowerCase(Locale.ROOT) + "**";
-        String hint = automatic ? "It goes out within a minute. Use **Stop** afterwards if something is wrong."
+        String hint = automatic && offer.dlc() ? "This joins today's DLC post without a ping. Use **Stop** to withdraw it."
+                : automatic ? "It goes out within a minute. Use **Stop** afterwards if something is wrong."
                 : "Public preview below. Review the launcher and audience before approving.";
         var top = reviewComponents(offer, facts, channels, guilds, "Waiting for review", reviewControls(offer, groupPending),
                 Optional.of((pings.isEmpty() ? "" : pings + " ") + headline + "\n" + hint), now);
