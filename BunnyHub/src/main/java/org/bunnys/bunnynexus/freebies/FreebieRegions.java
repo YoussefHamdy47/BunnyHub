@@ -101,7 +101,7 @@ final class FreebieRegions {
         var lines = new ArrayList<String>();
         var fresh = evidence.filter(e -> e.fresh(now));
         var blocked = blocked(evidence, now);
-        if (!blocked.isEmpty()) lines.add("Not claimable in: " + names(blocked) + ".");
+        if (!blocked.isEmpty()) lines.add("🚫 Not available in: " + flags(blocked) + ".");
         fresh.flatMap(Evidence::whitelist).filter(l -> !l.isEmpty()).ifPresent(l -> lines.add("Only claimable in: " + names(l) + "."));
         if (usChecked) lines.add("Free in the checked US storefront.");
         lines.add(fresh.isPresent() ? "Other regions: only the restrictions listed by the source are known."

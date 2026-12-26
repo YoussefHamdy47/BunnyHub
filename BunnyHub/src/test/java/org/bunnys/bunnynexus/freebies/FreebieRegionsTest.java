@@ -18,7 +18,7 @@ class FreebieRegionsTest {
         assertEquals(BLOCKED, FreebieRegions.status(e, "SA", false, now));
         assertEquals(UNKNOWN, FreebieRegions.status(e, "EG", false, now), "not listed is not confirmation");
         assertEquals(CONFIRMED_FREE, FreebieRegions.status(e, "US", true, now));
-        assertEquals("Not claimable in: Saudi Arabia, Taiwan. Free in the checked US storefront. "
+        assertEquals("🚫 Not available in: 🇸🇦 🇹🇼. Free in the checked US storefront. "
                 + "Other regions: only the restrictions listed by the source are known.", FreebieRegions.describe(e, true, now));
     }
 

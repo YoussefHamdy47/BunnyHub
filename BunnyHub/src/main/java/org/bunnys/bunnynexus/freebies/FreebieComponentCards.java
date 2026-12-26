@@ -233,7 +233,7 @@ final class FreebieComponentCards {
         facts.add("**Claim window** " + offer.endsAt().map(e -> "Ends <t:" + e.getEpochSecond() + ":R> · <t:" + e.getEpochSecond() + ":f>"
                 + (offer.realEnd().isEmpty() ? " (estimated)" : "")).orElse("No end date listed"));
         facts.add("**Platforms** " + text(offer.platforms() == null || offer.platforms().isBlank() ? offer.store().label() : offer.platforms(), 120));
-        if (detail.compareTo(Detail.NO_REGION) < 0) regionLine(m, now).ifPresent(r -> facts.add("**Region** " + r));
+        if (detail.compareTo(Detail.NO_REGION) < 0) regionLine(m, now).ifPresent(r -> facts.add(r));
         var mobile = m.facts().publicVariants(now);
         if (!mobile.isEmpty() && detail != Detail.BARE) {
             facts.add("**Mobile** " + mobileLine(m, mobile, now));
@@ -320,7 +320,7 @@ final class FreebieComponentCards {
     }
 
     /**
-     * Only a known restriction is shown, never the generic "availability may differ" text: "🚫 Not claimable in" or
+     * Only a known restriction is shown, never the generic "availability may differ" text: "🚫 Not available in:" or
      * "✅ Only claimable in" followed by flags (Discord's 4000 characters go further than with names). Empty when
      * nothing is restricted.
      */
@@ -330,7 +330,7 @@ final class FreebieComponentCards {
 
     private static Optional<String> restriction(Optional<FreebieRegions.Evidence> evidence, Instant now) {
         var blocked = FreebieRegions.blocked(evidence, now);
-        if (!blocked.isEmpty()) return Optional.of("🚫 Not claimable in " + FreebieRegions.flags(blocked));
+        if (!blocked.isEmpty()) return Optional.of("🚫 Not available in: " + FreebieRegions.flags(blocked));
         var only = FreebieRegions.only(evidence, now);
         if (!only.isEmpty()) return Optional.of("✅ Only claimable in " + FreebieRegions.flags(only));
         return Optional.empty();

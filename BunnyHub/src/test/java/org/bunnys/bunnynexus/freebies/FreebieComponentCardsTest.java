@@ -279,12 +279,12 @@ class FreebieComponentCardsTest {
 
     @Test void restrictionsShowAsFlagsOnTheCardAndInAList() {
         var single = texts(card(top(FreebieComponentCards.create(List.of(restricted("a", List.of("TW", "ID", "SA"))), List.of(), false, now))));
-        assertTrue(single.stream().anyMatch(t -> t.contains("\n**Region** 🚫 Not claimable in " + ID + " " + SA + " " + TW)),
+        assertTrue(single.stream().anyMatch(t -> t.contains("\n🚫 Not available in: " + ID + " " + SA + " " + TW)),
                 String.join("|", single));
         var list = texts(card(top(FreebieComponentCards.create(List.of(restricted("a", List.of("TW", "ID")), member("b", LIVE)), List.of(), false, now))));
-        assertTrue(list.stream().anyMatch(t -> t.startsWith("### [Game a]") && t.endsWith("\n-# 🚫 Not claimable in " + ID + " " + TW)),
+        assertTrue(list.stream().anyMatch(t -> t.startsWith("### [Game a]") && t.endsWith("\n-# 🚫 Not available in: " + ID + " " + TW)),
                 String.join("|", list));
-        assertTrue(list.stream().filter(t -> t.startsWith("### [Game b]")).noneMatch(t -> t.contains("claimable") || t.contains("may differ")),
+        assertTrue(list.stream().filter(t -> t.startsWith("### [Game b]")).noneMatch(t -> t.contains("available in:") || t.contains("claimable") || t.contains("may differ")),
                 "no generic region text");
     }
 
@@ -305,7 +305,7 @@ class FreebieComponentCardsTest {
         assertTrue(mobile.startsWith("**Mobile** [Android](https://store.epicgames.com/en-US/p/game-android) · [iOS]("), mobile);
         assertFalse(mobile.substring(0, mobile.indexOf("[iOS]")).contains("until") || mobile.substring(0, mobile.indexOf("[iOS]")).contains("🚫"),
                 "Android shares the PC end and restriction: nothing repeated");
-        assertTrue(mobile.contains("until <t:" + end.minusSeconds(3600).getEpochSecond() + ":f> 🚫 Not claimable in " + ID), mobile);
+        assertTrue(mobile.contains("until <t:" + end.minusSeconds(3600).getEpochSecond() + ":f> 🚫 Not available in: " + ID), mobile);
         assertTrue(fields.endsWith("\n-# 📱 A separate claim from PC"));
         assertFalse(fields.contains("Indonesia") || fields.contains("Saudi Arabia"), "flags only, no country names");
     }

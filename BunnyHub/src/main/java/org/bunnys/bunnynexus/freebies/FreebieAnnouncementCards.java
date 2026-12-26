@@ -216,7 +216,7 @@ final class FreebieAnnouncementCards {
         var lines = new StringJoiner("\n");
         for (var v : variants) {
             String restrictions = FreebieRegions.blocked(v.regions(), now).isEmpty() ? ""
-                    : " · not claimable in " + FreebieRegions.names(FreebieRegions.blocked(v.regions(), now));
+                    : " · 🚫 Not available in: " + FreebieRegions.flags(FreebieRegions.blocked(v.regions(), now));
             lines.add("[" + v.label() + "](" + v.page() + ") until <t:" + v.endsAt().getEpochSecond() + ":f>" + restrictions);
         }
         return lines + "\nSeparate claim per platform in the Epic Games mobile store; a PC claim does not include mobile.";

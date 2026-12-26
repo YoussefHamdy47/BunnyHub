@@ -195,7 +195,7 @@ class FreebieAnnouncementCardsTest {
         assertTrue(labels.contains("Claim Android Version"));
         assertFalse(labels.contains("Claim iOS Version"), "a variant found after approval is not added automatically");
         String mobile = data.getEmbeds().getFirst().getFields().stream().filter(f -> f.getName().equals("Mobile")).findFirst().orElseThrow().getValue();
-        assertTrue(mobile.contains("a PC claim does not include mobile") && mobile.contains("Saudi Arabia, Taiwan"));
+        assertTrue(mobile.contains("a PC claim does not include mobile") && mobile.contains("🚫 Not available in: 🇸🇦 🇹🇼"));
         assertEquals("", data.getContent(), "no ping without a saved role");
     }
 }
