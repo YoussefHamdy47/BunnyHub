@@ -69,8 +69,11 @@ final class FreebieEnrichment {
         long restricted = result.offers().stream().filter(o -> o.liveAt(now) &&
                 (!FreebieRegions.blocked(Optional.of(o.regions()), now).isEmpty()
                 || !FreebieRegions.only(Optional.of(o.regions()), now).isEmpty())).count();
-        BunnyLog.info("[Freebies] EGData v1 " + result.state() + " offers=" + result.offers().size()
-                + " restrictedLive=" + restricted + " changes=" + changes + " " + result.problem());
+        String summary = "[Freebies] EGData v1 " + result.state() + " offers=" + result.offers().size()
+                + " restrictedLive=" + restricted + " changes=" + changes + " " + result.problem();
+        if (result.state() == EgDataIntake.State.PARTIAL || result.offers().isEmpty()) BunnyLog.warning(summary);
+        else if (lastOk == null || failures > 0) BunnyLog.success(summary);
+        else BunnyLog.info(summary);
         failures = 0; problem = result.problem(); lastOk = clock.instant();
         return EVERY;
     }
