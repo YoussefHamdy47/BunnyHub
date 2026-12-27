@@ -34,12 +34,25 @@ final class EgDataIntake {
         if (bytes.length > MAX_BYTES) return failed("response too large");
         List<Document> rows;
         try {
+            boolean wrapped;
             try (var parser = JSON.createParser(bytes)) {
-                if (parser.nextToken() != JsonToken.START_ARRAY) return failed("not a list");
+                JsonToken root = parser.nextToken();
+                wrapped = root == JsonToken.START_OBJECT;
+                if (!wrapped && root != JsonToken.START_ARRAY) return failed("not a list");
                 parser.skipChildren();
                 if (parser.nextToken() != null) return failed("trailing content");
             }
-            rows = Document.parse("{\"rows\":" + new String(bytes, StandardCharsets.UTF_8) + "}").getList("rows", Document.class);
+            String json = new String(bytes, StandardCharsets.UTF_8);
+            Document envelope = Document.parse(wrapped ? json : "{\"data\":" + json + "}");
+            if (wrapped && (!(envelope.get("meta") instanceof Document) || envelope.containsKey("error")))
+                return failed("invalid v1 envelope");
+            Object data = envelope.get("data");
+            if (data instanceof Document page) {
+                var lists = List.of("items", "results", "offers", "freeGames", "giveaways", "games", "data").stream()
+                        .filter(k -> page.get(k) instanceof List<?>).toList();
+                if (lists.size() != 1) return failed("unexpected v1 data object");
+                rows = page.getList(lists.getFirst(), Document.class);
+            } else rows = envelope.getList("data", Document.class);
         } catch (Exception invalid) { return failed("malformed response"); }
         if (rows == null || rows.size() > MAX_ITEMS) return failed("unexpected list size");
         List<Offer> offers = new ArrayList<>();

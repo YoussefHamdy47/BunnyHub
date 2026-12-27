@@ -62,6 +62,16 @@ class EgDataIntakeTest {
         assertEquals(Optional.of(List.of("KR")), sker.regions().blacklist());
     }
 
+    @Test void v1EnvelopePreservesOffersAndRestrictions() throws Exception {
+        String list = new String(captured(), StandardCharsets.UTF_8);
+        for (String data : List.of(list, "{\"items\":" + list + "}")) {
+            String json = "{\"meta\":{},\"data\":" + data + "}";
+            assertEquals(decode(captured()), decode(json.getBytes(StandardCharsets.UTF_8)));
+        }
+        for (String bad : List.of("{\"meta\":{},\"data\":{}}", "{\"data\":[]}", "{\"meta\":{},\"error\":true,\"data\":[]}"))
+            assertEquals(EgDataIntake.State.FAILED, decode(bad.getBytes(StandardCharsets.UTF_8)).state());
+    }
+
     @Test void malformedEnvelopesFailClosed() {
         for (String body : List.of("{}", "[", "[] []", "{\"errors\":[]}", "null"))
             assertEquals(EgDataIntake.State.FAILED, decode(body.getBytes(StandardCharsets.UTF_8)).state(), body);
