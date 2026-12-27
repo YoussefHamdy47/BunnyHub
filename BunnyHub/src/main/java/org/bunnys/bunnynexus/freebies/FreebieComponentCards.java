@@ -215,27 +215,29 @@ final class FreebieComponentCards {
         var offer = m.offer();
         List<ContainerChildComponent> parts = new ArrayList<>();
         offer.image().ifPresent(i -> parts.add(MediaGallery.of(art(offer, i))));
-        if (m.status() != Status.LIVE) {
+        if (m.status() == Status.WITHDRAWN) {
             parts.add(TextDisplay.of("## " + FreebieLifecycleMessages.ENDED_PREFIX + text(shownTitle(offer.title()), 200) + "\n**"
-                    + (m.status() == Status.WITHDRAWN ? FreebieLifecycleMessages.WITHDRAWN_TEXT : FreebieLifecycleMessages.ENDED_TEXT) + "**"));
+                    + FreebieLifecycleMessages.WITHDRAWN_TEXT + "**"));
             parts.add(TextDisplay.of(SUBTEXT + m.footer()));
             return Container.of(parts);
         }
-        String heading = "## [" + linkText(shownTitle(offer.title()), detail == Detail.BARE ? 80 : 200) + "](" + offer.claimUrl() + ")";
-        parts.add(TextDisplay.of(detail == Detail.FULL && !offer.description().isBlank()
-                ? heading + "\n" + excerpt(offer.description(), 300) : heading));
+        String heading = m.status() == Status.ENDED ? "## " + text(shownTitle(offer.title()), detail == Detail.BARE ? 80 : 200)
+                : "## [" + linkText(shownTitle(offer.title()), detail == Detail.BARE ? 80 : 200) + "](" + offer.claimUrl() + ")";
+        parts.add(TextDisplay.of(detail == Detail.FULL && !description(m).isBlank()
+                ? heading + "\n" + excerpt(description(m), 300) : heading));
         parts.add(Separator.createDivider(Separator.Spacing.SMALL));
         // The labeled lines of the earlier featured card: the deal, the claim window, platforms and region.
         var facts = new StringJoiner("\n");
-        facts.add("**The deal** " + price(offer));
+        facts.add("**Price:** " + cardPrice(m));
         m.facts().repeat().ifPresent(r -> facts.add("**Repeated Free Game** " + repeatLine(r)));
-        m.facts().rating().ifPresent(r -> facts.add("**Players** " + r.line()));
-        facts.add("**Claim window** " + offer.endsAt().map(e -> "Ends <t:" + e.getEpochSecond() + ":R> · <t:" + e.getEpochSecond() + ":f>"
+        m.facts().rating().ifPresent(r -> facts.add("**Ratings:** " + r.line()));
+        if (m.status() == Status.ENDED) facts.add(FreebieLifecycleMessages.ENDED_LABEL);
+        else facts.add("**Claim Window:** " + offer.endsAt().map(e -> "Ends <t:" + e.getEpochSecond() + ":R> · <t:" + e.getEpochSecond() + ":f>"
                 + (offer.realEnd().isEmpty() ? " (estimated)" : "")).orElse("No end date listed"));
-        facts.add("**Platforms** " + text(offer.platforms() == null || offer.platforms().isBlank() ? offer.store().label() : offer.platforms(), 120));
+        facts.add("**Platforms:** " + text(offer.platforms() == null || offer.platforms().isBlank() ? offer.store().label() : offer.platforms(), 120));
         if (detail.compareTo(Detail.NO_REGION) < 0) regionLine(m, now).ifPresent(r -> facts.add(r));
         var mobile = m.facts().publicVariants(now);
-        if (!mobile.isEmpty() && detail != Detail.BARE) {
+        if (m.status() == Status.LIVE && !mobile.isEmpty() && detail != Detail.BARE) {
             facts.add("**Mobile** " + mobileLine(m, mobile, now));
             facts.add(SUBTEXT + "📱 A separate claim from PC");
         }
@@ -251,7 +253,7 @@ final class FreebieComponentCards {
 
     private static Container several(List<Member> members, boolean checkout, Instant now, Detail detail) {
         List<ContainerChildComponent> parts = new ArrayList<>();
-        var art = members.stream().filter(m -> m.status() == Status.LIVE).map(m -> m.offer().image().map(i -> art(m.offer(), i)))
+        var art = members.stream().filter(m -> m.status() != Status.WITHDRAWN).map(m -> m.offer().image().map(i -> art(m.offer(), i)))
                 .flatMap(Optional::stream).limit(MAX_ART).toList();
         if (!art.isEmpty()) parts.add(MediaGallery.of(art));
         long live = members.stream().filter(m -> m.status() == Status.LIVE).count();
@@ -267,29 +269,32 @@ final class FreebieComponentCards {
             Member m = members.get(i);
             var offer = m.offer();
             if (dividers || i == 0) parts.add(Separator.createDivider(Separator.Spacing.SMALL));
-            if (m.status() != Status.LIVE) {
+            if (m.status() == Status.WITHDRAWN) {
                 parts.add(TextDisplay.of("### ~~" + text(shownTitle(offer.title()), titleRoom) + "~~\n"
-                        + (m.status() == Status.WITHDRAWN ? FreebieLifecycleMessages.WITHDRAWN_TEXT : FreebieLifecycleMessages.ENDED_TEXT)));
+                        + FreebieLifecycleMessages.WITHDRAWN_TEXT));
                 continue;
             }
-            boolean links = detail.compareTo(Detail.NO_LINKS) < 0;
+            boolean ended = m.status() == Status.ENDED;
+            boolean links = !ended && detail.compareTo(Detail.NO_LINKS) < 0;
             var body = new StringBuilder("### ").append(links
                     ? "[" + linkText(shownTitle(offer.title()), titleRoom) + "](" + offer.claimUrl() + ")"
-                    : text(shownTitle(offer.title()), titleRoom)).append("\n").append(deal(offer, false));
+                    : text(shownTitle(offer.title()), titleRoom)).append("\n").append(ended
+                            ? cardPrice(m) + " · " + FreebieLifecycleMessages.ENDED_LABEL : deal(offer, false, cardPrice(m)));
             m.facts().rating().ifPresent(r -> body.append("\n").append(r.line()));
             m.facts().repeat().ifPresent(r -> body.append("\n").append(SUBTEXT).append("Repeated Free Game · ").append(repeatLine(r)));
             // Each extra line is subtext of its own: the store (mixed pages), a short description, the region
             // restriction as flags, then mobile versions.
             var line = new StringJoiner(" · ");
             if (stores.size() > 1) line.add(offer.store().label());
-            if (detail == Detail.FULL && !offer.description().isBlank()) line.add(excerpt(offer.description(), 110));
+            if (detail == Detail.FULL && !description(m).isBlank()) line.add(excerpt(description(m), 110));
             if (line.length() > 0) body.append("\n").append(SUBTEXT).append(line);
             if (detail.compareTo(Detail.NO_REGION) < 0) regionLine(m, now).ifPresent(r -> body.append("\n").append(SUBTEXT).append(r));
             if (links) {
                 var mobile = m.facts().publicVariants(now);
                 if (!mobile.isEmpty()) body.append("\n").append(SUBTEXT).append("📱 ").append(mobileLine(m, mobile, now));
             }
-            parts.add(Section.of(Button.link(offer.claimUrl().toString(), "Claim")
+            if (ended) parts.add(TextDisplay.of(body.toString()));
+            else parts.add(Section.of(Button.link(offer.claimUrl().toString(), "Claim")
                     .withEmoji(Emoji.fromFormatted(FreebieCards.emoji(offer.store()))), TextDisplay.of(body.toString())));
         }
         if (checkout) FreebieAnnouncementCards.combined(members, now).ifPresent(button -> {
@@ -311,6 +316,22 @@ final class FreebieComponentCards {
     /** A game's art; blurred until tapped when it is a horror game. */
     static MediaGalleryItem art(FreebieOffer offer, java.net.URI image) {
         return MediaGalleryItem.fromUrl(image.toString()).withSpoiler(horror(offer));
+    }
+
+    static String description(Member m) {
+        var offer = m.offer();
+        String text = Objects.toString(offer.description(), "").strip();
+        if (!text.isEmpty() && !text.equalsIgnoreCase(offer.title().strip())) return text;
+        return m.facts().rating().map(r -> r.description()).map(String::strip)
+                .filter(s -> !s.equalsIgnoreCase(offer.title().strip())).orElse("");
+    }
+
+    static String cardPrice(Member m) {
+        var offer = m.offer();
+        if (offer.worth().isPresent() || offer.bonus() || offer.dlc() || offer.store() != FreebieStore.EPIC)
+            return price(offer);
+        return m.facts().rating().map(r -> r.usPrice())
+                .map(value -> "~~" + value + "~~ (Steam US) → **Free**").orElseGet(() -> price(offer));
     }
 
     static String price(FreebieOffer offer) {
@@ -389,7 +410,10 @@ final class FreebieComponentCards {
 
     /** {@code ~~$9.99~~ → **Free** · Ends in 3 days}; the full card adds the absolute time. */
     static String deal(FreebieOffer offer, boolean full) {
-        String price = price(offer);
+        return deal(offer, full, price(offer));
+    }
+
+    private static String deal(FreebieOffer offer, boolean full, String price) {
         String ends = offer.endsAt().map(e -> "Ends <t:" + e.getEpochSecond() + ":R>"
                         + (full ? " (<t:" + e.getEpochSecond() + ":f>)" : "") + (offer.realEnd().isEmpty() ? " (estimated)" : ""))
                 .orElse("No end date listed");

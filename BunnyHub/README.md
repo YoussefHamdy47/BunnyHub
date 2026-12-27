@@ -164,6 +164,7 @@ packaged into the jar.
 | `FREEBIE_DM_MAX_SUBSCRIBERS` | No | Cap on personal DM subscribers, 0–100000 (default 100; 0 turns DMs off) |
 | `FREEBIE_ENABLED` | No | `false` turns free-game alerts off entirely |
 | `FREEBIE_GROUPED_ANNOUNCEMENTS` | No | `false` posts every Epic game separately instead of one post per release (default `true`) |
+| `EGDATA_API_KEY` | No | Server-only key for GET /v1/free-games. Without it, regional and mobile enrichment is unavailable. |
 | `FREEBIE_EGDATA_ENABLED` | No | Region restrictions and separate mobile offers from EGData (default `true`) |
 | `FREEBIE_PUBLISH_ENABLED` | No | `true` publishes new free-game posts to servers following the channels below (default `false`) |
 | `FREEBIE_PUBLISH_CHANNEL_IDS` | With publishing | Comma-separated Announcement Channel IDs to publish from |

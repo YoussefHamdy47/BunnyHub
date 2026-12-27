@@ -58,6 +58,9 @@ class RatingsTest {
         var items = fixture("items-bread-and-fred.json");
         var found = assertInstanceOf(SteamRatings.Found.class, SteamRatings.pick(items, Optional.of("Atari")));
         assertEquals(1607680L, found.rating().appId());
+        assertEquals("$14.99", found.rating().usPrice());
+        assertTrue(found.rating().description().contains("penguins"));
+        assertEquals(Optional.of(found.rating()), GameRating.read(found.rating().toDocument(java.time.Instant.EPOCH)));
         assertTrue(found.rating().reviews() >= GameRating.MIN_REVIEWS);
         assertFalse(found.rating().label().isBlank());
         assertInstanceOf(SteamRatings.Found.class, SteamRatings.pick(items, Optional.empty()), "one game with that title");

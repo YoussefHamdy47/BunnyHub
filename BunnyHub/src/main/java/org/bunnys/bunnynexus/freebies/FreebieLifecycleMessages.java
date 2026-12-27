@@ -27,6 +27,7 @@ final class FreebieLifecycleMessages {
     private FreebieLifecycleMessages() {}
 
     static final int ENDED_COLOUR = 0x95A5A6;
+    static final String ENDED_LABEL = "**Giveaway Ended**";
     static final String ENDED_PREFIX = "Ended: ", ENDED_TEXT = "This giveaway has ended.",
             WITHDRAWN_TEXT = "This giveaway was withdrawn.";
     /** The current claim heading, plus the older wording still on cards posted before it changed. */
@@ -86,7 +87,8 @@ final class FreebieLifecycleMessages {
     static boolean isEnded(Message message, String reference) {
         if (message.isUsingComponentsV2() && message.getComponentTree() != null)
             return message.getComponentTree().findAll(net.dv8tion.jda.api.components.textdisplay.TextDisplay.class).stream()
-                    .anyMatch(t -> t.getContent().startsWith("## " + ENDED_PREFIX))
+                    .anyMatch(t -> t.getContent().startsWith("## " + ENDED_PREFIX)
+                            || t.getContent().lines().anyMatch(ENDED_LABEL::equals))
                     && message.getComponentTree().findAll(Button.class).stream().noneMatch(FreebieLifecycleMessages::isClaim);
         return message.getEmbeds().stream().filter(e -> isCard(e, reference)).findFirst()
                 .map(e -> e.getTitle() != null && e.getTitle().startsWith(ENDED_PREFIX)

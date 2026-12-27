@@ -145,6 +145,17 @@ public final class SteamRatings implements AutoCloseable {
         return ids;
     }
 
+    // The US store returns a best purchase option even without requesting the full package list.
+    private static String listPrice(Document item) {
+        if (!(item.get("best_purchase_option") instanceof Document option)
+                || !Integer.valueOf(1).equals(option.get("included_game_count"))
+                || option.containsKey("bundleid") || Boolean.TRUE.equals(item.get("is_free"))) return null;
+        boolean discounted = option.containsKey("original_price_in_cents");
+        if (!discounted && !option.getOrDefault("discount_pct", 0).equals(0)) return null;
+        String price = String.valueOf(option.get(discounted ? "formatted_original_price" : "formatted_final_price"));
+        return price.matches("[$][0-9]+[.][0-9]{2}") && !price.equals("$0.00") ? price : null;
+    }
+
     record Item(long appId, boolean game, List<String> companies, Optional<GameRating> rating) {}
 
     static List<Item> items(byte[] body) {
@@ -162,6 +173,8 @@ public final class SteamRatings implements AutoCloseable {
                 var summary = reviews == null ? null : reviews.get("summary_filtered", Document.class);
                 if (summary != null && summary.get("review_count") instanceof Number count && summary.get("percent_positive") instanceof Number percent)
                     rating = GameRating.read(new Document("source", "steam").append("appId", id.longValue()).append("percent", percent.intValue())
+                            .append("description", basic != null && basic.get("short_description") instanceof String text ? text : null)
+                            .append("usPrice", listPrice(item))
                             .append("reviews", count.longValue()).append("label", summary.getString("review_score_label")));
                 found.add(new Item(id.longValue(), Integer.valueOf(0).equals(item.get("type")), companies, rating));
             }

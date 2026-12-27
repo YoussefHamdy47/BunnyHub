@@ -65,10 +65,10 @@ class FreebieComponentCardsTest {
         assertEquals("https://cdn1.epicgames.com/a.jpg", children(card, MediaGallery.class).getFirst().getItems().getFirst().getUrl());
         var texts = texts(card);
         assertTrue(texts.getFirst().startsWith("## [Game a](https://store.epicgames.com/en-US/p/a)"), texts.getFirst());
-        var fields = texts.stream().filter(t -> t.startsWith("**The deal**")).findFirst().orElseThrow();
-        assertTrue(fields.contains("**The deal** **Free**"), fields);
-        assertTrue(fields.contains("\n**Claim window** Ends <t:") && fields.contains(":R> · <t:"), fields);
-        assertTrue(fields.contains("\n**Platforms** PC, Epic Games Store"), fields);
+        var fields = texts.stream().filter(t -> t.startsWith("**Price:**")).findFirst().orElseThrow();
+        assertTrue(fields.contains("**Price:** **Free**"), fields);
+        assertTrue(fields.contains("\n**Claim Window:** Ends <t:") && fields.contains(":R> · <t:"), fields);
+        assertTrue(fields.contains("\n**Platforms:** PC, Epic Games Store"), fields);
         assertFalse(fields.contains("**Region**"), "no region line without a known restriction");
         assertEquals("-# " + m.footer(), texts.getLast());
         var labels = children(card, ActionRow.class).stream().flatMap(r -> r.getComponents().stream()).map(c -> ((Button) c).getLabel()).toList();
@@ -107,7 +107,7 @@ class FreebieComponentCardsTest {
         assertTrue(edit.getAllowedMentions().isEmpty(), "edits never ping");
         var card = card(top);
         assertEquals(1, children(card, Section.class).size());
-        assertTrue(texts(card).stream().anyMatch(t -> t.startsWith("### ~~Game b~~") && t.contains(FreebieLifecycleMessages.ENDED_TEXT)));
+        assertTrue(texts(card).stream().anyMatch(t -> t.startsWith("### Game b") && t.contains("**Giveaway Ended**") && t.contains("DDD")));
 
         var ended = FreebieComponentCards.edit(List.of(member("a", ENDED), member("b", WITHDRAWN)), true, now, Optional.of(posted));
         var endedTop = new ArrayList<MessageTopLevelComponent>(ended.getComponents());
@@ -116,7 +116,7 @@ class FreebieComponentCardsTest {
         assertTrue(children(endedCard, Section.class).isEmpty());
         assertTrue(children(endedCard, ActionRow.class).isEmpty(), "no checkout either");
         assertTrue(texts(endedCard).contains("## Ended: Free games on Epic Games Store"));
-        assertTrue(children(endedCard, MediaGallery.class).isEmpty(), "no art without a live game");
+        assertEquals(1, children(endedCard, MediaGallery.class).getFirst().getItems().size(), "keep ended art but omit withdrawn games");
     }
 
     @Test void horrorGameArtIsHiddenBehindASpoiler() {
@@ -138,11 +138,27 @@ class FreebieComponentCardsTest {
 
     @Test void aSteamRatingShowsUnderTheDealWhenOneWasFound() {
         var rated = new FreebieFacts(Optional.empty(), Optional.empty(), Optional.empty(), List.of(), Optional.empty(), true,
-                Optional.of(new org.bunnys.bunnynexus.ratings.GameRating(1607680, 78, 4265, "Mostly Positive")));
-        var one = new FreebieAnnouncementCards.Member(epic("a", "Game a"), rated, "epic:a|" + CHANNEL, LIVE);
+                Optional.of(new org.bunnys.bunnynexus.ratings.GameRating(1607680, 78, 4265, "Mostly Positive", "Climb together.", "$14.99")));
+        var base = epic("a", "Game a");
+        var placeholder = new FreebieOffer(base.id(), base.sourceId(), base.store(), base.platforms(), base.title(),
+                base.title(), "", Optional.empty(), base.image(), base.claimUrl(), base.pageUrl(), base.endsAt(),
+                base.discoveredAt(), base.state(), Optional.empty(), Optional.empty(), Optional.empty(), true, false, 2);
+        var one = new FreebieAnnouncementCards.Member(placeholder, rated, "epic:a|" + CHANNEL, LIVE);
+        assertEquals("", FreebieComponentCards.description(new FreebieAnnouncementCards.Member(
+                placeholder, FreebieFacts.NONE, "epic:a|" + CHANNEL, LIVE)));
         String single = String.join("\n", texts(card(new ArrayList<MessageTopLevelComponent>(
                 FreebieComponentCards.create(List.of(one), List.of(), false, now).getComponents()))));
-        assertTrue(single.contains("**Players** **Mostly Positive** · 78% of 4.2K Steam reviews"), single);
+        var expired = new FreebieAnnouncementCards.Member(placeholder, rated, one.deliveryId(), ENDED);
+        var finished = card(new ArrayList<>(FreebieComponentCards.edit(List.of(expired), true, now, Optional.empty()).getComponents()));
+        String saved = String.join("\n", texts(finished));
+        assertTrue(saved.contains("Climb together.") && saved.contains("~~$14.99~~") && saved.contains("Mostly Positive"), saved);
+        assertTrue(saved.contains("**Giveaway Ended**") && saved.contains("**Platforms:**"), saved);
+        assertFalse(saved.contains("Claim Window") || saved.contains(placeholder.claimUrl().toString()), saved);
+        assertFalse(children(finished, MediaGallery.class).isEmpty());
+        assertTrue(children(finished, ActionRow.class).isEmpty());
+        assertTrue(single.contains("Climb together."), single);
+        assertTrue(single.contains("**Price:** ~~$14.99~~ (Steam US) → **Free**"), single);
+        assertTrue(single.contains("**Ratings:** **Mostly Positive** · 78% of 4.2K Steam reviews"), single);
         var data = FreebieComponentCards.create(List.of(one, member("b", LIVE)), List.of(), false, now);
         assertTrue(data.toData().toString().contains("Mostly Positive"), "each game of a several-game card has its line");
         assertFalse(String.join("\n", texts(card(new ArrayList<MessageTopLevelComponent>(FreebieComponentCards.create(List.of(member("b", LIVE)),
@@ -300,7 +316,7 @@ class FreebieComponentCardsTest {
         var m = new FreebieAnnouncementCards.Member(epic("a", "Game a"), facts("a0", List.of(android, ios), Optional.of(regions)),
                 "epic:a|" + CHANNEL, LIVE);
         var fields = texts(card(top(FreebieComponentCards.create(List.of(m), List.of(), false, now)))).stream()
-                .filter(t -> t.startsWith("**The deal**")).findFirst().orElseThrow();
+                .filter(t -> t.startsWith("**Price:**")).findFirst().orElseThrow();
         String mobile = fields.lines().filter(l -> l.startsWith("**Mobile** ")).findFirst().orElseThrow();
         assertTrue(mobile.startsWith("**Mobile** [Android](https://store.epicgames.com/en-US/p/game-android) · [iOS]("), mobile);
         assertFalse(mobile.substring(0, mobile.indexOf("[iOS]")).contains("until") || mobile.substring(0, mobile.indexOf("[iOS]")).contains("🚫"),

@@ -59,8 +59,18 @@ final class FreebieEnrichment {
     Duration attempt() {
         lastAttempt = clock.instant();
         var result = feed.poll();
-        if (result.state() == EgDataIntake.State.FAILED) { failures++; problem = result.problem(); return backoff(); }
-        apply(result.offers(), clock.instant());
+        if (result.state() == EgDataIntake.State.FAILED) {
+            failures++; problem = result.problem();
+            BunnyLog.warning("[Freebies] EGData v1 failed: " + problem);
+            return backoff();
+        }
+        Instant now = clock.instant();
+        int changes = apply(result.offers(), now);
+        long restricted = result.offers().stream().filter(o -> o.liveAt(now) &&
+                (!FreebieRegions.blocked(Optional.of(o.regions()), now).isEmpty()
+                || !FreebieRegions.only(Optional.of(o.regions()), now).isEmpty())).count();
+        BunnyLog.info("[Freebies] EGData v1 " + result.state() + " offers=" + result.offers().size()
+                + " restrictedLive=" + restricted + " changes=" + changes + " " + result.problem());
         failures = 0; problem = result.problem(); lastOk = clock.instant();
         return EVERY;
     }
@@ -81,7 +91,7 @@ final class FreebieEnrichment {
             if (!offer.liveAt(now)) continue;
             if (offer.platform() == EgDataIntake.Platform.PC && titles.get(FreebieIdentity.normalized(offer.title())) == 1)
                 changed += unmatched(offer, now);
-            changed += offer.platform() == EgDataIntake.Platform.PC ? regions(offer, now) : variant(offer, now);
+            changed += offer.platform() == EgDataIntake.Platform.PC ? regions(offer, now, titles.get(FreebieIdentity.normalized(offer.title())) == 1) : variant(offer, now);
         }
         return changed;
     }
@@ -135,10 +145,27 @@ final class FreebieEnrichment {
         return start.isPresent() && end.isPresent() && start.get().isBefore(offer.endsAt()) && offer.startsAt().isBefore(end.get());
     }
 
-    private int regions(EgDataIntake.Offer offer, Instant now) {
+    // Vault IDs belong to the teaser. Only attach regional evidence, never checkout identity.
+    static boolean matchesVault(Document d, EgDataIntake.Offer offer) {
+        Document official = d.get("official", Document.class);
+        return official != null && offer.platform() == EgDataIntake.Platform.PC && offer.slug().isPresent()
+                && official.get("identity") instanceof String identity && identity.startsWith("epic:vault/")
+                && EpicLinks.productPage(offer.slug().get()).toString().equals(official.getString("pageUrl"))
+                && official.get("title") instanceof String title
+                && FreebieIdentity.normalized(title).equals(FreebieIdentity.normalized(offer.title()))
+                && Date.from(offer.startsAt()).equals(official.get("startsAt"))
+                && Date.from(offer.endsAt()).equals(official.get("endsAt"));
+    }
+
+    private int regions(EgDataIntake.Offer offer, Instant now, boolean uniqueTitle) {
         int changed = 0;
-        for (Document d : offers.find(and(eq("epicOffer.namespace", offer.identity().namespace()),
-                eq("epicOffer.offerId", offer.identity().offerId()), in("state", "PENDING", "APPROVED", "COMPLETED"))).limit(10)) {
+        Bson match = and(eq("epicOffer.namespace", offer.identity().namespace()),
+                eq("epicOffer.offerId", offer.identity().offerId()));
+        if (uniqueTitle && offer.slug().isPresent())
+            match = or(match, and(exists("epicOffer", false),
+                    eq("official.pageUrl", EpicLinks.productPage(offer.slug().get()).toString())));
+        for (Document d : offers.find(and(match, in("state", "PENDING", "APPROVED", "COMPLETED"))).limit(10)) {
+            if (!d.containsKey("epicOffer") && !matchesVault(d, offer)) continue;
             if (!overlaps(d, offer)) continue; // A repeat giveaway of the same catalog offer is another occurrence.
             Document saved = Optional.ofNullable(d.get("regions", Document.class)).map(r -> r.get("egdata", Document.class)).orElse(null);
             var before = FreebieRegions.Evidence.read(saved);

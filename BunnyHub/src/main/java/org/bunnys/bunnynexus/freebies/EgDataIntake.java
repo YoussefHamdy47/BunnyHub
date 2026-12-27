@@ -7,12 +7,12 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * Strict parser for EGData's documented {@code /free-games?country=US&locale=en-US} list (captured 2026-10-24).
+ * Strict parser for EGData's documented {@code /v1/free-games?country=US&locale=en-US} list.
  * EGData is attributed enrichment: it never creates a review, approves a game or keeps an Epic offer alive.
  */
 final class EgDataIntake {
     static final String HOST = "api.egdata.app";
-    static final String ENDPOINT = "https://" + HOST + "/free-games?country=US&locale=en-US";
+    static final String ENDPOINT = "https://" + HOST + "/v1/free-games?country=US&locale=en-US";
     static final int MAX_BYTES = 2 * 1024 * 1024, MAX_ITEMS = 200;
     private static final JsonFactory JSON = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(24).maxStringLength(65536)

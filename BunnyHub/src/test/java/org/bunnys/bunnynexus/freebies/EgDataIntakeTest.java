@@ -9,6 +9,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** EGData's captured free-games list (2026-10-24, unmodified) plus explicitly synthetic edge cases. */
 class EgDataIntakeTest {
+    @Test void v1UsesOnlyHeaderCredentials() {
+        var request = EgDataFeed.request("test-secret");
+        assertEquals("GET", request.method());
+        assertEquals("https://api.egdata.app/v1/free-games?country=US&locale=en-US", request.url().toString());
+        assertEquals("test-secret", request.header("X-API-Key"));
+    }
+
+    @Test void vaultRequiresExactProductTitleAndDates() throws Exception {
+        var o = decode(captured()).offers().stream().filter(x -> x.slug().orElse("").equals("home-19212a")).findFirst().orElseThrow();
+        var official = new Document("identity", "epic:vault/example").append("title", o.title())
+                .append("pageUrl", "https://store.epicgames.com/en-US/p/home-19212a")
+                .append("startsAt", Date.from(o.startsAt())).append("endsAt", Date.from(o.endsAt()));
+        var d = new Document("official", official);
+        assertTrue(FreebieEnrichment.matchesVault(d, o));
+        for (String key : List.of("identity", "pageUrl", "title", "startsAt", "endsAt")) {
+            var old = official.put(key, "wrong");
+            assertFalse(FreebieEnrichment.matchesVault(d, o));
+            official.put(key, old);
+        }
+    }
+
     static final Instant NOW = Instant.parse("2026-10-24T16:03:44Z");
 
     static byte[] captured() throws Exception {
