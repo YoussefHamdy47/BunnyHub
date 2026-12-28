@@ -33,6 +33,16 @@ final class FreebieEnrichment {
         this.offers = offers; this.feed = feed; this.clock = clock;
     }
 
+    // Run on the same single-threaded queue as scheduled polls, respecting failure backoff.
+    void refreshForNewEpicGame() {
+        if (failures == 0) {
+            try { attempt(); }
+            catch (RuntimeException failure) {
+                BunnyLog.warning("[Freebies] Epic release enrichment failed | " + failure.getClass().getSimpleName());
+            }
+        }
+    }
+
     void start(ScheduledExecutorService discoveryThread, long initialDelaySeconds) {
         executor = discoveryThread;
         executor.schedule(this::run, initialDelaySeconds, TimeUnit.SECONDS);
@@ -89,9 +99,14 @@ final class FreebieEnrichment {
         // Titles EGData lists more than once among live PC giveaways are ambiguous: never matched by title.
         Map<String, Long> titles = new HashMap<>();
         for (var offer : list)
-            if (offer.liveAt(now) && offer.platform() == EgDataIntake.Platform.PC) titles.merge(FreebieIdentity.normalized(offer.title()), 1L, Long::sum);
+            if (!offer.vault() && offer.liveAt(now) && offer.platform() == EgDataIntake.Platform.PC) titles.merge(FreebieIdentity.normalized(offer.title()), 1L, Long::sum);
         for (var offer : list) {
             if (!offer.liveAt(now)) continue;
+            if (offer.vault()) {
+                // A mystery promotion is never a checkout or title-match candidate.
+                changed += regions(offer, now, false);
+                continue;
+            }
             if (offer.platform() == EgDataIntake.Platform.PC && titles.get(FreebieIdentity.normalized(offer.title())) == 1)
                 changed += unmatched(offer, now);
             changed += offer.platform() == EgDataIntake.Platform.PC ? regions(offer, now, titles.get(FreebieIdentity.normalized(offer.title())) == 1) : variant(offer, now);
@@ -164,11 +179,18 @@ final class FreebieEnrichment {
         int changed = 0;
         Bson match = and(eq("epicOffer.namespace", offer.identity().namespace()),
                 eq("epicOffer.offerId", offer.identity().offerId()));
-        if (uniqueTitle && offer.slug().isPresent())
+        if (offer.vault()) match = eq("official.identity", offer.vaultIdentity());
+        else if (uniqueTitle && offer.slug().isPresent())
             match = or(match, and(exists("epicOffer", false),
                     eq("official.pageUrl", EpicLinks.productPage(offer.slug().get()).toString())));
         for (Document d : offers.find(and(match, in("state", "PENDING", "APPROVED", "COMPLETED"))).limit(10)) {
-            if (!d.containsKey("epicOffer") && !matchesVault(d, offer)) continue;
+            if (offer.vault()) {
+                if (!FreebieIdentity.normalized(d.get("official", Document.class).getString("title"))
+                        .equals(FreebieIdentity.normalized(offer.title()))) continue;
+                BunnyLog.success("[Freebies] Matched Epic vault " + offer.identity().offerId()
+                        + " blocked=" + FreebieRegions.blocked(Optional.of(offer.regions()), now)
+                        + " only=" + FreebieRegions.only(Optional.of(offer.regions()), now));
+            } else if (!d.containsKey("epicOffer") && !matchesVault(d, offer)) continue;
             if (!overlaps(d, offer)) continue; // A repeat giveaway of the same catalog offer is another occurrence.
             Document saved = Optional.ofNullable(d.get("regions", Document.class)).map(r -> r.get("egdata", Document.class)).orElse(null);
             var before = FreebieRegions.Evidence.read(saved);

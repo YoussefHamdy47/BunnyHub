@@ -23,7 +23,10 @@ final class EgDataIntake {
 
     /** One exact giveaway offer as EGData reports it. */
     record Offer(EpicLinks.Offer identity, Platform platform, String title, Optional<String> slug, Instant startsAt,
-                 Instant endsAt, FreebieRegions.Evidence regions) {
+                 Instant endsAt, FreebieRegions.Evidence regions, boolean vault) {
+        String vaultIdentity() {
+            return "epic:vault/" + identity.namespace() + ":" + identity.offerId() + ":" + startsAt + ":" + endsAt;
+        }
         boolean liveAt(Instant now) { return !now.isBefore(startsAt) && now.isBefore(endsAt); }
     }
     record Result(State state, List<Offer> offers, String problem) {
@@ -75,7 +78,8 @@ final class EgDataIntake {
     }
 
     private static Optional<Offer> offer(Document row, Instant now) {
-        if (!"BASE_GAME".equals(row.getString("offerType"))) return Optional.empty();
+        boolean vault = "OTHERS".equals(row.getString("offerType"));
+        if (!vault && !"BASE_GAME".equals(row.getString("offerType"))) return Optional.empty();
         var identity = new EpicLinks.Offer(row.getString("namespace"), row.getString("id"));
         Document giveaway = Objects.requireNonNull(row.get("giveaway", Document.class));
         String offerId = giveaway.getString("offerId") != null ? giveaway.getString("offerId") : giveaway.getString("id");
@@ -90,12 +94,17 @@ final class EgDataIntake {
         if (!start.isBefore(end)) throw new IllegalArgumentException("empty window");
         String title = row.getString("title");
         if (title == null || title.isBlank() || title.length() > 256) throw new IllegalArgumentException("title");
+        if (vault) {
+            if (platform != Platform.PC || title.toLowerCase(Locale.ROOT).startsWith("mystery game")) return Optional.empty();
+            return Optional.of(new Offer(identity, platform, title, Optional.empty(), start, end,
+                    FreebieRegions.observe("egdata", now, row), true));
+        }
         String pageType = platform == Platform.PC ? "productHome" : "offer";
         List<String> slugs = Optional.ofNullable(row.getList("offerMappings", Document.class)).orElse(List.of()).stream()
                 .filter(m -> pageType.equals(m.getString("pageType"))).map(m -> m.getString("pageSlug"))
                 .filter(s -> s != null && EpicLinks.SLUG.matcher(s).matches()).distinct().toList();
         return Optional.of(new Offer(identity, platform, title, slugs.size() == 1 ? Optional.of(slugs.getFirst()) : Optional.empty(),
-                start, end, FreebieRegions.observe("egdata", now, row)));
+                start, end, FreebieRegions.observe("egdata", now, row), false));
     }
 
     private static Result failed(String problem) { return new Result(State.FAILED, List.of(), problem); }

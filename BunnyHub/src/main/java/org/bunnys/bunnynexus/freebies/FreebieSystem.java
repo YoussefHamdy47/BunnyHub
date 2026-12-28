@@ -227,7 +227,10 @@ public final class FreebieSystem {
             system.background("housekeeping", system::housekeepingTick);
         };
         system.discovery.onNewGiveaways(runSoon);
-        system.epicDiscovery.onNewGiveaways(runSoon);
+        system.epicDiscovery.onNewGiveaways(() -> {
+            if (system.enrichment != null) system.discoveryThread.execute(system.enrichment::refreshForNewEpicGame);
+            runSoon.run();
+        });
         if (system.steamDiscovery != null) system.steamDiscovery.onNewGiveaways(runSoon);
         for (var store : system.storeDiscoveries) store.onNewGiveaways(runSoon);
         system.discovery.start(system.discoveryThread, 15);

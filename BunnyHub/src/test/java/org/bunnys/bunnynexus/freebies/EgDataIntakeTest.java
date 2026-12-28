@@ -9,6 +9,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** EGData's captured free-games list (2026-10-24, unmodified) plus explicitly synthetic edge cases. */
 class EgDataIntakeTest {
+    @Test void revealedVaultUsesTheExactPromotionIdentityForRegions() {
+        String json = """
+                {"meta":{},"data":[{"offerType":"OTHERS","id":"abc","namespace":"vaultns","title":"Alien: Isolation",
+                "countriesBlacklist":["RU","BY"],"countriesWhitelist":null,"offerMappings":[],
+                "giveaway":{"id":"abc","startDate":"2026-12-28T16:00:00Z","endDate":"2026-12-29T16:00:00Z"}}]}
+                """;
+        var offer = decode(json.getBytes(StandardCharsets.UTF_8)).offers().getFirst();
+        assertTrue(offer.vault());
+        assertEquals("epic:vault/vaultns:abc:2026-12-28T16:00:00Z:2026-12-29T16:00:00Z", offer.vaultIdentity());
+        assertEquals(List.of("BY", "RU"), FreebieRegions.blocked(Optional.of(offer.regions()), NOW));
+        assertTrue(decode(json.replace("Alien: Isolation", "Mystery Game 14").getBytes(StandardCharsets.UTF_8)).offers().isEmpty());
+    }
+
     @Test void v1UsesOnlyHeaderCredentials() {
         var request = EgDataFeed.request("test-secret");
         assertEquals("GET", request.method());
