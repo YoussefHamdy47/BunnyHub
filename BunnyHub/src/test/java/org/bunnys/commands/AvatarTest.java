@@ -11,7 +11,6 @@ import net.dv8tion.jda.api.components.container.Container;
 import net.dv8tion.jda.api.components.mediagallery.MediaGallery;
 import net.dv8tion.jda.api.components.textdisplay.TextDisplay;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
-import org.bunnys.utils.AppDesign;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,19 +37,18 @@ class AvatarTest {
         return member;
     }
 
-    static Container card(MessageCreateData view) {
+    static List<String> texts(MessageCreateData view) {
         assertTrue(view.isUsingComponentsV2());
         assertTrue(view.getEmbeds().isEmpty());
-        return (Container) view.getComponents().getFirst();
-    }
-    static List<String> texts(MessageCreateData view) {
-        return card(view).getComponents().stream().filter(c -> c instanceof TextDisplay).map(c -> ((TextDisplay) c).getContent()).toList();
+        assertTrue(view.getComponents().stream().noneMatch(Container.class::isInstance));
+        assertInstanceOf(MediaGallery.class, view.getComponents().get(2));
+        assertInstanceOf(ActionRow.class, view.getComponents().getLast());
+        return view.getComponents().stream().filter(c -> c instanceof TextDisplay).map(c -> ((TextDisplay) c).getContent()).toList();
     }
     static String image(MessageCreateData view) {
-        return card(view).getComponents().stream().filter(c -> c instanceof MediaGallery).map(c -> ((MediaGallery) c).getItems().getFirst().getUrl()).findFirst().orElseThrow();
+        return view.getComponents().stream().filter(c -> c instanceof MediaGallery).map(c -> ((MediaGallery) c).getItems().getFirst().getUrl()).findFirst().orElseThrow();
     }
     static List<Button> buttons(MessageCreateData view) {
-        // Buttons sit under the card, as under the old embed.
         return view.getComponents().stream().filter(c -> c instanceof ActionRow).flatMap(c -> ((ActionRow) c).getComponents().stream()).map(c -> (Button) c).toList();
     }
 
@@ -60,7 +58,6 @@ class AvatarTest {
             assertEquals("### Server Bunny's Avatar", texts.get(0));
             assertTrue(texts.get(1).matches("\\[Global Avatar]\\(.+\\) \\| \\[Server Avatar]\\(.+\\)"), texts.get(1));
             assertTrue(image(view).contains("server.gif?size=4096"));
-            assertNull(card(view).getAccentColorRaw(), "plain card");
             assertEquals(2, texts.size(), "title and links only");
             var buttons = buttons(view);
             assertEquals(2, buttons.size());

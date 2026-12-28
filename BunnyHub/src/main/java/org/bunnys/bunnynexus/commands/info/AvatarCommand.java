@@ -5,7 +5,11 @@ import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import org.bunnys.handler.BunnyHub;
-import org.bunnys.handler.cards.Card;
+import net.dv8tion.jda.api.components.actionrow.ActionRow;
+import net.dv8tion.jda.api.components.mediagallery.MediaGallery;
+import net.dv8tion.jda.api.components.mediagallery.MediaGalleryItem;
+import net.dv8tion.jda.api.components.textdisplay.TextDisplay;
+import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
 import org.bunnys.handler.commands.context.CommandContext;
 import org.bunnys.handler.commands.context.UserContext;
 import org.bunnys.utils.ErrorReporter;
@@ -55,10 +59,12 @@ public final class AvatarCommand {
         buttons.add(Button.link(globalDownload(user), "Download Global Avatar"));
         if (hasServer) buttons.add(Button.link(
                 serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId()), "Download Server Avatar"));
-        // The classic avatar look: a small title, the links, the large image, buttons below.
-        return Card.builder().heading(name + "'s Avatar").text(links)
-                .image(serverFirst && server != null ? server : global)
-                .buttonsBelow(buttons).build().message();
+        // A container leaves a wide empty panel beside a square preview on desktop.
+        String preview = serverFirst && server != null ? server : global;
+        return new MessageCreateBuilder().useComponentsV2(true)
+                .setComponents(TextDisplay.of("### " + name + "'s Avatar"), TextDisplay.of(links),
+                        MediaGallery.of(MediaGalleryItem.fromUrl(preview)), ActionRow.of(buttons))
+                .setAllowedMentions(List.of()).mentionRepliedUser(false).build();
     }
 
     private static final String CDN = "https://cdn.discordapp.com/";
