@@ -16,10 +16,9 @@ import org.bunnys.utils.ErrorReporter;
 import org.bunnys.utils.SystemEmbeds;
 import net.dv8tion.jda.api.components.container.Container;
 import net.dv8tion.jda.api.components.section.Section;
-import net.dv8tion.jda.api.components.thumbnail.Thumbnail;
 import java.util.List;
 
-/** A compact single profile or two side-by-side avatars in priority order. */
+/** One large avatar preview with original-resolution downloads. */
 public final class AvatarCommand {
     public void execute(BunnyHub client, CommandContext context) {
         User user = context.getUserOptionOrSelf("user");
@@ -46,21 +45,23 @@ public final class AvatarCommand {
     public static MessageCreateData buildView(User user, Member member, boolean serverFirst, int size) {
         if (size < 16 || size > 4096 || (size & (size - 1)) != 0)
             throw new IllegalArgumentException("Avatar resolution must be a power of two between 16 and 4096.");
-        String global = user.getEffectiveAvatar().getUrl(size);
+        String global = user.getAvatarId() != null && user.getAvatarId().startsWith("a_")
+                ? globalDownload(user).replace("?size=" + DOWNLOAD_SIZE, "?size=" + size)
+                : user.getEffectiveAvatar().getUrl(size);
         boolean hasServer = member != null && member.getAvatarId() != null;
         String server = hasServer ? member.getAvatar().getUrl(size) : null;
+        if (hasServer && member.getAvatarId().startsWith("a_"))
+            server = serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId())
+                    .replace("?size=" + DOWNLOAD_SIZE, "?size=" + size);
         String name = member == null ? user.getEffectiveName() : member.getEffectiveName();
 
         var heading = TextDisplay.of("### " + name + "'s Avatar");
         var globalButton = Button.link(globalDownload(user), "Download Global Avatar");
+        var preview = MediaGallery.of(MediaGalleryItem.fromUrl(serverFirst && server != null ? server : global));
         Container card;
         if (server == null) {
             var links = TextDisplay.of("[Global Avatar](" + global + ")");
-            var sizes = new java.util.StringJoiner(" · ");
-            for (int resolution : List.of(128, 512, 1024, 2048, 4096))
-                sizes.add("[" + resolution + "](" + user.getEffectiveAvatar().getUrl(resolution) + ")");
-            card = Container.of(Section.of(Thumbnail.fromUrl(global), heading, links,
-                    TextDisplay.of("-# " + sizes)), ActionRow.of(globalButton));
+            card = Container.of(Section.of(globalButton, heading, links), preview);
         } else {
             var serverButton = Button.link(serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId()),
                     "Download Server Avatar");
@@ -68,8 +69,7 @@ public final class AvatarCommand {
             String serverLink = "[Server Avatar](" + server + ")";
             card = Container.of(heading,
                     TextDisplay.of(serverFirst ? serverLink + " | " + globalLink : globalLink + " | " + serverLink),
-                    MediaGallery.of(MediaGalleryItem.fromUrl(serverFirst ? server : global),
-                            MediaGalleryItem.fromUrl(serverFirst ? global : server)),
+                    preview,
                     serverFirst ? ActionRow.of(serverButton, globalButton) : ActionRow.of(globalButton, serverButton));
         }
         return new MessageCreateBuilder().useComponentsV2(true).setComponents(card)
