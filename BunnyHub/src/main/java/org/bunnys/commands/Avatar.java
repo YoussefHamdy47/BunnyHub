@@ -27,7 +27,7 @@ public final class Avatar extends BunnyCommand {
         setDmEnabled(true);
         setCooldown(3);
         addOption(new OptionData(OptionType.USER, "user", "Whose avatar? Defaults to you", false));
-        addOption(new OptionData(OptionType.STRING, "priority", "Which avatar to show large (both are linked)", false)
+        addOption(new OptionData(OptionType.STRING, "priority", "Which avatar to show first when both are available", false)
                 .addChoice("Global", "Global").addChoice("Server", "Server"));
         addOption(new OptionData(OptionType.INTEGER, "size", "Image resolution (default: 2048)", false)
                 .addChoice("128", 128).addChoice("512", 512).addChoice("1024", 1024)

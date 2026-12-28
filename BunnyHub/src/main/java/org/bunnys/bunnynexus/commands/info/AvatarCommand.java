@@ -14,13 +14,12 @@ import org.bunnys.handler.commands.context.CommandContext;
 import org.bunnys.handler.commands.context.UserContext;
 import org.bunnys.utils.ErrorReporter;
 import org.bunnys.utils.SystemEmbeds;
-import java.util.ArrayList;
+import net.dv8tion.jda.api.components.container.Container;
+import net.dv8tion.jda.api.components.section.Section;
+import net.dv8tion.jda.api.components.thumbnail.Thumbnail;
 import java.util.List;
 
-/**
- * {@code /avatar} and {@code Apps → Avatar}: one large image (the chosen priority), links to every avatar the user
- * has in the description ({@code Global | Server}), and one download button per avatar (GIF or PNG, full size).
- */
+/** A compact single profile or two side-by-side avatars in priority order. */
 public final class AvatarCommand {
     public void execute(BunnyHub client, CommandContext context) {
         User user = context.getUserOptionOrSelf("user");
@@ -52,18 +51,28 @@ public final class AvatarCommand {
         String server = hasServer ? member.getAvatar().getUrl(size) : null;
         String name = member == null ? user.getEffectiveName() : member.getEffectiveName();
 
-        String links = "[Global Avatar](" + global + ")" + (server == null ? "" : " | [Server Avatar](" + server + ")");
-
-        // The links and the large image stay on JDA's WebP (small, fast to preview); the buttons are the downloads.
-        List<Button> buttons = new ArrayList<>();
-        buttons.add(Button.link(globalDownload(user), "Download Global Avatar"));
-        if (hasServer) buttons.add(Button.link(
-                serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId()), "Download Server Avatar"));
-        // A container leaves a wide empty panel beside a square preview on desktop.
-        String preview = serverFirst && server != null ? server : global;
-        return new MessageCreateBuilder().useComponentsV2(true)
-                .setComponents(TextDisplay.of("### " + name + "'s Avatar"), TextDisplay.of(links),
-                        MediaGallery.of(MediaGalleryItem.fromUrl(preview)), ActionRow.of(buttons))
+        var heading = TextDisplay.of("### " + name + "'s Avatar");
+        var globalButton = Button.link(globalDownload(user), "Download Global Avatar");
+        Container card;
+        if (server == null) {
+            var links = TextDisplay.of("[Global Avatar](" + global + ")");
+            var sizes = new java.util.StringJoiner(" · ");
+            for (int resolution : List.of(128, 512, 1024, 2048, 4096))
+                sizes.add("[" + resolution + "](" + user.getEffectiveAvatar().getUrl(resolution) + ")");
+            card = Container.of(Section.of(Thumbnail.fromUrl(global), heading, links,
+                    TextDisplay.of("-# " + sizes)), ActionRow.of(globalButton));
+        } else {
+            var serverButton = Button.link(serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId()),
+                    "Download Server Avatar");
+            String globalLink = "[Global Avatar](" + global + ")";
+            String serverLink = "[Server Avatar](" + server + ")";
+            card = Container.of(heading,
+                    TextDisplay.of(serverFirst ? serverLink + " | " + globalLink : globalLink + " | " + serverLink),
+                    MediaGallery.of(MediaGalleryItem.fromUrl(serverFirst ? server : global),
+                            MediaGalleryItem.fromUrl(serverFirst ? global : server)),
+                    serverFirst ? ActionRow.of(serverButton, globalButton) : ActionRow.of(globalButton, serverButton));
+        }
+        return new MessageCreateBuilder().useComponentsV2(true).setComponents(card)
                 .setAllowedMentions(List.of()).mentionRepliedUser(false).build();
     }
 

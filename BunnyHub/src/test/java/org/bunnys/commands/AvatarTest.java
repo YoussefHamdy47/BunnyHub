@@ -12,6 +12,8 @@ import net.dv8tion.jda.api.components.mediagallery.MediaGallery;
 import net.dv8tion.jda.api.components.textdisplay.TextDisplay;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import java.util.List;
+import net.dv8tion.jda.api.components.section.Section;
+import net.dv8tion.jda.api.components.thumbnail.Thumbnail;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -37,45 +39,57 @@ class AvatarTest {
         return member;
     }
 
-    static List<String> texts(MessageCreateData view) {
+    static Container card(MessageCreateData view) {
         assertTrue(view.isUsingComponentsV2());
         assertTrue(view.getEmbeds().isEmpty());
-        assertTrue(view.getComponents().stream().noneMatch(Container.class::isInstance));
-        assertInstanceOf(MediaGallery.class, view.getComponents().get(2));
-        assertInstanceOf(ActionRow.class, view.getComponents().getLast());
-        return view.getComponents().stream().filter(c -> c instanceof TextDisplay).map(c -> ((TextDisplay) c).getContent()).toList();
+        assertEquals(1, view.getComponents().size());
+        return assertInstanceOf(Container.class, view.getComponents().getFirst());
+    }
+    static List<String> texts(MessageCreateData view) {
+        var parts = card(view).getComponents();
+        if (parts.getFirst() instanceof Section section)
+            return section.getContentComponents().stream().map(c -> ((TextDisplay) c).getContent()).toList();
+        return parts.stream().filter(c -> c instanceof TextDisplay).map(c -> ((TextDisplay) c).getContent()).toList();
     }
     static String image(MessageCreateData view) {
-        return view.getComponents().stream().filter(c -> c instanceof MediaGallery).map(c -> ((MediaGallery) c).getItems().getFirst().getUrl()).findFirst().orElseThrow();
+        var parts = card(view).getComponents();
+        if (parts.getFirst() instanceof Section section)
+            return assertInstanceOf(Thumbnail.class, section.getAccessory()).getUrl();
+        var items = assertInstanceOf(MediaGallery.class, parts.get(2)).getItems();
+        assertEquals(2, items.size());
+        assertNotEquals(items.getFirst().getUrl(), items.getLast().getUrl());
+        return items.getFirst().getUrl();
     }
     static List<Button> buttons(MessageCreateData view) {
-        return view.getComponents().stream().filter(c -> c instanceof ActionRow).flatMap(c -> ((ActionRow) c).getComponents().stream()).map(c -> (Button) c).toList();
+        return assertInstanceOf(ActionRow.class, card(view).getComponents().getLast()).getComponents()
+                .stream().map(Button.class::cast).toList();
     }
 
-    @Test void bothAvatarsAreLinkedAndPriorityPicksTheLargeImage() {
+    @Test void bothAvatarsAreLinkedAndPriorityOrdersBothImages() {
         try (var view = AvatarCommand.buildView(user(), withServerAvatar(), true, 4096)) {
             var texts = texts(view);
             assertEquals("### Server Bunny's Avatar", texts.get(0));
-            assertTrue(texts.get(1).matches("\\[Global Avatar]\\(.+\\) \\| \\[Server Avatar]\\(.+\\)"), texts.get(1));
+            assertTrue(texts.get(1).matches("\\[Server Avatar]\\(.+\\) \\| \\[Global Avatar]\\(.+\\)"), texts.get(1));
             assertTrue(image(view).contains("server.gif?size=4096"));
             assertEquals(2, texts.size(), "title and links only");
             var buttons = buttons(view);
             assertEquals(2, buttons.size());
-            assertEquals("Download Global Avatar", buttons.get(0).getLabel());
-            assertEquals("https://cdn.discordapp.com/avatars/123/a_avatar.gif?size=4096", buttons.get(0).getUrl());
-            assertEquals("Download Server Avatar", buttons.get(1).getLabel());
-            assertEquals("https://cdn.discordapp.com/guilds/9/users/123/avatars/server.png?size=4096", buttons.get(1).getUrl());
+            assertEquals("Download Global Avatar", buttons.get(1).getLabel());
+            assertEquals("https://cdn.discordapp.com/avatars/123/a_avatar.gif?size=4096", buttons.get(1).getUrl());
+            assertEquals("Download Server Avatar", buttons.get(0).getLabel());
+            assertEquals("https://cdn.discordapp.com/guilds/9/users/123/avatars/server.png?size=4096", buttons.get(0).getUrl());
         }
         try (var globalFirst = AvatarCommand.buildView(user(), withServerAvatar(), false, 1024)) {
             assertTrue(image(globalFirst).contains("a_avatar.gif?size=1024"));
         }
     }
 
-    @Test void globalOnlyShowsOneLinkAndOneButton() {
+    @Test void globalOnlyHasSizeLinksAndOneButton() {
         try (var view = AvatarCommand.buildView(user(), null, true, 2048)) {
             var texts = texts(view);
             assertEquals("### Bunny's Avatar", texts.get(0));
             assertTrue(texts.get(1).startsWith("[Global Avatar]("));
+            assertTrue(texts.get(2).contains("[512](") && texts.get(2).contains("[4096]("));
             assertFalse(texts.get(1).contains("|"));
             assertTrue(image(view).contains("a_avatar.gif?size=2048"), "server priority falls back to global");
             var buttons = buttons(view);
