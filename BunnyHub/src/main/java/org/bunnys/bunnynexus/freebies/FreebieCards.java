@@ -20,6 +20,7 @@ final class FreebieCards {
 
     static final String PRICE = "Price", ENDS = "Ends", LAUNCHER = "Launcher", REGION = "Region", MOBILE = "Mobile",
             HOW_TO_CLAIM = "How to claim";
+    static final String EPIC_CLAIM_LABEL = "Claim on Epic Games Store";
     static final String CLAIM_LABEL = "Claim Free Game";
 
     /** The launcher's badge emoji; 🎁 only for "Other". */
@@ -64,7 +65,7 @@ final class FreebieCards {
 
     /** The claim button: same label everywhere, the launcher's emoji. */
     static Button claimButton(FreebieOffer offer) {
-        return Button.link(offer.claimUrl().toString(), CLAIM_LABEL).withEmoji(Emoji.fromFormatted(emoji(offer.store())));
+        return Button.link(offer.claimUrl().toString(), offer.store() == FreebieStore.EPIC ? EPIC_CLAIM_LABEL : CLAIM_LABEL).withEmoji(Emoji.fromFormatted(emoji(offer.store())));
     }
 
     /** The button row of a single-game card when no Epic catalog facts are known: the claim button only. */

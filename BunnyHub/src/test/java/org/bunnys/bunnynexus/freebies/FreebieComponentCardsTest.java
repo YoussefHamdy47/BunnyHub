@@ -66,13 +66,13 @@ class FreebieComponentCardsTest {
         var texts = texts(card);
         assertTrue(texts.getFirst().startsWith("## [Game a](https://store.epicgames.com/en-US/p/a)"), texts.getFirst());
         var fields = texts.stream().filter(t -> t.startsWith("**Price:**")).findFirst().orElseThrow();
-        assertTrue(fields.contains("**Price:** **Free**"), fields);
+        assertTrue(fields.contains("**Price:** " + FreebieCards.emoji(FreebieStore.EPIC) + " **Free on Epic Games Store**"), fields);
         assertTrue(fields.contains("\n**Claim Window:** Ends <t:") && fields.contains(":R> · <t:"), fields);
         assertTrue(fields.contains("\n**Platforms:** PC, Epic Games Store"), fields);
         assertFalse(fields.contains("**Region**"), "no region line without a known restriction");
         assertEquals("-# " + m.footer(), texts.getLast());
         var labels = children(card, ActionRow.class).stream().flatMap(r -> r.getComponents().stream()).map(c -> ((Button) c).getLabel()).toList();
-        assertEquals(List.of(FreebieCards.CLAIM_LABEL, "Instant Checkout"), labels, "the same button policy as embed pages");
+        assertEquals(List.of("Claim on Epic Games Store", "Instant Checkout"), labels, "the same button policy as embed pages");
         assertTrue(FreebieMessages.carriesReference(posted(data), m.reference()));
         assertFalse(FreebieMessages.carriesReference(posted(data), member("b", LIVE).reference()));
     }
@@ -89,7 +89,7 @@ class FreebieComponentCardsTest {
         assertEquals(2, sections.size());
         for (int i = 0; i < 2; i++) {
             var button = (Button) sections.get(i).getAccessory();
-            assertEquals("Claim", button.getLabel());
+            assertEquals("Claim on Epic Games Store", button.getLabel());
             assertEquals(members.get(i).offer().claimUrl().toString(), button.getUrl());
         }
         var rows = children(card, ActionRow.class);
@@ -151,15 +151,19 @@ class FreebieComponentCardsTest {
         var expired = new FreebieAnnouncementCards.Member(placeholder, rated, one.deliveryId(), ENDED);
         var finished = card(new ArrayList<>(FreebieComponentCards.edit(List.of(expired), true, now, Optional.empty()).getComponents()));
         String saved = String.join("\n", texts(finished));
-        assertTrue(saved.contains("Climb together.") && saved.contains("~~$14.99~~") && saved.contains("Mostly Positive"), saved);
+        assertTrue(saved.contains("Climb together.") && saved.contains("Was free on Epic Games Store") && saved.contains("Mostly Positive"), saved);
         assertTrue(saved.contains("**Giveaway Ended**") && saved.contains("**Platforms:**"), saved);
         assertFalse(saved.contains("Claim Window") || saved.contains(placeholder.claimUrl().toString()), saved);
         assertFalse(children(finished, MediaGallery.class).isEmpty());
         assertTrue(children(finished, ActionRow.class).isEmpty());
         assertTrue(single.contains("Climb together."), single);
-        assertTrue(single.contains("**Price:** ~~$14.99~~ (Steam US) → **Free**"), single);
+        assertTrue(single.contains("**Price:** ~~$14.99~~ → " + FreebieCards.emoji(FreebieStore.EPIC) + " **Free on Epic Games Store**\n**Ratings:**"), single);
+        assertTrue(single.contains("-# Reference price from Steam US\n-# Powered by"), single);
+        assertEquals(single.indexOf("$14.99"), single.lastIndexOf("$14.99"));
         assertTrue(single.contains("**Ratings:** **Mostly Positive** · 78% of 4.2K Steam reviews"), single);
         var data = FreebieComponentCards.create(List.of(one, member("b", LIVE)), List.of(), false, now);
+        assertTrue(data.toData().toString().contains(FreebieCards.emoji(FreebieStore.EPIC) + " **Free on Epic Games Store**"));
+        assertTrue(data.toData().toString().contains("~~$14.99~~ → "));
         assertTrue(data.toData().toString().contains("Mostly Positive"), "each game of a several-game card has its line");
         assertFalse(String.join("\n", texts(card(new ArrayList<MessageTopLevelComponent>(FreebieComponentCards.create(List.of(member("b", LIVE)),
                 List.of(), false, now).getComponents())))).contains("Steam reviews"), "no rating found: no line");
@@ -190,7 +194,7 @@ class FreebieComponentCardsTest {
         var row = FreebieComponentCards.roleRow(top).orElseThrow();
         var button = (Button) row.getComponents().getFirst();
         assertEquals(FreebieSubscriptions.ROLE_BUTTON + ":" + ROLE, button.getCustomId());
-        assertEquals("Ping Me for Free Games", button.getLabel());
+        assertEquals("Toggle Free Game Alerts", button.getLabel());
         assertTrue(top.stream().noneMatch(c -> c instanceof net.dv8tion.jda.api.components.actionrow.ActionRow), "the button is inside the card");
         var claimRow = ((Container) top.get(1)).getComponents().stream()
                 .filter(c -> c instanceof net.dv8tion.jda.api.components.actionrow.ActionRow).findFirst().orElseThrow();
@@ -201,7 +205,7 @@ class FreebieComponentCardsTest {
         var moved = new ArrayList<MessageTopLevelComponent>(FreebieComponentCards.edit(List.of(member("a", LIVE)), false, now,
                 Optional.empty(), Optional.empty(), Optional.of(old)).getComponents());
         assertTrue(moved.stream().noneMatch(c -> c instanceof net.dv8tion.jda.api.components.actionrow.ActionRow));
-        assertEquals("Ping Me for Free Games", ((Button) FreebieComponentCards.roleRow(moved).orElseThrow().getComponents().getFirst()).getLabel());
+        assertEquals("Toggle Free Game Alerts", ((Button) FreebieComponentCards.roleRow(moved).orElseThrow().getComponents().getFirst()).getLabel());
         assertSame(ad, top.getLast(), "the ad stays last");
         assertEquals(Optional.of(ad), FreebieComponentCards.adCard(top));
 

@@ -52,7 +52,7 @@ final class FreebieComponentCards {
     }
 
     /**
-     * {@code roleButton}: the channel's ping role, offered as a "Ping Me for Free Games" button inside the card. The mention line is
+     * {@code roleButton}: the channel's ping role, offered as a "Toggle Free Game Alerts" button inside the card. The mention line is
      * the mentions alone: the card already says what was posted.
      */
     static MessageCreateData create(List<Member> members, List<String> pingRoles, boolean checkout, Instant now, Optional<Container> ad,
@@ -247,7 +247,8 @@ final class FreebieComponentCards {
             parts.add(Separator.createDivider(Separator.Spacing.SMALL));
             parts.addAll(rows);
         }
-        parts.add(TextDisplay.of(SUBTEXT + m.footer() + FreebieInvite.line()));
+        String note = detail == Detail.FULL ? comparison(m).map(c -> SUBTEXT + c + "\n").orElse("") : "";
+        parts.add(TextDisplay.of(note + SUBTEXT + m.footer() + FreebieInvite.line()));
         return Container.of(parts);
     }
 
@@ -293,8 +294,10 @@ final class FreebieComponentCards {
                 var mobile = m.facts().publicVariants(now);
                 if (!mobile.isEmpty()) body.append("\n").append(SUBTEXT).append("📱 ").append(mobileLine(m, mobile, now));
             }
+            // Keep each comparison with its own game on mixed pages.
+            if (detail == Detail.FULL) comparison(m).ifPresent(c -> body.append("\n").append(SUBTEXT).append(c));
             if (ended) parts.add(TextDisplay.of(body.toString()));
-            else parts.add(Section.of(Button.link(offer.claimUrl().toString(), "Claim")
+            else parts.add(Section.of(Button.link(offer.claimUrl().toString(), offer.store() == FreebieStore.EPIC ? FreebieCards.EPIC_CLAIM_LABEL : "Claim")
                     .withEmoji(Emoji.fromFormatted(FreebieCards.emoji(offer.store()))), TextDisplay.of(body.toString())));
         }
         if (checkout) FreebieAnnouncementCards.combined(members, now).ifPresent(button -> {
@@ -328,10 +331,19 @@ final class FreebieComponentCards {
 
     static String cardPrice(Member m) {
         var offer = m.offer();
-        if (offer.worth().isPresent() || offer.bonus() || offer.dlc() || offer.store() != FreebieStore.EPIC)
+        if (offer.bonus() || offer.dlc() || offer.store() != FreebieStore.EPIC)
             return price(offer);
-        return m.facts().rating().map(r -> r.usPrice())
-                .map(value -> "~~" + value + "~~ (Steam US) → **Free**").orElseGet(() -> price(offer));
+        String giveaway = FreebieCards.emoji(offer.store()) + " "
+                + (m.status() == Status.ENDED ? "**Was free on Epic Games Store**" : "**Free on Epic Games Store**");
+        return offer.worth().or(() -> m.facts().rating().map(r -> r.usPrice()))
+                .map(w -> "~~" + text(w, 40) + "~~ → " + giveaway).orElse(giveaway);
+    }
+
+    private static Optional<String> comparison(Member m) {
+        var offer = m.offer();
+        if (offer.store() != FreebieStore.EPIC || offer.worth().isPresent() || offer.bonus() || offer.dlc())
+            return Optional.empty();
+        return m.facts().rating().map(r -> r.usPrice()).map(value -> "Reference price from Steam US");
     }
 
     static String price(FreebieOffer offer) {

@@ -37,7 +37,7 @@ class FreebieLifecycleMessagesTest {
 
         var row = buttons(alert.getComponents());
         assertEquals(1, row.size(), "the claim button only, no spacers");
-        assertEquals("Claim Free Game", row.getFirst().getLabel());
+        assertEquals("Claim on Epic Games Store", row.getFirst().getLabel());
         var before = row.stream().map(Button::getLabel).toList();
         var after = buttons(edit.getComponents()).stream().map(Button::getLabel).toList();
         assertTrue(before.stream().anyMatch(l -> l.startsWith("Claim")));

@@ -38,7 +38,7 @@ class FreebiePresentationTest {
                 var row = message.getComponents().getFirst().asActionRow().getComponents();
                 assertEquals(1, row.size(), "no spacer buttons");
                 var button = row.getFirst().asButton();
-                assertEquals("Claim Free Game", button.getLabel());
+                assertEquals(store == FreebieStore.EPIC ? "Claim on Epic Games Store" : "Claim Free Game", button.getLabel());
                 assertEquals(offer.claimUrl().toString(), button.getUrl());
                 if (store == FreebieStore.OTHER) {
                     assertTrue(card.getTitle().startsWith("🎁"));
