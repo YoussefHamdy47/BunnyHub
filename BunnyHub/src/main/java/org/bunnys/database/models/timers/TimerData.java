@@ -12,6 +12,10 @@ public class TimerData implements VersionedDocument {
     @BsonId
     private ObjectId id;
 
+    private String streakTimezone = "UTC";
+    public String getStreakTimezone() { return streakTimezone == null ? "UTC" : streakTimezone; }
+    public void setStreakTimezone(String zone) { streakTimezone = zone; }
+
     private Account account;
     private Semester currentSemester = new Semester();
     private Session sessionData = new Session();

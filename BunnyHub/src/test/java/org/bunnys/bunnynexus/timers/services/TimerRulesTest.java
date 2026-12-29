@@ -21,6 +21,64 @@ class TimerRulesTest {
         } finally { Locale.setDefault(old); }
     }
 
+    @Test void cairoHistoryRepairsBothCountersAndExcludesRunningSession() {
+        var timer = new TimerData();
+        var semester = timer.getCurrentSemester();
+        semester.setStreak(1);
+        semester.setLongestStreak(4);
+        timer.setStreakTimezone("Africa/Cairo");
+        for (String start : List.of("01T21:00", "01T22:30", "02T12:00", "03T15:00", "04T21:30", "05T21:00", "06T21:00"))
+            semester.getSessionStartTimes().add(Instant.parse("2026-01-" + start + ":00Z").toEpochMilli());
+        var session = timer.getSessionData();
+        session.setSessionStartTime(new java.util.Date(semester.getSessionStartTimes().getLast()));
+        long now = Instant.parse("2026-01-06T21:30:00Z").toEpochMilli();
+        assertEquals(5, TimerStats.streak(timer, now).current());
+        session.setSessionStartTime(null);
+        SessionProgress.updateStreak(timer, now);
+        assertEquals(6, semester.getStreak());
+        assertEquals(6, semester.getLongestStreak());
+        assertEquals(0, TimerStats.streak(timer, now + 172800000L).current());
+        assertEquals(6, TimerStats.streak(timer, now + 172800000L).longest());
+    }
+
+    @Test void overnightSessionHasExactly24HoursToResumeAndRunningTimerHoldsTheStreak() {
+        var timer = new TimerData();
+        var semester = timer.getCurrentSemester();
+        long start = Instant.parse("2026-01-01T22:45:00Z").toEpochMilli();
+        long end = Instant.parse("2026-01-02T01:15:00Z").toEpochMilli();
+        long deadline = end + 86_400_000L;
+        semester.getSessionStartTimes().add(start);
+        semester.getSessionEndsByStart().put(Long.toString(start), end);
+        assertEquals(1, TimerStats.streak(timer, deadline).current());
+        assertEquals(0, TimerStats.streak(timer, deadline + 1).current());
+        semester.getSessionStartTimes().add(deadline);
+        timer.getSessionData().setSessionStartTime(new java.util.Date(deadline));
+        assertEquals(1, TimerStats.streak(timer, deadline + 60000).current());
+        timer.getSessionData().setSessionStartTime(null);
+        assertEquals(2, TimerStats.streak(timer, deadline + 60000).current());
+        semester.getSessionStartTimes().set(1, deadline + 1);
+        assertEquals(1, TimerStats.streak(timer, deadline + 60000).current());
+    }
+
+    @Test void consecutiveStudyDaysSurviveAGapLongerThan24Hours() {
+        var timer = new TimerData();
+        long start = Instant.parse("2026-01-01T17:00:00Z").toEpochMilli();
+        long next = Instant.parse("2026-01-02T19:00:00Z").toEpochMilli();
+        timer.getCurrentSemester().getSessionStartTimes().addAll(List.of(start, next));
+        timer.getCurrentSemester().getSessionEndsByStart().put(Long.toString(start), start + 3600000);
+        assertEquals(2, TimerStats.streak(timer, next + 60000).current());
+    }
+
+    @Test void lateFinishCreditsStartDateAndMissedDayBreaksRun() {
+        var timer = new TimerData();
+        var times = timer.getCurrentSemester().getSessionStartTimes();
+        for (String start : List.of("01", "02", "04"))
+            times.add(Instant.parse("2026-01-" + start + "T23:50:00Z").toEpochMilli());
+        var result = TimerStats.streak(timer, Instant.parse("2026-01-05T01:00:00Z").toEpochMilli());
+        assertEquals(1, result.current());
+        assertEquals(2, result.longest());
+    }
+
     @Test void streakCountsCalendarDaysInsteadOfElapsed24HourWindows() {
         TimerData timer = new TimerData();
         SessionProgress.updateStreak(timer, Instant.parse("2026-01-01T23:50:00Z").toEpochMilli());

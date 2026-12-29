@@ -6,7 +6,8 @@ import org.bunnys.database.models.timers.TimerData;
 import org.bunnys.database.models.user.BunnyUser;
 import org.bunnys.utils.Durations;
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
+import org.bunnys.bunnynexus.timers.TimerStats;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.ArrayList;
@@ -51,13 +52,21 @@ final class SessionProgress {
         return result;
     }
 
-    /** Streaks count calendar days in UTC, independent of server timezone and session hour. */
+    /** Rebuild after clearing the running session, with a fallback for legacy records. */
     static void updateStreak(TimerData timerData, long now) {
         var semester = timerData.getCurrentSemester();
-        var today = Instant.ofEpochMilli(now).atZone(ZoneOffset.UTC).toLocalDate();
+        if (!semester.getSessionStartTimes().isEmpty()) {
+            var history = TimerStats.streak(timerData, now);
+            semester.setStreak(history.current());
+            semester.setLongestStreak(history.longest());
+            semester.setLastStreakUpdate(new Date(history.lastStart()));
+            return;
+        }
+        var zone = ZoneId.of(timerData.getStreakTimezone());
+        var today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate();
         Date lastUpdate = semester.getLastStreakUpdate();
         long days = lastUpdate == null ? Long.MAX_VALUE
-                : ChronoUnit.DAYS.between(lastUpdate.toInstant().atZone(ZoneOffset.UTC).toLocalDate(), today);
+                : ChronoUnit.DAYS.between(lastUpdate.toInstant().atZone(zone).toLocalDate(), today);
         if (days > 1) semester.setStreak(1);
         else if (days == 1) semester.setStreak(semester.getStreak() + 1);
         if (days > 0) semester.setLastStreakUpdate(new Date(now));

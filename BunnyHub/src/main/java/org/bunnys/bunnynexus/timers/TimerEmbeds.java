@@ -116,7 +116,7 @@ final class TimerEmbeds {
         String streakSb = "✦ Active Streak: `" + stats.getCurrentStreak() + " Days` 🔥\n" +
                 "✦ Longest Streak: `" + stats.getLongestStreak() + " Days` 🔥\n" +
                 "✦ Average Start Time: " + avgStartTime + "\n\u200B";
-        embed.addField("✦ Streaks & Habits", streakSb, false);
+        embed.addField("✦ Streaks & Habits · " + cachedTimerData.getStreakTimezone(), streakSb, false);
 
         String breakSb = "✦ Total Recovery Time: `" + formatMs(stats.getBreakTime()) + "`\n" +
                 "✦ Break Count: `" + stats.getBreakCount() + "`\n" +

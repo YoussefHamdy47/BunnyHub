@@ -230,8 +230,17 @@ public class Timers {
         return refreshed.build();
     }
 
-    public MessageEmbed statDisplay() {
+    public MessageEmbed statDisplay(String timezone) {
         checkSemester();
+        if (timezone != null) {
+            String zone = timezone.strip();
+            if (!java.time.ZoneId.getAvailableZoneIds().contains(zone))
+                throw new InputFailure("Use a time zone such as Africa/Cairo, Europe/London or UTC.");
+            if (!zone.equals(cachedTimerData.getStreakTimezone())) {
+                cachedTimerData.setStreakTimezone(zone);
+                DB.save(TimerData.class, "TimerData", Filters.eq("account.userID", userId), cachedTimerData);
+            }
+        }
         return embeds().statistics();
     }
 

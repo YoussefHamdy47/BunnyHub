@@ -201,11 +201,12 @@ public final class TimerSessionService {
         long points = LevelEngine.calculateXP(rewardedMinutes);
         var rank = SessionProgress.applyRank(userData, points);
         var level = SessionProgress.applyLevel(timerData, points);
-        SessionProgress.updateStreak(timerData, now);
 
         OptionalDouble adjustedFrom = confirmation.reportedStudySecs().isPresent() ? OptionalDouble.of(clock.activeStudy()) : OptionalDouble.empty();
         String recap = SessionProgress.recap(startMs, clock, study, adjustedFrom, breakCount, subjectTimes, points, rewardedMinutes);
+        timerData.getCurrentSemester().getSessionEndsByStart().put(Long.toString(startMs), now);
         clearSessionFields(session);
+        SessionProgress.updateStreak(timerData, now);
         TimerStore.saveProgress(userId, userData, timerData);
 
         var jda = interaction.getJDA();

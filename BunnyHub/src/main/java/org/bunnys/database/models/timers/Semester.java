@@ -3,6 +3,8 @@ package org.bunnys.database.models.timers;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 /** One semester: its courses, sessions, study time and rank. Archived to {@code SemesterHistory} when it ends. */
 public class Semester {
@@ -12,6 +14,13 @@ public class Semester {
     private double semesterTime = 0.0;
     private List<Subject> semesterSubjects = new ArrayList<>();
     private List<Long> sessionStartTimes = new ArrayList<>(); // TS uses Numbers for timestamps
+    // Mongo document keys are strings. Older sessions have no recorded end.
+    private Map<String, Long> sessionEndsByStart = new HashMap<>();
+    public Map<String, Long> getSessionEndsByStart() { return sessionEndsByStart; }
+    public void setSessionEndsByStart(Map<String, Long> ends) {
+        sessionEndsByStart = ends == null ? new HashMap<>() : new HashMap<>(ends);
+    }
+
     private double totalBreakTime = 0.0;
     private int breakCount = 0;
     private double longestSession = 0.0;

@@ -12,8 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
+import java.time.ZoneId;
 
 /** Read-only study statistics derived from a user's timer and account documents, for {@code /timer stats}. */
 public record TimerStats(TimerData timerData, BunnyUser userData) {
@@ -147,18 +146,55 @@ public record TimerStats(TimerData timerData, BunnyUser userData) {
         return userData != null ? userData.calculateCumulativeGPA() : 0.0;
     }
 
-    /** The stored streak only changes when a session ends, so report a lapsed streak as broken. */
+    public record Streak(int current, int longest, long lastStart) {}
+
+    /** A completed session credits its start date once. The running session is already in the history. */
+    public static Streak streak(TimerData data, long now) {
+        Semester semester = data.getCurrentSemester();
+        if (semester == null) return new Streak(0, 0, 0);
+        var zone = ZoneId.of(data.getStreakTimezone());
+        var running = data.getSessionData() == null ? null : data.getSessionData().getSessionStartTime();
+        // A running timer holds the streak it started with, without earning a day yet.
+        long checkAt = running == null ? now : Math.min(now, running.getTime());
+        long today = Instant.ofEpochMilli(checkAt).atZone(zone).toLocalDate().toEpochDay();
+        var starts = new java.util.TreeSet<Long>();
+        for (Long start : semester.getSessionStartTimes()) {
+            if (start != null && start <= now && (running == null || start != running.getTime()))
+                starts.add(start);
+        }
+        if (starts.isEmpty()) {
+            var last = semester.getLastStreakUpdate();
+            boolean active = last != null && last.toInstant().atZone(zone).toLocalDate().toEpochDay() >= today - 1;
+            return new Streak(active ? semester.getStreak() : 0, semester.getLongestStreak(), 0);
+        }
+        long previousDay = Long.MIN_VALUE;
+        Long lastEnd = null;
+        int run = 0, best = 0;
+        for (long start : starts) {
+            long day = Instant.ofEpochMilli(start).atZone(zone).toLocalDate().toEpochDay();
+            if (day != previousDay) {
+                run = connected(previousDay, day, lastEnd, start) ? run + 1 : 1;
+                best = Math.max(best, run);
+                previousDay = day;
+            }
+            lastEnd = semester.getSessionEndsByStart().get(Long.toString(start));
+            if (lastEnd != null && (lastEnd < start || lastEnd > now)) lastEnd = null;
+        }
+        boolean active = connected(previousDay, today, lastEnd, checkAt);
+        return new Streak(active ? run : 0, best, starts.last());
+    }
+
+    // Daily study survives a later start tomorrow. Overnight sessions also get 24 hours from stop.
+    private static boolean connected(long previousDay, long day, Long end, long next) {
+        return previousDay >= day - 1 || (end != null && next >= end && next - end <= 86_400_000L);
+    }
+
     public int getCurrentStreak() {
         return currentStreak(System.currentTimeMillis());
     }
 
     public int currentStreak(long now) {
-        Semester semester = timerData.getCurrentSemester();
-        if (semester == null || semester.getLastStreakUpdate() == null)
-            return 0;
-        var today = Instant.ofEpochMilli(now).atZone(ZoneOffset.UTC).toLocalDate();
-        var last = semester.getLastStreakUpdate().toInstant().atZone(ZoneOffset.UTC).toLocalDate();
-        return ChronoUnit.DAYS.between(last, today) > 1 ? 0 : semester.getStreak();
+        return streak(timerData, now).current();
     }
 
     /**
@@ -179,7 +215,7 @@ public record TimerStats(TimerData timerData, BunnyUser userData) {
     }
 
     public int getLongestStreak() {
-        return timerData.getCurrentSemester() != null ? timerData.getCurrentSemester().getLongestStreak() : 0;
+        return streak(timerData, System.currentTimeMillis()).longest();
     }
 
     public String generateProgressBar(int percentageComplete) {
