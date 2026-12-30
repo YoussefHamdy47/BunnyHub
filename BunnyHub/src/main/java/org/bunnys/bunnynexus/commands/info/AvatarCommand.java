@@ -36,11 +36,12 @@ public final class AvatarCommand {
         // The user menu is about this server, so it leads with the server avatar; the slash command with the global one.
         boolean serverFirst = "Server".equalsIgnoreCase(context.getString("priority", context instanceof UserContext ? "Server" : "Global"));
         int size = context.getInt("size", 2048);
-        Thread.startVirtualThread(() -> send(context, user, member, serverFirst, size));
+        boolean decorated = context.getBool("decorated", true);
+        Thread.startVirtualThread(() -> send(context, user, member, serverFirst, size, decorated));
     }
 
-    private static void send(CommandContext context, User user, Member member, boolean serverFirst, int size) {
-        var decoration = AvatarDecoration.resolve(user, member, serverFirst, size);
+    private static void send(CommandContext context, User user, Member member, boolean serverFirst, int size, boolean decorated) {
+        var decoration = decorated ? AvatarDecoration.resolve(user, member, serverFirst, size) : null;
         try (var message = buildView(user, member, serverFirst, size, decoration)) {
             context.replyMessage(message);
         } catch (RuntimeException error) {
@@ -75,7 +76,7 @@ public final class AvatarCommand {
             String links = "[Global Avatar](" + global + ")" + (hasServer ? " | [Server Avatar](" + server + ")" : "");
             var image = MediaGalleryItem.fromFile(FileUpload.fromData(decorated.bytes(), decorated.name()));
             var buttons = ActionRow.of(Button.link(original, "Download Original"),
-                    Button.secondary("avatar_decorated", "View Decorated"),
+                    Button.secondary("avatar_decorated", "Save Decorated"),
                     Button.link(decorated.decorationUrl(), "Download Decoration"));
             var decoratedCard = Container.of(heading, TextDisplay.of(links), MediaGallery.of(image), buttons);
             return new MessageCreateBuilder().useComponentsV2(true).setComponents(decoratedCard)

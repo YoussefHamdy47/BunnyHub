@@ -38,6 +38,11 @@ final class AvatarDecoration {
                 .filter(s -> s.matches("[a-zA-Z0-9_-]{1,128}")).orElse(null);
     }
 
+    static String decorationUrl(String asset) {
+        // The transformed CDN path defaults to a 128px still. Keep the native PNG/APNG.
+        return "https://cdn.discordapp.com/avatar-decoration-presets/" + asset + ".png";
+    }
+
     static Preview resolve(User user, Member member, boolean serverFirst, int size) {
         try {
             boolean server = serverFirst && member != null && member.getAvatarId() != null;
@@ -49,13 +54,13 @@ final class AvatarDecoration {
             }
             if (asset == null) asset = asset(fetch(user, Route.Users.GET_USER.compile(user.getId())));
             if (asset == null) return null;
-            String decoration = "https://cdn.discordapp.com/avatar-decoration-presets/" + asset + ".png?passthrough=false";
+            String decoration = decorationUrl(asset);
             String original = server ? AvatarCommand.serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId())
                     : AvatarCommand.globalDownload(user);
             if (!SLOT.tryAcquire(3, TimeUnit.SECONDS)) return null;
             try {
-                int pixels = Math.min(512, size);
-                return render(download(original.replace("?size=4096", "?size=" + pixels)),
+                int pixels = Math.min(2048, size);
+                return render(download(original.replace("?size=4096", "?size=" + Math.min(pixels, original.contains(".gif?") ? 512 : 2048))),
                         download(decoration), decoration, pixels);
             } finally { SLOT.release(); }
         } catch (Exception failure) {

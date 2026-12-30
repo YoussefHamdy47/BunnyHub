@@ -11,7 +11,10 @@ if sys.platform == "linux":
 Image.MAX_IMAGE_PIXELS = 2048 * 2048
 base, overlay = Image.open("base"), Image.open("overlay")
 animated = any(getattr(im, "is_animated", False) for im in (base, overlay))
-size = min(int(sys.argv[1]), 384 if animated else 512)
+# Keep long loops within the worker memory limit, especially when both tracks move.
+requested = int(sys.argv[1])
+frame_count = sum(min(im.n_frames, 150) for im in (base, overlay))
+size = min(requested, (384 if frame_count > 140 else 512) if animated else 2048)
 diameter = round(size / 1.2)
 offset = (size - diameter) // 2
 mask = Image.new("L", (diameter * 3,) * 2)
@@ -48,7 +51,16 @@ def at(track, time):
 
 a, b = frames(base, True), frames(overlay, False)
 if not animated:
-    Image.alpha_composite(at(a, 0), at(b, 0)).save("preview", "PNG")
+    still = Image.alpha_composite(at(a, 0), at(b, 0))
+    # A noisy 2048px image can exceed the bot's upload budget.
+    import io
+    buffer = io.BytesIO()
+    still.save(buffer, "PNG")
+    if buffer.tell() > 8 << 20:
+        still.resize((1024, 1024), Image.Resampling.LANCZOS).save("preview", "PNG")
+    else:
+        with open("preview", "wb") as output:
+            output.write(buffer.getbuffer())
 else:
     periods = [period for items, period in (a, b) if len(items) > 1]
     period = math.lcm(*periods) if periods else 100

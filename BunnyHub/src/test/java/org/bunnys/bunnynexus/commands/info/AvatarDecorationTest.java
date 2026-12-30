@@ -17,6 +17,8 @@ import static org.mockito.Mockito.*;
 
 class AvatarDecorationTest {
     @Test void decorationsAreOptionalAndConfinedToCdnAssets() {
+        assertEquals("https://cdn.discordapp.com/avatar-decoration-presets/a_test.png",
+                AvatarDecoration.decorationUrl("a_test"));
         assertNull(AvatarDecoration.asset(DataObject.empty()));
         assertNull(AvatarDecoration.asset(DataObject.fromJson("{\"avatar_decoration_data\":null}")));
         for (String asset : List.of("a_123abc", "../escape", "fake?url=x")) {
@@ -39,6 +41,7 @@ class AvatarDecorationTest {
             var buttons = ((ActionRow) parts.getLast()).getButtons();
             assertEquals(3, buttons.size());
             assertEquals(AvatarCommand.globalDownload(user), buttons.get(0).getUrl());
+            assertEquals("Save Decorated", buttons.get(1).getLabel());
             assertEquals("avatar_decorated", buttons.get(1).getCustomId());
             assertEquals(layer, buttons.getLast().getUrl());
         }

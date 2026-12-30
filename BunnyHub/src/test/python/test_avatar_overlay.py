@@ -9,6 +9,17 @@ from PIL import Image, ImageDraw
 
 
 class AvatarAnimationTest(unittest.TestCase):
+    def test_large_static_preview(self):
+        script = Path(__file__).resolve().parents[2] / "main/resources/avatar_overlay.py"
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            Image.new("RGB", (2048, 2048), "blue").save(work / "base", "PNG")
+            Image.new("RGBA", (288, 288)).save(work / "overlay", "PNG")
+            subprocess.run([sys.executable, "-I", str(script), "2048"], cwd=work, check=True, timeout=15)
+            with Image.open(work / "preview") as result:
+                self.assertEqual((2048, 2048), result.size)
+                self.assertEqual("PNG", result.format)
+
     def test_independent_gif_and_apng_motion(self):
         script = Path(__file__).resolve().parents[2] / "main/resources/avatar_overlay.py"
         with tempfile.TemporaryDirectory() as folder:
