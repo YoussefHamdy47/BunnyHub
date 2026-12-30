@@ -1,5 +1,8 @@
 package org.bunnys.bunnynexus.commands.info;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.util.concurrent.Executors;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.requests.Route;
@@ -22,8 +25,12 @@ final class AvatarDecoration {
     private AvatarDecoration() {}
     private static final Semaphore SLOT = new Semaphore(1);
     private static final int LIMIT = 8 * 1024 * 1024;
+    private static final Cache<String, Preview> CACHE = Caffeine.newBuilder()
+            .maximumWeight(16 * 1024 * 1024)
+            .weigher((String key, Preview value) -> value.bytes().length)
+            .expireAfterWrite(Duration.ofMinutes(10)).build();
     private static final OkHttpClient CDN = new OkHttpClient.Builder()
-            .followRedirects(false).followSslRedirects(false).callTimeout(Duration.ofSeconds(6)).build();
+            .followRedirects(false).followSslRedirects(false).callTimeout(Duration.ofSeconds(4)).build();
 
     record Preview(String decorationUrl, byte[] bytes, String name) {}
 
@@ -44,6 +51,8 @@ final class AvatarDecoration {
     }
 
     static Preview resolve(User user, Member member, boolean serverFirst, int size) {
+        String stage = "profile";
+        long start = System.nanoTime();
         try {
             boolean server = serverFirst && member != null && member.getAvatarId() != null;
             String asset = null;
@@ -57,15 +66,36 @@ final class AvatarDecoration {
             String decoration = decorationUrl(asset);
             String original = server ? AvatarCommand.serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId())
                     : AvatarCommand.globalDownload(user);
-            if (!SLOT.tryAcquire(3, TimeUnit.SECONDS)) return null;
+            int pixels = Math.min(2048, size);
+            String key = original + "|" + asset + "|" + pixels;
+            Preview cached = CACHE.getIfPresent(key);
+            if (cached != null) return cached;
+            if (!SLOT.tryAcquire(2, TimeUnit.SECONDS)) {
+                BunnyLog.warning("[Avatar] Renderer busy; showing original");
+                return null;
+            }
             try {
-                int pixels = Math.min(2048, size);
-                return render(download(original.replace("?size=4096", "?size=" + Math.min(pixels, original.contains(".gif?") ? 512 : 2048))),
-                        download(decoration), decoration, pixels);
+                cached = CACHE.getIfPresent(key);
+                if (cached != null) return cached;
+                String source = original.replace("?size=4096", "?size=" + Math.min(pixels, original.contains(".gif?") ? 512 : 2048));
+                byte[] base, layer;
+                try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                    var background = pool.submit(() -> download(source));
+                    var foreground = pool.submit(() -> download(decoration));
+                    stage = "avatar CDN";
+                    base = background.get();
+                    stage = "decoration CDN";
+                    layer = foreground.get();
+                }
+                stage = "render";
+                Preview result = render(base, layer, decoration, pixels);
+                CACHE.put(key, result);
+                BunnyLog.success("[Avatar] " + result.name() + " in " + (System.nanoTime() - start) / 1_000_000 + " ms");
+                return result;
             } finally { SLOT.release(); }
         } catch (Exception failure) {
             if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
-            BunnyLog.warning("[Avatar] Showing original: " + failure.getClass().getSimpleName());
+            BunnyLog.warning("[Avatar] Showing original after " + stage + " failure: " + failure.getClass().getSimpleName());
             return null;
         }
     }
@@ -74,7 +104,10 @@ final class AvatarDecoration {
         var request = new Request.Builder().url(url).build();
         if (!request.url().host().equals("cdn.discordapp.com")) throw new IOException("Invalid CDN");
         try (var response = CDN.newCall(request).execute()) {
-            if (!response.isSuccessful() || response.body() == null) throw new IOException("CDN unavailable");
+            if (!response.isSuccessful() || response.body() == null) {
+                BunnyLog.warning("[Avatar] CDN HTTP " + response.code());
+                throw new IOException("CDN unavailable");
+            }
             byte[] bytes = response.body().byteStream().readNBytes(LIMIT + 1);
             if (bytes.length > LIMIT) throw new IOException("Oversize avatar");
             return bytes;
@@ -101,8 +134,10 @@ final class AvatarDecoration {
             builder.environment().keySet().removeIf(k -> !k.equalsIgnoreCase("PATH") && !k.equalsIgnoreCase("SystemRoot"));
             Process process = builder.start();
             try {
-                if (!process.waitFor(15, TimeUnit.SECONDS) || process.exitValue() != 0)
-                    throw new IOException("Renderer unavailable");
+                if (!process.waitFor(5, TimeUnit.SECONDS))
+                    BunnyLog.warning("[Avatar] Render exceeded 5s; using decorated still if available");
+                else if (process.exitValue() != 0)
+                    BunnyLog.warning("[Avatar] Renderer exited " + process.exitValue() + "; using decorated still if available");
             } finally {
                 if (process.isAlive()) process.destroyForcibly().waitFor();
             }
@@ -110,7 +145,7 @@ final class AvatarDecoration {
             byte[] bytes = Files.readAllBytes(output);
             return new Preview(url, bytes, bytes[0] == 'G' ? "decorated.gif" : "decorated.png");
         } finally {
-            for (var file : new Path[]{output, overlay, base, program, dir}) Files.deleteIfExists(file);
+            for (var file : new Path[]{dir.resolve("animation"), dir.resolve("still"), output, overlay, base, program, dir}) Files.deleteIfExists(file);
         }
     }
 }
