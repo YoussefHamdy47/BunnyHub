@@ -1,0 +1,67 @@
+"""Composite a Discord avatar and its transparent decoration on a shared timeline."""
+import math
+import sys
+from PIL import Image, ImageDraw, ImageOps
+
+if sys.platform == "linux":
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (384 << 20, 384 << 20))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (9 << 20, 9 << 20))
+
+Image.MAX_IMAGE_PIXELS = 2048 * 2048
+base, overlay = Image.open("base"), Image.open("overlay")
+animated = any(getattr(im, "is_animated", False) for im in (base, overlay))
+size = min(int(sys.argv[1]), 384 if animated else 512)
+diameter = round(size / 1.2)
+offset = (size - diameter) // 2
+mask = Image.new("L", (diameter * 3,) * 2)
+ImageDraw.Draw(mask).ellipse((0, 0, mask.width - 1, mask.height - 1), fill=255)
+mask = mask.resize((diameter,) * 2, Image.Resampling.LANCZOS)
+
+
+def frames(image, avatar):
+    result, elapsed = [], 0
+    for index in range(int(image.info.get("default_image", False)), min(image.n_frames, 300)):
+        image.seek(index)
+        duration = max(20, int(image.info.get("duration", 100) or 100))
+        if elapsed >= 10000:
+            break
+        if result and elapsed < len(result) * 67:
+            elapsed += duration
+            continue
+        rgba = image.convert("RGBA")
+        if avatar:
+            crop = ImageOps.fit(rgba, (diameter,) * 2, method=Image.Resampling.LANCZOS)
+            frame = Image.new("RGBA", (size, size))
+            frame.paste(crop, (offset, offset), mask)
+        else:
+            frame = rgba.resize((size, size), Image.Resampling.LANCZOS)
+        result.append((elapsed, frame))
+        elapsed += duration
+    return result, elapsed
+
+
+def at(track, time):
+    frames, period = track
+    return next(frame for start, frame in reversed(frames) if start <= time % period)
+
+
+a, b = frames(base, True), frames(overlay, False)
+if not animated:
+    Image.alpha_composite(at(a, 0), at(b, 0)).save("preview", "PNG")
+else:
+    periods = [period for items, period in (a, b) if len(items) > 1]
+    period = math.lcm(*periods) if periods else 100
+    if period > 10000:
+        period = min(max(periods), 10000)
+    count = max(1, round(period / 70))
+    output = []
+    for i in range(count):
+        time = i * period // count
+        frame = Image.alpha_composite(at(a, time), at(b, time))
+        indexed = frame.convert("RGB").quantize(colors=255)
+        indexed.paste(255, mask=frame.getchannel("A").point(lambda x: 255 if x < 100 else 0))
+        output.append(indexed)
+    delays = [10 * (round((i + 1) * period / count / 10) - round(i * period / count / 10)) for i in range(count)]
+    output[0].save("preview", "GIF", save_all=True, append_images=output[1:], duration=delays,
+                   loop=0, disposal=2, transparency=255, optimize=False)

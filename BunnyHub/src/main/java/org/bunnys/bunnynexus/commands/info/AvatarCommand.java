@@ -17,6 +17,7 @@ import org.bunnys.utils.SystemEmbeds;
 import net.dv8tion.jda.api.components.container.Container;
 import net.dv8tion.jda.api.components.section.Section;
 import java.util.List;
+import net.dv8tion.jda.api.utils.FileUpload;
 
 /** One large avatar preview with original-resolution downloads. */
 public final class AvatarCommand {
@@ -34,7 +35,13 @@ public final class AvatarCommand {
     private static void respond(CommandContext context, User user, Member member) {
         // The user menu is about this server, so it leads with the server avatar; the slash command with the global one.
         boolean serverFirst = "Server".equalsIgnoreCase(context.getString("priority", context instanceof UserContext ? "Server" : "Global"));
-        try (var message = buildView(user, member, serverFirst, context.getInt("size", 2048))) {
+        int size = context.getInt("size", 2048);
+        Thread.startVirtualThread(() -> send(context, user, member, serverFirst, size));
+    }
+
+    private static void send(CommandContext context, User user, Member member, boolean serverFirst, int size) {
+        var decoration = AvatarDecoration.resolve(user, member, serverFirst, size);
+        try (var message = buildView(user, member, serverFirst, size, decoration)) {
             context.replyMessage(message);
         } catch (RuntimeException error) {
             String reference = ErrorReporter.report("avatar", null, error);
@@ -43,6 +50,11 @@ public final class AvatarCommand {
     }
 
     public static MessageCreateData buildView(User user, Member member, boolean serverFirst, int size) {
+        return buildView(user, member, serverFirst, size, null);
+    }
+
+    static MessageCreateData buildView(User user, Member member, boolean serverFirst, int size,
+                                       AvatarDecoration.Preview decorated) {
         if (size < 16 || size > 4096 || (size & (size - 1)) != 0)
             throw new IllegalArgumentException("Avatar resolution must be a power of two between 16 and 4096.");
         String global = user.getAvatarId() != null && user.getAvatarId().startsWith("a_")
@@ -56,6 +68,19 @@ public final class AvatarCommand {
         String name = member == null ? user.getEffectiveName() : member.getEffectiveName();
 
         var heading = TextDisplay.of("### " + name + "'s Avatar");
+        if (decorated != null) {
+            boolean useServer = serverFirst && hasServer;
+            String original = useServer ? serverDownload(member.getGuild().getId(), user.getId(), member.getAvatarId())
+                    : globalDownload(user);
+            String links = "[Global Avatar](" + global + ")" + (hasServer ? " | [Server Avatar](" + server + ")" : "");
+            var image = MediaGalleryItem.fromFile(FileUpload.fromData(decorated.bytes(), decorated.name()));
+            var buttons = ActionRow.of(Button.link(original, "Download Original"),
+                    Button.secondary("avatar_decorated", "View Decorated"),
+                    Button.link(decorated.decorationUrl(), "Download Decoration"));
+            var decoratedCard = Container.of(heading, TextDisplay.of(links), MediaGallery.of(image), buttons);
+            return new MessageCreateBuilder().useComponentsV2(true).setComponents(decoratedCard)
+                    .setAllowedMentions(List.of()).mentionRepliedUser(false).build();
+        }
         var globalButton = Button.link(globalDownload(user), "Download Global Avatar");
         var preview = MediaGallery.of(MediaGalleryItem.fromUrl(serverFirst && server != null ? server : global));
         Container card;

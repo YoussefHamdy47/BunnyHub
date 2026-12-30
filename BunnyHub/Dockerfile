@@ -6,8 +6,9 @@ RUN mvn -B -ntp dependency:go-offline
 COPY src ./src
 RUN mvn -B -ntp -DskipTests package
 
-# Runtime stage: a small JRE image with only the jar.
+# Runtime stage: JRE and Pillow for isolated avatar rendering.
 FROM eclipse-temurin:21-jre
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pil && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/target/BunnyHub-4.00.jar bunnyhub.jar
 # Configuration comes from environment variables (TOKEN, MongoURI, FREEBIE_*), never a packaged .env.
